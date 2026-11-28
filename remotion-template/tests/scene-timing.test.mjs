@@ -249,3 +249,29 @@ test("revealsOf: one key reveal over the entrance by default, else the declared 
   assert.deepEqual(revealsOf("question", timing, declared), [{ type: "batch", startFrame: 2, endFrame: 40 }]);
   assert.deepEqual(revealsOf("hook", timing, declared), [{ type: "key", startFrame: 0, endFrame: 15 }]);
 });
+
+// --- a kind without scene timing (issue #964) ---------------------------------
+
+test("layout refuses the first scene, in playback order, whose kind has no scene timing, before it places anything", async () => {
+  const timing = await import("../bin/scene-timing.mjs");
+  const s = script(false);
+  s.hook.kind = "cover";
+  s.chapters[0].scenes[1].kind = "trend";
+  const blocks = blockStems(s).map((entry) => ({ ...entry, samples: SAMPLES[entry.text] }));
+  assert.throws(
+    () => layout(s, blocks),
+    (thrown) => {
+      assert.equal(thrown.name, "RangeError");
+      assert.equal(thrown.message, "no scene timing for kind cover");
+      assert.ok(thrown instanceof RangeError);
+      assert.equal(typeof timing.NoSceneTiming, "function");
+      assert.ok(thrown instanceof timing.NoSceneTiming);
+      return true;
+    },
+  );
+  s.hook.kind = "hook";
+  assert.throws(() => layout(s, blocks), { name: "RangeError", message: "no scene timing for kind trend" });
+  // An inherited key is no timing.
+  s.chapters[0].scenes[1].kind = "toString";
+  assert.throws(() => layout(s, blocks), { name: "RangeError", message: "no scene timing for kind toString" });
+});

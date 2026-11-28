@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { writeCustomIndex } from "../bin/custom-index.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
 import { checkFiles, checkScript, checkTimeline } from "./fixtures/check/fixture.mjs";
+import { reportFiles, reportPlayback, reportTimeline, writeFiles } from "./fixtures/report/fixture.mjs";
 
 const BIN = fileURLToPath(new URL("../bin/", import.meta.url));
 const hashing = () => import("../bin/project-hash.mjs");
@@ -70,6 +71,7 @@ async function hashNow({ root, script, timeline }, texts = {}) {
     ...(texts.read ? { read: texts.read } : {}),
     ...(texts.list ? { list: texts.list } : {}),
     ...(texts.musicDir ? { musicDir: texts.musicDir } : {}),
+    ...(texts.tableBytes ? { tableBytes: texts.tableBytes } : {}),
   });
 }
 
@@ -330,6 +332,7 @@ test("project-hash.mjs imports only node: built-ins and Remotion-free kit module
     "./explainer-scenes.mjs",
     "./kit-io.mjs",
     "./music.mjs",
+    "./script-schema.mjs",
   ]);
   const bare = new Set();
   const seen = new Set();
@@ -343,6 +346,63 @@ test("project-hash.mjs imports only node: built-ins and Remotion-free kit module
   };
   visit(join(BIN, "project-hash.mjs"));
   assert.deepEqual([...bare].filter((specifier) => !specifier.startsWith("node:")), ["zod"]);
+});
+
+// --- task 3.3: the referenced tables (issue #964) ------------------------------------
+
+// The report fixture on disk, with src/kit/theme.ts as project() writes it.
+function reportProject(t) {
+  const root = mkdtempSync(join(tmpdir(), "project-hash-report-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFiles(root, reportFiles());
+  writeFiles(root, [["src/kit/theme.ts", "export const KIT_THEME = 'light';\n"]]);
+  const script = reportPlayback();
+  return { root, script, timeline: reportTimeline(script), stems: blockStems(script).map((entry) => entry.stem) };
+}
+
+const REPORT_PATHS = (stems) => [...PLAIN_PATHS(stems), "data/monthly.json", "data/q3-销售.json"];
+
+test("a report's hash adds the tables the script references, and only those", async (t) => {
+  const p = reportProject(t);
+  assert.deepEqual(await hashNow(p), { hash: expectedHash(p.root, REPORT_PATHS(p.stems)) });
+  const base = (await hashNow(p)).hash;
+  writeFileSync(join(p.root, "data", "other.json"), "{}");
+  assert.equal((await hashNow(p)).hash, base, "an unreferenced table");
+  const monthly = readFileSync(join(p.root, "data", "monthly.json"));
+  monthly[monthly.indexOf("4")] = "5".charCodeAt(0);
+  writeFileSync(join(p.root, "data", "monthly.json"), monthly);
+  assert.notEqual((await hashNow(p)).hash, base, "one byte of the table only the trend names");
+});
+
+test("a symlinked or absent referenced table is a null entry", async (t) => {
+  const p = reportProject(t);
+  rmSync(join(p.root, "data", "monthly.json"));
+  assert.deepEqual(await hashNow(p), { hash: expectedHash(p.root, REPORT_PATHS(p.stems), ["data/monthly.json"]) });
+  symlinkSync(join(p.root, "data", "other.json"), join(p.root, "data", "monthly.json"));
+  assert.deepEqual(await hashNow(p), { hash: expectedHash(p.root, REPORT_PATHS(p.stems), ["data/monthly.json"]) });
+});
+
+test("with tableBytes the judged table bytes are hashed, without it the bytes on disk", async (t) => {
+  const p = reportProject(t);
+  const judged = readFileSync(join(p.root, "data", "monthly.json"));
+  const tableBytes = { "data/monthly.json": judged, "data/q3-销售.json": readFileSync(join(p.root, "data", "q3-销售.json")) };
+  const others = REPORT_PATHS(p.stems).filter((path) => path !== "data/monthly.json");
+  // The disk changes once the judged bytes were read, as between the
+  // check's stage 1 and its snapshot.
+  writeFileSync(join(p.root, "data", "monthly.json"), Buffer.concat([judged, Buffer.from(" ")]));
+  assert.deepEqual(await hashNow(p, { tableBytes }), { hash: expectedHash(p.root, others, [], [["data/monthly.json", sha256(judged)]]) });
+  assert.deepEqual(await hashNow(p), { hash: expectedHash(p.root, REPORT_PATHS(p.stems)) });
+  const { "data/monthly.json": _, ...lacking } = tableBytes;
+  assert.deepEqual(await hashNow(p, { tableBytes: lacking }), { hash: expectedHash(p.root, others, [], [["data/monthly.json", null]]) });
+});
+
+test("an explainer with a data/x.json beside it hashes as without it", async (t) => {
+  const p = project(t, { image: true });
+  mkdirSync(join(p.root, "data"));
+  writeFileSync(join(p.root, "data", "x.json"), "{");
+  const paths = ["script.json", "timeline.json", "src/custom/Orbit.tsx", "src/kit/theme.ts", "public/images/light.webp", "public/narration.wav", ...voicePaths(p.stems)];
+  assert.deepEqual(await hashNow(p, { tableBytes: { "data/x.json": Buffer.from("{") } }), { hash: expectedHash(p.root, paths) });
+  assert.deepEqual(await hashNow(p), { hash: expectedHash(p.root, paths) });
 });
 
 // --- task 6.5: the music pair ---------------------------------------------------------

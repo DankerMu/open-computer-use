@@ -22,11 +22,12 @@ const COMPOSITION = "Explainer";
 // reports the host's CPUs inside a --cpus=2 container (14, measured).
 const CONCURRENCY = 2;
 
-// script and timeline: the parsed files. music: true when the worker wrote
-// public/music.wav. output: the video's path. log receives `render: frames
-// 0/<total>` once the composition is selected, then `render: frames
-// <done>/<total>` at most once per tenth of the frames.
-export async function renderVideo({ root, script, timeline, music, output, log }) {
+// script and timeline: the parsed files; tables: a report's tables, passed
+// on only when given. music: true when the worker wrote public/music.wav.
+// output: the video's path. log receives `render: frames 0/<total>` once
+// the composition is selected, then `render: frames <done>/<total>` at most
+// once per tenth of the frames.
+export async function renderVideo({ root, script, timeline, tables, music, output, log }) {
   // The sandbox's empty /etc/hosts cannot resolve Remotion's serve URL (loopback.mjs).
   installLoopbackLookup();
   const outDir = join(root, BUNDLE_DIR);
@@ -43,7 +44,8 @@ export async function renderVideo({ root, script, timeline, music, output, log }
       symlinkPublicDir: true,
     });
     browser = await openBrowser("chrome");
-    const inputProps = music === true ? { script, timeline, music: true } : { script, timeline };
+    const data = tables === undefined ? { script, timeline } : { script, timeline, tables };
+    const inputProps = music === true ? { ...data, music: true } : data;
     const composition = await selectComposition({ serveUrl, id: COMPOSITION, inputProps, puppeteerInstance: browser });
     const total = composition.durationInFrames;
     log(`render: frames 0/${total}`);

@@ -592,6 +592,7 @@ test("kit.mjs, check.mjs, status.mjs, render.mjs and job.mjs import only node: b
       "./check.mjs",
       "./kit-io.mjs",
       "./render.mjs",
+      "./report-data.mjs",
       "./status.mjs",
       "./timeline.mjs",
       "./voice-stem.mjs",

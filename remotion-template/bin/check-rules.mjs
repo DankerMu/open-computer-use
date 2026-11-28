@@ -25,12 +25,12 @@ import { themeFor } from "../src/kit/theme.ts";
 import { contactSheet, sheetTiles } from "./contact-sheet.mjs";
 import { writeCustomIndex } from "./custom-index.mjs";
 import { explainerScenes } from "./explainer-scenes.mjs";
-import { Refusal, lstatOrNull, notFound } from "./kit-io.mjs";
+import { Refusal, explainerInputProps, isReportText, lstatOrNull, notFound, readTables } from "./kit-io.mjs";
 import { MUSIC_DIR, musicReasons } from "./music.mjs";
 import { formatViolation, probe as kitProbe, violations } from "./probe.mjs";
 import { projectHash } from "./project-hash.mjs";
-import { ENTRANCE_FRAMES, REST_FRAMES, REVEALS, layout, revealsOf } from "./scene-timing.mjs";
-import { escapeLine, fieldPath, playbackWhere, validateScript } from "./script-schema.mjs";
+import { ENTRANCE_FRAMES, NoSceneTiming, REST_FRAMES, REVEALS, layout, revealsOf } from "./scene-timing.mjs";
+import { REPORT_KINDS, escapeLine, fieldPath, playbackOf, playbackWhere, validateScript } from "./script-schema.mjs";
 import { lengthError } from "./timeline.mjs";
 import { blockStems } from "./voice-stem.mjs";
 
@@ -66,13 +66,15 @@ function timelineBlocks(script, timeline) {
 
 // --- 1. schema ---------------------------------------------------------------
 
-// text: script.json's text, or null when it is absent. Returns the reasons
-// and the validated script.
-export function schemaRule(text) {
+// text: script.json's text, or null when it is absent; tables: the
+// imported tables; reportKinds: the report kind set. Returns the reasons and
+// the validated script, a report's playback copy with its items.
+export function schemaRule(text, tables = {}, reportKinds = REPORT_KINDS) {
   if (text === null) return { reasons: ["script.json: not found"], script: null };
-  const result = validateScript(text);
-  if (result.ok) return { reasons: [], script: result.script };
-  return { reasons: result.errors.map((error) => error.message), script: null };
+  const result = validateScript(text, tables, { reportKinds });
+  if (!result.ok) return { reasons: result.errors.map((error) => error.message), script: null };
+  const valid = { reasons: [], script: playbackOf(result) };
+  return Object.hasOwn(result, "items") ? { ...valid, items: result.items } : valid;
 }
 
 // The theme a validated script is checked with: the injected one, or its
@@ -114,10 +116,16 @@ const withoutHashes = (scene) => ({
 // layout() over the file's own sample counts, compared with the file: the
 // total, then each scene's length, then any other field.
 function relayoutReason(script, timeline, blocks) {
-  const laid = layout(
-    script,
-    blockStems(script).map((entry, k) => ({ ...entry, samples: blocks[k].block.endSample - blocks[k].block.startSample })),
-  );
+  let laid;
+  try {
+    laid = layout(
+      script,
+      blockStems(script).map((entry, k) => ({ ...entry, samples: blocks[k].block.endSample - blocks[k].block.startSample })),
+    );
+  } catch (thrown) {
+    if (thrown instanceof NoSceneTiming) return thrown.message;
+    throw thrown;
+  }
   if (timeline.totalFrames !== laid.totalFrames) {
     return `timeline.json totals ${timeline.totalFrames} frames, the script and narration need ${laid.totalFrames}; ${TIMELINE_HINT}`;
   }
@@ -334,8 +342,9 @@ export async function probeRule(root, script, timeline, { probe, theme }) {
 // --- the snapshot ---------------------------------------------------------------
 
 // After stage 2: writes src/custom/index.ts, then hashes the project with
-// the texts stages 1 and 2 judged. A writeCustomIndex refusal records no
-// snapshot and no reason: the probe stage's own call reports it.
+// the texts and the table bytes stages 1 and 2 judged. A writeCustomIndex
+// refusal records no snapshot and no reason: the probe stage's own call
+// reports it.
 async function snapshot(state) {
   try {
     await writeCustomIndex(state.root, state.script);
@@ -348,6 +357,7 @@ async function snapshot(state) {
     timeline: state.timeline,
     scriptText: state.scriptText,
     timelineText: state.timelineText,
+    tableBytes: state.tableBytes,
     musicDir: state.musicDir,
   });
   if (taken.reasons) return taken.reasons;
@@ -363,10 +373,9 @@ async function sheetRule(state) {
   const tiles = sheetTiles(explainerScenes(state.script, state.timeline));
   const output = join(state.root, SHEET_NEXT);
   try {
-    // The Explainer's input props are the parsed files, as kit render passes them.
+    // The Explainer's input props, as kit render passes them.
     await state.sheet(state.root, {
-      script: JSON.parse(state.scriptText),
-      timeline: JSON.parse(state.timelineText),
+      ...explainerInputProps(state.scriptText, state.timelineText, state.tables),
       tiles,
       workDir: join(state.root, SHEET_WORK),
       output,
@@ -412,7 +421,7 @@ async function hashRule(state) {
 
 // The project's files, read from root: text() follows symlinks and gives
 // null for an absent file; regular() gives null for anything but a regular
-// file.
+// file; tables() is readTables'.
 function projectFiles(root) {
   return {
     async text(path) {
@@ -427,6 +436,7 @@ function projectFiles(root) {
       const stat = await lstatOrNull(join(root, path));
       return stat?.isFile() ? readFile(join(root, path)) : null;
     },
+    tables: () => readTables(root),
   };
 }
 
@@ -439,8 +449,15 @@ export const RULES = [
     stops: true,
     async run(state) {
       state.scriptText = await state.files.text("script.json");
-      const { reasons, script } = schemaRule(state.scriptText);
+      try {
+        ({ tables: state.tables, bytes: state.tableBytes } = isReportText(state.scriptText) ? await state.files.tables() : { tables: {}, bytes: {} });
+      } catch (thrown) {
+        if (thrown instanceof Refusal) return [thrown.message];
+        throw thrown;
+      }
+      const { reasons, script, items } = schemaRule(state.scriptText, state.tables, state.reportKinds);
       state.script = script;
+      state.items = items;
       if (script === null) return reasons;
       const themed = themeRule(script, state.theme);
       state.theme = themed.theme;
@@ -473,8 +490,10 @@ export const RULES = [
 // snapshot` before the snapshot. sheet renders the contact sheet (tests
 // inject a stub). musicDir is the music library that the music stage and
 // both hashes read. theme, when given, replaces the one the script's preset
-// selects (themeFor), resolved once stage 1 parses the script. A system
-// error from a read, the hash or the custom index propagates.
+// selects (themeFor), resolved once stage 1 parses the script. reportKinds
+// is the report kind set stage 1 validates with (a test seam; the worker
+// passes none). A system error from a read, the hash or the custom index
+// propagates.
 export async function runChecks(
   root,
   {
@@ -485,9 +504,10 @@ export async function runChecks(
     log = () => {},
     sheet = contactSheet,
     musicDir = MUSIC_DIR,
+    reportKinds = REPORT_KINDS,
   } = {},
 ) {
-  const state = { root, probe, reveals, theme, files, sheet, musicDir, script: null, timeline: null, snapshot: null, tiles: null, pass: null };
+  const state = { root, probe, reveals, theme, files, sheet, musicDir, reportKinds, script: null, timeline: null, snapshot: null, tiles: null, pass: null };
   const reasons = [];
   for (const [i, rule] of RULES.entries()) {
     if (rule.needsPass && reasons.length) break;

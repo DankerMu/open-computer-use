@@ -30,10 +30,11 @@ import { customIndexSource } from "../bin/custom-index.mjs";
 import { explainerScenes } from "../bin/explainer-scenes.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
 import { KIT_THEME, themes } from "../src/kit/theme.ts";
-import { BODY_KINDS, validateScript } from "../bin/script-schema.mjs";
+import { BODY_KINDS, REPORT_CANDIDATES, validateScript } from "../bin/script-schema.mjs";
 import { candidates } from "../src/kit/gallery/catalog.ts";
 import { TONE_SECONDS, checkFiles, checkScript, checkTimeline, maxScript, stubFiles, voiceBytes } from "./fixtures/check/fixture.mjs";
 import { fixtureTimeline } from "./render/fixtures/explainer/fixture.mjs";
+import { TABLES, reportFiles, reportPlayback, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
 
 const HINT = "; run node bin/kit.mjs timeline";
 const QUESTION = "chapter 1 现象, scene 1 (question)";
@@ -994,4 +995,66 @@ test("5.4: maxScript is the largest valid script", () => {
   const longest = frames(TONE_SECONDS);
   assert.ok(longest > 5300 && longest <= 5400, `${longest} frames at ${TONE_SECONDS} s`);
   assert.ok(frames(TONE_SECONDS + 0.001) > 5400, `${frames(TONE_SECONDS + 0.001)} frames one millisecond longer`);
+});
+
+// --- task 3.3: the report wiring (issue #964) ----------------------------------------
+
+const REPORT_TEXT = text(reportScript());
+const REPORT_NOT_APPROVED =
+  "script: preset report is not approved yet (limit approved report:cover, report:summary, report:end-card and one report body kind)";
+const NO_THEME = "script: preset has no approved theme for report (limit report:theme approval)";
+
+// The report fixture as stub files, with tables() resolving to the
+// fixture's tables and their bytes, or running `tables`. Built in each test,
+// so the red run fails the tests, not the file.
+function reportStub(tables) {
+  const files = reportFiles();
+  const bytes = Object.fromEntries([...files].filter(([path]) => path.startsWith("data/")));
+  return { ...stubFiles(files), tables: tables ?? (async () => ({ tables: TABLES, bytes })) };
+}
+
+test("schemaRule: a report passes with its playback copy and items; under the production set it is not approved", () => {
+  const result = schemaRule(REPORT_TEXT, TABLES, REPORT_CANDIDATES);
+  assert.deepEqual(Object.keys(result), ["reasons", "script", "items"]);
+  assert.deepEqual(result.reasons, []);
+  assert.deepEqual(result.script, reportPlayback());
+  assert.equal(result.script.chapters[0].scenes[0].narration[0][0], "销售额1260万元");
+  assert.deepEqual(Object.keys(result.items), ["sales", "sales_ly", "sales_growth", "east"]);
+  assert.deepEqual(schemaRule(REPORT_TEXT), { reasons: [REPORT_NOT_APPROVED], script: null });
+  assert.deepEqual(Object.keys(schemaRule(text(script))), ["reasons", "script"]);
+});
+
+test("runChecks: a report's stage 1 reads the tables, validates with the kind set and runs themeRule", async (t) => {
+  const log = [];
+  const options = { reportKinds: REPORT_CANDIDATES, files: reportStub(), probe: neverProbe, log: (line) => log.push(line) };
+  assert.deepEqual(await runChecks(customRoot(t), options), { reasons: [NO_THEME], pass: null });
+  assert.deepEqual(log, stageLines(1));
+  const themed = await runChecks(customRoot(t), { ...options, files: { ...reportStub(), text: async (path) => (path === "script.json" ? REPORT_TEXT : null) }, theme: KIT_THEME });
+  assert.deepEqual(themed.reasons, [`timeline.json: missing or not JSON${HINT}`]);
+  assert.deepEqual((await runChecks(customRoot(t), { ...options, reportKinds: undefined })).reasons, [REPORT_NOT_APPROVED]);
+});
+
+test("runChecks: a table refusal is stage 1's one reason", async (t) => {
+  const { Refusal } = await import("../bin/kit-io.mjs");
+  const broken = "data/x.json: is not valid JSON; run node bin/kit.mjs data on its source again";
+  const files = reportStub(async () => {
+    throw new Refusal(broken);
+  });
+  const log = [];
+  const result = await runChecks(customRoot(t), { reportKinds: REPORT_CANDIDATES, files, probe: neverProbe, log: (line) => log.push(line) });
+  assert.deepEqual(result, { reasons: [broken], pass: null });
+  assert.deepEqual(log, stageLines(1));
+});
+
+test("explainerInputProps: a report's parsed files and its tables, an explainer's parsed files only", async () => {
+  const { explainerInputProps } = await import("../bin/kit-io.mjs");
+  const timelineText = text(timeline);
+  assert.deepEqual(explainerInputProps(REPORT_TEXT, timelineText, TABLES), { script: JSON.parse(REPORT_TEXT), timeline, tables: TABLES });
+  assert.deepEqual(explainerInputProps(text(script), timelineText, TABLES), { script: JSON.parse(text(script)), timeline });
+  assert.deepEqual(Object.keys(explainerInputProps(text(script), timelineText, TABLES)), ["script", "timeline"]);
+});
+
+test("timeline: a report kind without scene timing is the one reason, with no length reason", () => {
+  const playback = reportPlayback();
+  assert.deepEqual(timelineRule(playback, text(reportTimeline(playback))), { reasons: ["no scene timing for kind cover"], timeline: null });
 });

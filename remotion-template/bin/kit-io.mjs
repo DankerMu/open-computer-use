@@ -2,20 +2,22 @@
 // Copyright (c) 2025 Open Computer Use Contributors
 //
 // The file and message helpers every kit subcommand shares: the refusal
-// type, reading and validating script.json, the project's subdirectories, the
+// type, reading and validating script.json with a report's data/ tables, the
+// Explainer composition's input props, the project's subdirectories, the
 // atomic write, running a child process, the one-line escape and the
 // `kit <subcommand>:` stderr prefix. kit.mjs and timeline.mjs both import
 // this module, so there is one copy and no import cycle. Imports only node:
-// built-ins and the schema.
+// built-ins, the schema and the report data module.
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { validateScript } from "./script-schema.mjs";
+import { TABLE_KEY, tableFrom } from "./report-data.mjs";
+import { REPORT_KINDS, escapeLine, playbackOf, validateScript } from "./script-schema.mjs";
 
 // Keeps a foreign line (a child's stderr, a cell) on one line.
-export { escapeLine } from "./script-schema.mjs";
+export { escapeLine };
 
 const SHOWN_ERRORS = 20;
 
@@ -49,8 +51,77 @@ export function sayer(io, name) {
   return (line) => io.stderr.write(`kit ${name}: ${line}\n`);
 }
 
+// --- data/ tables -------------------------------------------------------------
+
+const REREAD = "run node bin/kit.mjs data on its source again";
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Every table kit data wrote under root/data, in code-unit order of the
+// entries: {tables, bytes}, tables from each name to its table rebuilt by
+// tableFrom, bytes from each data/<name>.json to the bytes parsed. An
+// absent data/ gives none; a writeAtomic partial (.<name>) is skipped; any
+// other entry that is not a regular <name>.json holding a version 1 table
+// is a refusal. A system error propagates.
+export async function readTables(root) {
+  const dir = await lstatOrNull(join(root, "data"));
+  const read = { tables: {}, bytes: {} };
+  if (dir === null) return read;
+  if (dir.isSymbolicLink()) throw new Refusal("data: is a symlink");
+  if (!dir.isDirectory()) throw new Refusal("data: is not a directory");
+  for (const entry of (await readdir(join(root, "data"))).sort(byCodeUnit)) {
+    if (entry.startsWith(".")) continue;
+    const path = `data/${escapeLine(entry)}`;
+    const name = entry.slice(0, -".json".length);
+    if (!entry.endsWith(".json") || !TABLE_KEY.test(name)) throw new Refusal(`${path}: is not a table file; kit data writes data/<table>.json`);
+    const stat = await lstat(join(root, "data", entry));
+    if (stat.isSymbolicLink()) throw new Refusal(`${path}: is a symlink`);
+    if (!stat.isFile()) throw new Refusal(`${path}: is not a regular file`);
+    const bytes = await readFile(join(root, "data", entry));
+    let parsed;
+    try {
+      parsed = JSON.parse(bytes.toString("utf8"));
+    } catch {
+      // Only JSON.parse throws here, a SyntaxError: the file is not JSON.
+      throw new Refusal(`${path}: is not valid JSON; ${REREAD}`);
+    }
+    const table = tableFrom(parsed);
+    if (table === null) throw new Refusal(`${path}: is not a version 1 table; ${REREAD}`);
+    read.tables[name] = table;
+    read.bytes[`data/${entry}`] = bytes;
+  }
+  return read;
+}
+
+// True when text parses to an object whose own preset is "report"; such a
+// script, and only such, reads data/.
+export function isReportText(text) {
+  try {
+    return isReport(JSON.parse(text));
+  } catch {
+    // A SyntaxError: text that is not JSON is no report.
+    return false;
+  }
+}
+
+const isReport = (value) => value !== null && typeof value === "object" && Object.hasOwn(value, "preset") && value.preset === "report";
+
+// readTables(root) for a report's script.json text; none for any other.
+export async function tablesFor(root, text) {
+  return isReportText(text) ? readTables(root) : { tables: {}, bytes: {} };
+}
+
+// The Explainer composition's input props from the texts a check or a render
+// judged: the parsed files, and for a report the tables they were judged
+// with. calculateMetadata resolves the items itself.
+export function explainerInputProps(scriptText, timelineText, tables) {
+  const props = { script: JSON.parse(scriptText), timeline: JSON.parse(timelineText) };
+  return isReport(props.script) ? { ...props, tables } : props;
+}
+
 // --- script.json ------------------------------------------------------------
 
+// The playback copy of script.json, validated with its tables and
+// ctx.reportKinds (a test seam; production passes none).
 export async function readScript(ctx) {
   const path = join(ctx.root, "script.json");
   let text;
@@ -60,8 +131,8 @@ export async function readScript(ctx) {
     if (notFound(thrown)) throw new Refusal(`${path}: not found`);
     throw thrown;
   }
-  const result = validateScript(text);
-  if (result.ok) return result.script;
+  const result = validateScript(text, (await tablesFor(ctx.root, text)).tables, { reportKinds: ctx.reportKinds ?? REPORT_KINDS });
+  if (result.ok) return playbackOf(result);
   const detail = result.errors.slice(0, SHOWN_ERRORS).map((error) => `  ${error.message}`);
   if (result.errors.length > SHOWN_ERRORS) detail.push(`  … and ${result.errors.length - SHOWN_ERRORS} more`);
   throw new Refusal("script.json is invalid", 1, detail);
