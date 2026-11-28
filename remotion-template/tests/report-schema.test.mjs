@@ -623,6 +623,19 @@ test("a target-progress names its actual and target, and the target is not zero"
   });
   assert.deepEqual(messagesOf(zero), inFirst("target-progress", ["content.target target-progress divides by plan, which is 0"]));
   passes(withScene("target-progress", tp("sales", "plan")));
+  const wide = withScene("target-progress", tp("sales", "plan"), (r) => {
+    Object.assign(r.data[0], { value: "99999999", quote: "三季度销售额99999999万元" });
+    Object.assign(r.data.find((item) => item.id === "plan"), { value: "0.01", quote: "销售计划0.01万元" });
+  });
+  assert.deepEqual(check(wide).errors, [
+    {
+      chapter: "1 业绩",
+      scene: 1,
+      field: "content",
+      limit: null,
+      message: "chapter 1 业绩, scene 1 (target-progress): content shows 999999990000%, 13 characters; the limit is 12, so ask the user for a larger unit",
+    },
+  ]);
 });
 
 test("share parts name distinct items in the whole's unit", () => {

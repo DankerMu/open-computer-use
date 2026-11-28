@@ -221,6 +221,13 @@ function notNumber(cell, table, row, column) {
   return undefined;
 }
 
+// A number cell shown over the figure limit, as a series point or a table
+// scene shows it: its text plus its unit.
+function shownTooLong(cell, table, row, column) {
+  const over = overFigureLimit(`${cell.text}${cell.unit}`);
+  return over ? `${cellPlace(table, row, column)} shows ${over}` : undefined;
+}
+
 // A `from` item's cell text, or the message of its first failing check.
 function cellText({ table, row, column }, unit, tables) {
   const problem = notImported(tables, table) ?? notRow(tables[table], table, row) ?? notColumn(tables[table], table, column);
@@ -393,7 +400,10 @@ export function resolveSeries(series, items, tables, { min, max }) {
   const source = tables[table];
   const missing = notColumn(source, table, column);
   if (missing) return refusal(["column"], missing);
-  const numberAt = (row) => notNumber(cellAt(source, row, column), table, row, column);
+  const numberAt = (row) => {
+    const cell = cellAt(source, row, column);
+    return notNumber(cell, table, row, column) ?? shownTooLong(cell, table, row, column);
+  };
   let rows = series.rows;
   if (rows === undefined) {
     rows = source.rows.map((r) => r.label);
@@ -412,7 +422,8 @@ export function resolveSeries(series, items, tables, { min, max }) {
 }
 
 // A table scene's cells, cells[r][c] the table's cell or null, in rows ×
-// columns order; a text or an empty cell is allowed.
+// columns order; a text or an empty cell is allowed, and a number cell is
+// shown within the figure limit.
 export function resolveTable({ table, columns, rows }, tables) {
   const imported = notImported(tables, table);
   if (imported) return refusal(["table"], imported);
@@ -421,7 +432,13 @@ export function resolveTable({ table, columns, rows }, tables) {
   if (column) return refusal(["columns", column[0]], column[1]);
   const row = listProblem(rows, (name) => notRow(source, table, name));
   if (row) return refusal(["rows", row[0]], row[1]);
-  return { ok: true, cells: rows.map((r) => columns.map((c) => cellAt(source, r, c))) };
+  const cells = rows.map((r) => columns.map((c) => cellAt(source, r, c)));
+  for (const [r, row] of rows.entries()) {
+    // A text or an empty cell is no figure, so it has no figure limit.
+    const over = columns.map((c, i) => (notNumber(cells[r][i], table, row, c) ? undefined : shownTooLong(cells[r][i], table, row, c))).find(Boolean);
+    if (over) return refusal(["rows", r], over);
+  }
+  return { ok: true, cells };
 }
 
 // A target-progress percent: actual × 100 ÷ target, exact, rounded as

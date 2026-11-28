@@ -981,6 +981,41 @@ test("resolveTable: the cells in rows × columns order, text and empty cells all
   });
 });
 
+test("resolveTable: the cells come back in the order of rows and columns, not the table's", () => {
+  const [east, south] = Q3.rows;
+  assert.deepEqual(resolveTable({ table: "q3-销售", columns: ["备注", "销售额"], rows: ["华南", "华东"] }, SERIES_TABLES), {
+    ok: true,
+    cells: [
+      [null, south.cells[0]],
+      [east.cells[2], east.cells[0]],
+    ],
+  });
+});
+
+// A table whose 华东 sales cell is 13 digits in 万元, 15 characters shown;
+// its 备注 column is text, which has no figure limit.
+const HUGE = {
+  label_header: "地区",
+  columns: ["销售额", "备注"],
+  rows: [
+    { label: "华南", cells: [{ value: 250, text: "250", unit: "万元" }, { value: null, text: "一二三四五六七八九十一二三", unit: "" }] },
+    { label: "华东", cells: [{ value: 1234567890123, text: "1234567890123", unit: "万元" }, null] },
+  ],
+};
+const HUGE_LIMIT = "q3-销售 row 华东, column 销售额 shows 1234567890123万元, 15 characters; the limit is 12, so ask the user for a larger unit";
+
+test("a table cell shown over the figure limit fails at its cell's path", () => {
+  const tables = { "q3-销售": HUGE };
+  seriesProblem({ table: "q3-销售", column: "销售额", rows: ["华南", "华东"] }, ["rows", 1], HUGE_LIMIT, { tables });
+  seriesProblem({ table: "q3-销售", column: "销售额" }, [], HUGE_LIMIT, { tables });
+  assert.deepEqual(resolveTable({ table: "q3-销售", columns: ["备注", "销售额"], rows: ["华南", "华东"] }, tables), {
+    ok: false,
+    path: ["rows", 1],
+    problem: HUGE_LIMIT,
+  });
+  assert.equal(resolveTable({ table: "q3-销售", columns: ["备注"], rows: ["华南", "华东"] }, tables).ok, true);
+});
+
 test("resolveTable: each problem at its path, columns before rows", () => {
   const table = (value) => resolveTable(value, SERIES_TABLES);
   const at = (value, path, problem) => assert.deepEqual(table(value), { ok: false, path, problem }, JSON.stringify(value));
@@ -1014,6 +1049,9 @@ test("resolveProgress: float-sensitive halves round exactly", () => {
   // In doubles, 1.0045 × 100 ÷ 1 rounds to 100.4, and 1.0145 × 100 is 101.44999999999999.
   percentOf("1.0045", "1", "100.5");
   percentOf("1.0145", "1", "101.5");
+  // In doubles, 0.5005 × 100 × 10 is 500.49999999999994, and Math.round(-1004.5) is -1004.
+  percentOf("0.5005", "1", "50.1");
+  percentOf("-1.0045", "1", "-100.5");
 });
 
 test("resolveProgress: a zero target, a long display, and unknown ids, first failure winning", () => {
