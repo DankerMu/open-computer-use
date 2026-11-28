@@ -7,12 +7,13 @@
 // result of its operation, rounded for display. All arithmetic is exact
 // rational arithmetic on BigInt, from the operands' displayed number texts;
 // no float takes part in any text, and `value` (Number(text)) is only for
-// magnitude and sorting. Every lookup is an own-property or Map lookup, so
-// no id, table, row or column is inherited, and every echoed string is
-// escaped onto one line. The renderer bundle imports this module, so it
+// magnitude and sorting. expandText puts those figures into a report
+// string by placeholder and refuses any figure written there by hand. Every
+// lookup is an own-property or Map lookup, so no id, table, row or column is
+// inherited, and every echoed string is escaped onto one line. The renderer bundle imports this module, so it
 // imports no node: built-in and no package.
 
-import { escapeLine } from "./escape-line.mjs";
+import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
 
 export const ITEM_ID = /^[a-z][a-z0-9_]{0,31}$/;
 export const VALUE_TEXT = /^-?[0-9]+(\.[0-9]+)?$/;
@@ -26,8 +27,17 @@ export const OF_LIMIT = 50;
 
 const PERCENT = "%";
 const POINTS = "个百分点";
+// Pattern pieces shared by the quote rule and the placeholder rules: the
+// contents of the whitespace, grouping (the quote rule adds `,` and `，`),
+// magnitude and percent-sign classes, and exactly three ASCII digits with no
+// fourth.
+const SPACE = String.raw`\p{Zs}\t`;
+const GROUPING = `${SPACE}'’`;
+const MAGNITUDE = "十百千万亿兆";
+const PERCENT_SIGN = "%％‰";
+const THREE_DIGITS = "[0-9]{3}(?![0-9])";
 // A `,` or `，` with an ASCII digit before it and exactly three after it.
-const SEPARATOR = /(?<=[0-9])[,，](?=[0-9]{3}(?![0-9]))/g;
+const SEPARATOR = new RegExp(`(?<=[0-9])[,，](?=${THREE_DIGITS})`, "g");
 // Format characters (zero-width space, soft hyphen, word joiner, BOM …),
 // deleted from a quote before anything else.
 const FORMAT = /\p{Cf}/gu;
@@ -43,13 +53,13 @@ const isPercentLike = (unit) => unit === PERCENT || unit === POINTS;
 // Before the match: no digit, point or sign (a sign the user wrote is never
 // dropped), and no run of grouping characters after a digit (the tail of a
 // grouped number: `1 260`, `1, 260`, `1,26`, `1'260`).
-const CLEAR_BEFORE = /(?<![\p{Nd}.．\p{Pd}−⁻₋±负])(?<!\p{Nd}[\p{Zs}\t,，'’]+)/uy;
-const SPACE_RUN = /[\p{Zs}\t]*/uy;
+const CLEAR_BEFORE = new RegExp(`(?<![\\p{Nd}.．\\p{Pd}−⁻₋±负])(?<!\\p{Nd}[${GROUPING},，]+)`, "uy");
+const SPACE_RUN = new RegExp(`[${SPACE}]*`, "uy");
 // After a non-empty unit, no magnitude, even after whitespace (`3万 亿元`).
-const CLEAR_AFTER_UNIT = /(?![\p{Zs}\t]*[十百千万亿兆])/uy;
+const CLEAR_AFTER_UNIT = new RegExp(`(?![${SPACE}]*[${MAGNITUDE}])`, "uy");
 // With no unit, the value must not run on into a longer number or carry a
 // magnitude or percent sign.
-const CLEAR_AFTER_BARE = /(?!\p{Nd}|[.．]\p{Nd}|[\p{Zs}\t]+\p{Nd}|[\p{Zs}\t]*[十百千万亿兆%％‰])/uy;
+const CLEAR_AFTER_BARE = new RegExp(`(?!\\p{Nd}|[.．]\\p{Nd}|[${SPACE}]+\\p{Nd}|[${SPACE}]*[${MAGNITUDE}${PERCENT_SIGN}])`, "uy");
 
 function holdsAt(pattern, text, at) {
   pattern.lastIndex = at;
@@ -317,4 +327,128 @@ export function derivedLines(items) {
   return Object.values(items)
     .filter((item) => Object.hasOwn(item.source, "op"))
     .map((item) => escapeLine(`${item.id} = ${item.source.op}(${item.source.operands.join(", ")}) = ${item.display}`));
+}
+
+// --- placeholders -----------------------------------------------------------
+
+// `{<id>}`, with an id of ITEM_ID's body.
+const PLACEHOLDER = new RegExp(`\\{(${ITEM_ID.source.slice(1, -1)})\\}`, "g");
+const BRACE = /[{}]/;
+// A digit is any number character but 〇, which writes Chinese numerals
+// (二〇二六年). A sign is one of these; dashes used as punctuation are not.
+const DIGIT = String.raw`[^\P{N}〇]`;
+const DIGITS = new RegExp(DIGIT, "gu");
+const SIGN = /[\-－−⁻₋±负]/u;
+// Sticky patterns on the expanded text, at an expansion's start or end.
+// Before: a digit, even across a run of grouping characters, a point or a
+// sign; or a digit and a comma before exactly three ASCII digits.
+const TOUCH_BEFORE = new RegExp(`(?<=${DIGIT}[${GROUPING}]*|[.．]|${SIGN.source})`, "uy");
+const TOUCH_COMMA = new RegExp(`(?<=${DIGIT}[,，])${THREE_DIGITS}`, "uy");
+// After a figure with no unit, besides CLEAR_AFTER_UNIT's magnitude, which
+// holds for every unit: nothing that reads as more of the number or as a
+// percent sign.
+const CLEAR_AFTER_FIGURE = new RegExp(
+  `(?!${DIGIT}|[.．]${DIGIT}|[${GROUPING}]+${DIGIT}|[,，]${THREE_DIGITS}|[${SPACE}]*[${PERCENT_SIGN}])`,
+  "uy",
+);
+// The period tokens, each tried at every index, so the mask is their union.
+const PERIODS = ["[0-9]{4}年度", "[0-9]{4}年", "[0-9]{1,2}月份", "[0-9]{1,2}月", "Q[1-4]", "H[12]", "第[1-4]季度"].map(
+  (token) => new RegExp(token, "y"),
+);
+const LETTER = /\p{L}/u;
+const RUN = new RegExp(`(?:${DIGIT}|[.．,，])+`, "gu");
+const RUN_HEAD = /^[.．,，]*/;
+const RUN_TAIL = /[.．,，]+$/;
+
+// A display may end at `at` in `text`: no magnitude after it, and with no
+// unit nothing that continues the number.
+const clearAfter = (text, at, unit) => holdsAt(CLEAR_AFTER_UNIT, text, at) && (unit !== "" || holdsAt(CLEAR_AFTER_FIGURE, text, at));
+const touches = (text, { start, end, unit }) =>
+  holdsAt(TOUCH_BEFORE, text, start) || holdsAt(TOUCH_COMMA, text, start) || !clearAfter(text, end, unit);
+const codePoints = (text) => [...text].length;
+
+// Labels allowed verbatim: each table's label_header, columns and row
+// labels that hold a letter.
+function allowedLabels(tables) {
+  return Object.values(tables)
+    .flatMap((table) => [table.label_header, ...table.columns, ...table.rows.map((row) => row.label)])
+    .filter((label) => LETTER.test(label));
+}
+
+// The union of every allowed span on the segment, as it was written.
+function mask(segment, labels) {
+  const covered = new Array(segment.length).fill(false);
+  for (let at = 0; at < segment.length; at++) {
+    for (const period of PERIODS) {
+      if (holdsAt(period, segment, at)) covered.fill(true, at, period.lastIndex);
+    }
+  }
+  for (const label of labels) {
+    for (let at = segment.indexOf(label); at !== -1; at = segment.indexOf(label, at + 1)) covered.fill(true, at, at + label.length);
+  }
+  return covered;
+}
+
+// The run of digits, points and commas holding the digit at `at`, with its
+// leading and trailing points and commas trimmed and one sign before it.
+function runAt(segment, at) {
+  const run = [...segment.matchAll(RUN)].find((m) => m.index <= at && at < m.index + m[0].length);
+  const from = run.index + RUN_HEAD.exec(run[0])[0].length;
+  const start = SIGN.test(segment[from - 1] ?? "") ? from - 1 : from;
+  return { start, text: segment.slice(start, run.index + run[0].replace(RUN_TAIL, "").length) };
+}
+
+// Step 4 on one segment: the first digit outside the mask, or undefined.
+function bareFigure(segment, labels, items) {
+  const covered = mask(segment, labels);
+  const digit = [...segment.matchAll(DIGITS)].find((m) => !covered[m.index]);
+  if (digit === undefined) return undefined;
+  const run = runAt(segment, digit.index);
+  const tail = segment.slice(run.start).replace(SEPARATOR, "");
+  const suggested = Object.values(items).filter((item) => tail.startsWith(item.display) && clearAfter(tail, item.display.length, item.unit));
+  if (suggested.length === 0) return `has the bare figure ${echoLine(run.text, ECHO_LIMIT)}; add it to data and use its placeholder`;
+  const longest = suggested.reduce((most, item) => (codePoints(item.display) > codePoints(most) ? item.display : most), "");
+  return `has the bare figure ${echoLine(longest, ECHO_LIMIT)}; use ${suggested.map((item) => `{${item.id}}`).join(" or ")}`;
+}
+
+// A report string with every `{<id>}` replaced by that item's display, or
+// the problem of its first failing check, with no location prefix. `limit`
+// is a code-point limit on the expanded text, or undefined for none.
+export function expandText(text, items, tables, limit) {
+  const matches = [...text.matchAll(PLACEHOLDER)];
+  const segments = [];
+  let from = 0;
+  for (const m of matches) {
+    segments.push(text.slice(from, m.index));
+    from = m.index + m[0].length;
+  }
+  segments.push(text.slice(from));
+
+  if (segments.some((segment) => BRACE.test(segment))) return { ok: false, problem: "has { or } outside a placeholder {<id>}" };
+  const unknown = matches.find((m) => !Object.hasOwn(items, m[1]));
+  if (unknown !== undefined) return { ok: false, problem: `{${unknown[1]}} names no data item` };
+
+  let expanded = segments[0];
+  const spans = matches.map((m, index) => {
+    const { display, unit } = items[m[1]];
+    const span = { id: m[1], unit, start: expanded.length, end: expanded.length + display.length };
+    expanded += display + segments[index + 1];
+    return span;
+  });
+  const touching = spans.find((span) => touches(expanded, span));
+  if (touching !== undefined) {
+    return { ok: false, problem: `{${touching.id}} touches the figure next to it; put words or punctuation between them` };
+  }
+
+  const labels = allowedLabels(tables);
+  for (const segment of segments) {
+    const problem = bareFigure(segment, labels, items);
+    if (problem !== undefined) return { ok: false, problem };
+  }
+
+  const length = codePoints(expanded);
+  if (limit !== undefined && length > limit) {
+    return { ok: false, problem: `expands to "${echoLine(expanded, ECHO_LIMIT)}", ${length} characters; the limit is ${limit}` };
+  }
+  return { ok: true, text: expanded };
 }

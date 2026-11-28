@@ -14,7 +14,7 @@
 // survive into the JSON Schema as minLength/maxLength.
 
 import { z } from "zod";
-import { escapeLine } from "./escape-line.mjs";
+import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
 
 export { escapeLine };
 
@@ -33,7 +33,7 @@ export const LIMITS = {
   musicId: 40,
   voice: { id: 64, instructions: 200 },
   bytes: 1024 * 1024,
-  echo: 40,
+  echo: ECHO_LIMIT,
   content: {
     hook: { title: 16, subtitle: 24 },
     question: { question: 24 },
@@ -266,24 +266,9 @@ export function fieldPath(path) {
   return path.map((key, i) => (typeof key === "number" ? `[${key}]` : i === 0 ? key : `.${key}`)).join("");
 }
 
-// Bounds a string echoed into an error (a chapter name, an unknown key): at
-// most LIMITS.echo code points plus …, then escaped. Reads no further than
-// the code point after the limit, so a long string costs no more than a
-// short one.
-function echo(text) {
-  let cut = "";
-  let count = 0;
-  for (const point of text) {
-    if (count === LIMITS.echo) return `${escapeLine(cut)}…`;
-    cut += point;
-    count++;
-  }
-  return escapeLine(text);
-}
-
 function chapterLabel(root, index) {
   const name = valueAt(root, ["chapters", index, "name"]);
-  return typeof name === "string" ? `${index + 1} ${echo(name)}` : `${index + 1}`;
+  return typeof name === "string" ? `${index + 1} ${echoLine(name, LIMITS.echo)}` : `${index + 1}`;
 }
 
 function sceneWhere(root, chapterIndex, sceneIndex) {
@@ -355,7 +340,7 @@ function error({ chapter, scene, where, field }, problem, limit) {
 
 function issueErrors(root, issue) {
   if (issue.code === "unrecognized_keys") {
-    return issue.keys.map((key) => error(locate(root, [...issue.path, echo(key)]), "is not allowed", "unknown key"));
+    return issue.keys.map((key) => error(locate(root, [...issue.path, echoLine(key, LIMITS.echo)]), "is not allowed", "unknown key"));
   }
   const [problem, limit] = describe(issue, isMissing(root, issue.path));
   return [error(locate(root, issue.path), problem, limit)];
