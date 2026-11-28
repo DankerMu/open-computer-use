@@ -8,7 +8,9 @@
 // rational arithmetic on BigInt, from the operands' displayed number texts;
 // no float takes part in any text, and `value` (Number(text)) is only for
 // magnitude and sorting. expandText puts those figures into a report
-// string by placeholder and refuses any figure written there by hand. Every
+// string by placeholder and refuses any figure written there by hand;
+// resolveSeries, resolveTable and resolveProgress give a series' points, a
+// table scene's cells and a target-progress percent. Every
 // lookup is an own-property or Map lookup, so no id, table, row or column is
 // inherited, and every echoed string is escaped onto one line. The renderer bundle imports this module, so it
 // imports no node: built-in and no package.
@@ -117,6 +119,19 @@ function decimalText({ n, d }, places) {
   return negative && units !== 0n ? `-${digits}` : digits;
 }
 
+// The percent rounding: 1 decimal, a `.0` dropped. ratio, growth, pp-diff
+// and resolveProgress share it, so their figures cannot drift.
+function percentText(exact) {
+  const text = decimalText(exact, 1);
+  return text.endsWith(".0") ? text.slice(0, -2) : text;
+}
+
+// The figure limit's message tail for a display, or undefined within it.
+function overFigureLimit(display) {
+  const length = [...display].length;
+  return length > FIGURE_LIMIT ? `${escapeLine(display)}, ${length} characters; the limit is ${FIGURE_LIMIT}, so ask the user for a larger unit` : undefined;
+}
+
 // --- operations -------------------------------------------------------------
 
 function mixedUnits(op, operands) {
@@ -174,35 +189,53 @@ function derive(item, operands) {
     return { problem: `${op} divides by ${escapeLine(operands[operation.divisor].id)}, which is 0` };
   }
   const exact = operation.compute(values);
-  if (isPercentLike(unit)) {
-    const text = decimalText(exact, 1);
-    return { text: text.endsWith(".0") ? text.slice(0, -2) : text };
-  }
+  if (isPercentLike(unit)) return { text: percentText(exact) };
   return { text: decimalText(exact, values.reduce((most, v) => (v.places > most ? v.places : most), 0)) };
 }
 
 // --- sources ----------------------------------------------------------------
 
+// The table lookups that cellText, resolveSeries and resolveTable share,
+// each giving its problem or undefined. A table is an own property of the
+// map, a row its first row of that label.
+function notImported(tables, table) {
+  if (Object.hasOwn(tables, table)) return undefined;
+  const names = Object.keys(tables);
+  return `table ${escapeLine(table)} is not imported (imported: ${names.length === 0 ? "none" : names.map(escapeLine).join(", ")})`;
+}
+
+const notRow = ({ rows }, table, row) =>
+  rows.some((r) => r.label === row) ? undefined : `${escapeLine(row)} is not a row of ${escapeLine(table)} (rows: ${rows.map((r) => escapeLine(r.label)).join(", ")})`;
+
+const notColumn = ({ columns }, table, column) =>
+  columns.includes(column) ? undefined : `${escapeLine(column)} is not a column of ${escapeLine(table)} (columns: ${columns.map(escapeLine).join(", ")})`;
+
+// The cell of a known row and column, or null for an empty one.
+const cellAt = ({ rows, columns }, row, column) => rows.find((r) => r.label === row).cells[columns.indexOf(column)] ?? null;
+
+const cellPlace = (table, row, column) => `${escapeLine(table)} row ${escapeLine(row)}, column ${escapeLine(column)}`;
+
+function notNumber(cell, table, row, column) {
+  if (cell === null) return `${cellPlace(table, row, column)} is empty`;
+  if (cell.value === null || !VALUE_TEXT.test(cell.text)) return `${cellPlace(table, row, column)} is text, not a number`;
+  return undefined;
+}
+
+// A number cell shown over the figure limit, as a series point or a table
+// scene shows it: its text plus its unit.
+function shownTooLong(cell, table, row, column) {
+  const over = overFigureLimit(`${cell.text}${cell.unit}`);
+  return over ? `${cellPlace(table, row, column)} shows ${over}` : undefined;
+}
+
 // A `from` item's cell text, or the message of its first failing check.
 function cellText({ table, row, column }, unit, tables) {
-  if (!Object.hasOwn(tables, table)) {
-    const names = Object.keys(tables);
-    return { problem: `table ${escapeLine(table)} is not imported (imported: ${names.length === 0 ? "none" : names.map(escapeLine).join(", ")})` };
-  }
-  const { rows, columns } = tables[table];
-  const found = rows.find((r) => r.label === row);
-  if (found === undefined) {
-    return { problem: `${escapeLine(row)} is not a row of ${escapeLine(table)} (rows: ${rows.map((r) => escapeLine(r.label)).join(", ")})` };
-  }
-  const position = columns.indexOf(column);
-  if (position === -1) {
-    return { problem: `${escapeLine(column)} is not a column of ${escapeLine(table)} (columns: ${columns.map(escapeLine).join(", ")})` };
-  }
-  const cell = found.cells[position] ?? null;
-  const at = `${escapeLine(table)} row ${escapeLine(row)}, column ${escapeLine(column)}`;
-  if (cell === null) return { problem: `${at} is empty` };
-  if (cell.value === null || !VALUE_TEXT.test(cell.text)) return { problem: `${at} is text, not a number` };
-  if (cell.unit === PERCENT && cell.unit !== unit) return { problem: `${at} is in %, but the item's unit is ${unitName(unit)}` };
+  const problem = notImported(tables, table) ?? notRow(tables[table], table, row) ?? notColumn(tables[table], table, column);
+  if (problem) return { problem };
+  const cell = cellAt(tables[table], row, column);
+  const refused = notNumber(cell, table, row, column);
+  if (refused) return { problem: refused };
+  if (cell.unit === PERCENT && cell.unit !== unit) return { problem: `${cellPlace(table, row, column)} is in %, but the item's unit is ${unitName(unit)}` };
   return { text: cell.text };
 }
 
@@ -237,9 +270,9 @@ export function resolveData(data, tables) {
   const finish = (index, text, source) => {
     const item = data[index];
     const display = `${text}${item.unit}`;
-    const length = [...display].length;
-    if (length > FIGURE_LIMIT) {
-      fail(index, `displays ${escapeLine(display)}, ${length} characters; the limit is ${FIGURE_LIMIT}, so ask the user for a larger unit`);
+    const over = overFigureLimit(display);
+    if (over) {
+      fail(index, `displays ${over}`);
       return;
     }
     results[index] = { id: item.id, label: item.label, unit: item.unit, value: Number(text), text, display, source };
@@ -328,6 +361,100 @@ export function derivedLines(items) {
   return Object.values(items)
     .filter((item) => Object.hasOwn(item.source, "op"))
     .map((item) => escapeLine(`${item.id} = ${item.source.op}(${item.source.operands.join(", ")}) = ${item.display}`));
+}
+
+// --- series, tables and progress (issue #963) -------------------------------
+
+// Each returns its result with ok: true, or {ok: false, path, problem} for
+// the first failing check, path relative to its argument. They run on
+// shape-valid input, after resolveData.
+const refusal = (path, problem) => ({ ok: false, path, problem });
+const unknownItem = (items, id) => (Object.hasOwn(items, id) ? undefined : `names unknown item ${escapeLine(id)}`);
+
+// The first entry of `list` that `unknown` refuses, that repeats an earlier
+// one, or that `after` refuses, as [index, problem].
+function listProblem(list, unknown, after = () => undefined) {
+  for (const [i, entry] of list.entries()) {
+    const problem = unknown(entry) ?? (list.indexOf(entry) !== i ? `repeats ${escapeLine(entry)}` : undefined) ?? after(entry);
+    if (problem) return [i, problem];
+  }
+  return undefined;
+}
+
+// A series: a list of item ids, or {table, column, rows?}, whose row count
+// without rows must lie within {min, max}. Each point carries its label,
+// number text, unit, display, value and source.
+export function resolveSeries(series, items, tables, { min, max }) {
+  if (Array.isArray(series)) {
+    const problem = listProblem(series, (id) => unknownItem(items, id));
+    if (problem) return refusal([problem[0]], problem[1]);
+    const points = series.map((id) => {
+      const { label, text, unit, display, value } = items[id];
+      return { label, text, unit, display, value, source: { item: id } };
+    });
+    return { ok: true, points };
+  }
+  const { table, column } = series;
+  const imported = notImported(tables, table);
+  if (imported) return refusal(["table"], imported);
+  const source = tables[table];
+  const missing = notColumn(source, table, column);
+  if (missing) return refusal(["column"], missing);
+  const numberAt = (row) => {
+    const cell = cellAt(source, row, column);
+    return notNumber(cell, table, row, column) ?? shownTooLong(cell, table, row, column);
+  };
+  let rows = series.rows;
+  if (rows === undefined) {
+    rows = source.rows.map((r) => r.label);
+    if (rows.length < min || rows.length > max) return refusal([], `takes ${rows.length} rows from ${escapeLine(table)}; the limit is ${min}–${max} points`);
+    const refused = rows.map(numberAt).find(Boolean);
+    if (refused) return refusal([], refused);
+  } else {
+    const problem = listProblem(rows, (row) => notRow(source, table, row), numberAt);
+    if (problem) return refusal(["rows", problem[0]], problem[1]);
+  }
+  const points = rows.map((row) => {
+    const { text, unit } = cellAt(source, row, column);
+    return { label: row, text, unit, display: `${text}${unit}`, value: Number(text), source: { table, row, column } };
+  });
+  return { ok: true, points };
+}
+
+// A table scene's cells, cells[r][c] the table's cell or null, in rows ×
+// columns order; a text or an empty cell is allowed, and a number cell is
+// shown within the figure limit.
+export function resolveTable({ table, columns, rows }, tables) {
+  const imported = notImported(tables, table);
+  if (imported) return refusal(["table"], imported);
+  const source = tables[table];
+  const column = listProblem(columns, (name) => notColumn(source, table, name));
+  if (column) return refusal(["columns", column[0]], column[1]);
+  const row = listProblem(rows, (name) => notRow(source, table, name));
+  if (row) return refusal(["rows", row[0]], row[1]);
+  const cells = rows.map((r) => columns.map((c) => cellAt(source, r, c)));
+  for (const [r, row] of rows.entries()) {
+    // A text or an empty cell is no figure, so it has no figure limit.
+    const over = columns.map((c, i) => (notNumber(cells[r][i], table, row, c) ? undefined : shownTooLong(cells[r][i], table, row, c))).find(Boolean);
+    if (over) return refusal(["rows", r], over);
+  }
+  return { ok: true, cells };
+}
+
+// A target-progress percent: actual × 100 ÷ target, exact, rounded as
+// ratio's. Paths are relative to the scene's content. Units are not
+// compared here (task 5.1).
+export function resolveProgress(actual, target, items) {
+  for (const [key, id] of [["actual", actual], ["target", target]]) {
+    const unknown = unknownItem(items, id);
+    if (unknown) return refusal([key], unknown);
+  }
+  const plan = rational(items[target].text);
+  if (plan.n === 0n) return refusal(["target"], `target-progress divides by ${escapeLine(target)}, which is 0`);
+  const text = percentText(percentOf(rational(items[actual].text), plan));
+  const display = `${text}${PERCENT}`;
+  const over = overFigureLimit(display);
+  return over ? refusal([], `shows ${over}`) : { ok: true, text, display };
 }
 
 // --- placeholders -----------------------------------------------------------

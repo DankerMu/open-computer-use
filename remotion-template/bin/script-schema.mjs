@@ -21,7 +21,19 @@
 
 import { z } from "zod";
 import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
-import { DATA_LIMIT, ITEM_ID, OF_LIMIT, OPS, UNIT, VALUE_TEXT, expandText, resolveData } from "./report-data.mjs";
+import {
+  DATA_LIMIT,
+  ITEM_ID,
+  OF_LIMIT,
+  OPS,
+  UNIT,
+  VALUE_TEXT,
+  expandText,
+  resolveData,
+  resolveProgress,
+  resolveSeries,
+  resolveTable,
+} from "./report-data.mjs";
 
 export { escapeLine };
 
@@ -76,7 +88,24 @@ export const BODY_KINDS = [
 // set, the approved ones; a gate test binds it to gallery/approvals.json,
 // which the renderer bundle cannot read.
 export const REPORT_SLOT_KINDS = ["cover", "summary", "end-card"];
-export const REPORT_CANDIDATES = ["cover", "key-number", "summary", "end-card"];
+export const REPORT_CANDIDATES = [
+  "cover",
+  "kpi-grid",
+  "target-progress",
+  "share",
+  "trend",
+  "ranking",
+  "table",
+  "key-number",
+  "chart",
+  "comparison",
+  "concept-card",
+  "process-steps",
+  "timeline",
+  "image-callouts",
+  "summary",
+  "end-card",
+];
 export const REPORT_KINDS = [];
 const REPORT_BODY_KINDS = REPORT_CANDIDATES.filter((kind) => !REPORT_SLOT_KINDS.includes(kind));
 
@@ -312,11 +341,50 @@ function reportText(max) {
   return schema;
 }
 
+// Stage 3's check of each field that reads data, by its own schema
+// instance: check(value, key, parent, context) gives [{path, problem}], with
+// paths relative to the object holding the field. The walk does not descend
+// into such a field, so it never meets the series' plain union.
+const READS = new WeakMap();
+function reads(schema, check) {
+  READS.set(schema, check);
+  return schema;
+}
+const failed = (result, prefix = []) => (result.ok ? [] : [{ path: [...prefix, ...result.path], problem: result.problem }]);
+const unknownItem = (items, value) => (Object.hasOwn(items, value) ? undefined : `names unknown item ${escapeLine(value)}`);
+const named = (key, problem) => (problem === undefined ? [] : [{ path: [key], problem }]);
+
 const R = LIMITS.report;
+const RC = R.content;
 const id = z.string().regex(ITEM_ID, "a-z first, then a-z, 0-9 or _, at most 32 characters");
-// Its own instance, so the stage-3 walk tells a figure field from an item id.
-const figure = id.clone();
+const figure = reads(id.clone(), (value, key, _, { items }) => named(key, unknownItem(items, value)));
 const ref = z.string().min(1, NON_EMPTY);
+const COMPARE_OPS = ["growth", "pp-diff"];
+const compare = reads(id.clone(), (value, key, _, { items }) =>
+  named(
+    key,
+    unknownItem(items, value) ??
+      (COMPARE_OPS.includes(items[value].source.op) ? undefined : `names ${escapeLine(value)}, which is not a growth or pp-diff item`),
+  ),
+);
+const unitText = (unit) => (unit === "" ? "no unit" : escapeLine(unit));
+
+// A list of item ids, or a strict {table, column, rows?}; resolveSeries
+// reads it.
+function series(limits) {
+  const options = [list(id, limits, "points"), z.strictObject({ table: ref, column: ref, rows: list(ref, limits, "points").optional() })];
+  return reads(z.union(options), (value, key, _, { items, tables }) => failed(resolveSeries(value, items, tables, limits), [key]));
+}
+
+// Share parts resolve as a series, then each is in the whole's unit.
+const shareParts = reads(list(id, RC.share.parts, "parts"), (parts, key, { whole }, { items, tables }) => {
+  const resolved = resolveSeries(parts, items, tables, RC.share.parts);
+  if (!resolved.ok || !Object.hasOwn(items, whole)) return failed(resolved, [key]);
+  const { unit } = items[whole];
+  return resolved.points.flatMap((point, i) =>
+    point.unit === unit ? [] : [{ path: [key, i], problem: `names ${escapeLine(parts[i])} in ${unitText(point.unit)}, not the whole's unit ${unitText(unit)}` }],
+  );
+});
 const dataItem = z.strictObject({
   id,
   label: reportText(R.label),
@@ -327,16 +395,36 @@ const dataItem = z.strictObject({
   derive: z.strictObject({ op: z.enum(OPS), of: z.array(id).max(OF_LIMIT, `at most ${OF_LIMIT} items`) }).optional(),
 });
 
-const reportTextKinds = textContent(reportText);
 const REPORT_CONTENT = {
   cover: {
-    title: reportText(R.content.cover.title),
-    subject: reportText(R.content.cover.subject),
-    period: reportText(R.content.cover.period),
+    title: reportText(RC.cover.title),
+    subject: reportText(RC.cover.subject),
+    period: reportText(RC.cover.period),
   },
-  "key-number": { figure, label: reportText(R.content["key-number"].label) },
-  summary: reportTextKinds.summary,
-  "end-card": reportTextKinds["end-card"],
+  "kpi-grid": {
+    items: list(
+      z.strictObject({ figure, label: reportText(RC["kpi-grid"].label), compare: compare.optional() }),
+      RC["kpi-grid"].items,
+      "items",
+    ),
+  },
+  "target-progress": {
+    actual: reads(id.clone(), (_, __, { actual, target }, { items }) => failed(resolveProgress(actual, target, items))),
+    target: id,
+    label: reportText(RC["target-progress"].label),
+  },
+  share: { whole: figure, parts: shareParts, title: reportText(RC.share.title) },
+  trend: { type: CONTENT.chart.type, series: series(RC.trend.points), title: reportText(RC.trend.title) },
+  ranking: { series: series(RC.ranking.points), title: reportText(RC.ranking.title) },
+  table: {
+    table: reads(ref.clone(), (_, __, content, { tables }) => failed(resolveTable(content, tables))),
+    columns: list(ref, RC.table.columns, "columns"),
+    rows: list(ref, RC.table.rows, "rows"),
+    title: reportText(RC.table.title),
+  },
+  "key-number": { figure, label: reportText(RC["key-number"].label) },
+  chart: { type: CONTENT.chart.type, title: reportText(RC.chart.title), points: series(RC.chart.points) },
+  ...textContent(reportText),
 };
 
 const reportSentence = list(reportText(LIMITS.block), LIMITS.blocks, "blocks");
@@ -465,6 +553,8 @@ function locate(root, path) {
 const TOO_BIG = { string: "is too long", array: "has too many entries", number: "is too large" };
 const TOO_SMALL = { string: "is empty", array: "has too few entries", number: "is too small" };
 
+const SERIES_TYPE = "a list of item ids or {table, column, rows}";
+
 // Returns [problem, limit] for one zod issue at a path that is not an
 // unknown key.
 function describe(issue, missing) {
@@ -496,7 +586,17 @@ function issueErrors(root, issue) {
   if (issue.code === "unrecognized_keys") {
     return issue.keys.map((key) => error(locate(root, [...issue.path, echoLine(key, LIMITS.echo)]), "is not allowed", "unknown key"));
   }
-  const [problem, limit] = describe(issue, isMissing(root, issue.path));
+  const missing = isMissing(root, issue.path);
+  // A plain union (a series): zod reports a missing one with both branches
+  // failing; otherwise the branch of the raw value's type holds the issues.
+  if (issue.code === "invalid_union" && issue.options === undefined) {
+    if (missing) return [error(locate(root, issue.path), "is missing", "required")];
+    const value = valueAt(root, issue.path);
+    const branch = Array.isArray(value) ? 0 : isObject(value) ? 1 : -1;
+    if (branch === -1) return [error(locate(root, issue.path), "has the wrong type", SERIES_TYPE)];
+    return issue.errors[branch].flatMap((inner) => issueErrors(root, { ...inner, path: [...issue.path, ...inner.path] }));
+  }
+  const [problem, limit] = describe(issue, missing);
   return [error(locate(root, issue.path), problem, limit)];
 }
 
@@ -550,19 +650,23 @@ function sourceErrors(root) {
 }
 
 // Stage 3 of a report: every report string (a TEXT_LIMITS schema) expanded
-// within its limit, and every figure naming an item, in the schema's order:
-// the data labels, the hook, the chapter scenes, the summary and the end
-// card, each scene's narration before its content.
-function textErrors(schema, value, path, context) {
+// within its limit, and every field that reads data (a READS schema)
+// checked, in the schema's order: the data labels, the hook, the chapter
+// scenes, the summary and the end card, each scene's narration before its
+// content. `parent` is the object or array holding the value.
+function textErrors(schema, value, path, context, parent) {
   if (value === undefined) return [];
-  const at = (problem) => [error(locate(context.root, path), problem, null)];
+  const at = (problem, where = path) => error(locate(context.root, where), problem, null);
   if (TEXT_LIMITS.has(schema)) {
     const expanded = expandText(value, context.items, context.tables, TEXT_LIMITS.get(schema));
-    return expanded.ok ? [] : at(expanded.problem);
+    return expanded.ok ? [] : [at(expanded.problem)];
   }
-  if (schema === figure) return Object.hasOwn(context.items, value) ? [] : at(`names unknown item ${escapeLine(value)}`);
+  if (READS.has(schema)) {
+    return READS.get(schema)(value, path.at(-1), parent, context).map((found) => at(found.problem, [...path.slice(0, -1), ...found.path]));
+  }
   const { def } = schema;
-  const walk = (inner, innerValue, key) => textErrors(inner, innerValue, key === undefined ? path : [...path, key], context);
+  const walk = (inner, innerValue, key) =>
+    key === undefined ? textErrors(inner, innerValue, path, context, parent) : textErrors(inner, innerValue, [...path, key], context, value);
   if (def.type === "optional") return walk(def.innerType, value);
   if (def.type === "array") return value.flatMap((entry, i) => walk(def.element, entry, i));
   if (def.type === "object") return Object.entries(def.shape).flatMap(([key, field]) => walk(field, value[key], key));

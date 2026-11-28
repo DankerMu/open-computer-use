@@ -16,6 +16,7 @@ import { escapeLine } from "../bin/escape-line.mjs";
 import { escapeLine as schemaEscapeLine } from "../bin/script-schema.mjs";
 import { DATA_LIMIT, FIGURE_LIMIT, ITEM_ID, OF_LIMIT, OPS, UNIT, VALUE_TEXT, derivedLines, resolveData } from "../bin/report-data.mjs";
 import { expandText } from "../bin/report-data.mjs";
+import * as reportData from "../bin/report-data.mjs";
 import { ECHO_LIMIT, echoLine } from "../bin/escape-line.mjs";
 import { LIMITS } from "../bin/script-schema.mjs";
 
@@ -897,4 +898,178 @@ test("echoLine cuts at the limit in code points, then escapes", () => {
   assert.equal(echoLine("😀😀😀", 2), "😀😀…");
   assert.equal(echoLine("a\nb ", 5), "a\\nb\\u2028");
   assert.equal(echoLine("\n\n\n", 2), "\\n\\n…");
+});
+
+// --- resolveSeries, resolveTable and resolveProgress (issue #963, PR C) -----
+//
+// Reached through the namespace, so a missing export fails each test, not
+// the file. Every point, cell, percent and problem below is written out from
+// the task 3.2 fixture or worked out by hand (exact decimals, half away from
+// zero), not taken from the module's output.
+
+const { resolveProgress, resolveSeries, resolveTable } = reportData;
+const textCell = (text) => ({ value: Number(text), text, unit: "" });
+const oneColumn = (labels) => ({ label_header: "月份", columns: ["销售额"], rows: labels.map((label, i) => ({ label, cells: [textCell(`${400 + 20 * i}`)] })) });
+const MONTHLY = oneColumn(["7月", "8月", "9月"]);
+const SERIES_TABLES = { "q3-销售": Q3, monthly: MONTHLY };
+const POINTS = { min: 2, max: 8 };
+const SERIES_ITEMS = resolved([fromCell("east", "万元", "q3-销售", "华东", "销售额"), fromCell("south", "万元", "q3-销售", "华南", "销售额")]);
+
+const series = (value, { tables = SERIES_TABLES, limits = POINTS } = {}) => resolveSeries(value, SERIES_ITEMS, tables, limits);
+const seriesProblem = (value, path, problem, options) => assert.deepEqual(series(value, options), { ok: false, path, problem }, JSON.stringify(value));
+
+test("resolveSeries: a table column's points, and a list of items' points", () => {
+  const month = (label, text) => ({ label, text, unit: "", display: text, value: Number(text), source: { table: "monthly", row: label, column: "销售额" } });
+  assert.deepEqual(series({ table: "monthly", column: "销售额" }), { ok: true, points: [month("7月", "400"), month("8月", "420"), month("9月", "440")] });
+  assert.deepEqual(series({ table: "monthly", column: "销售额", rows: ["9月", "7月"] }), { ok: true, points: [month("9月", "440"), month("7月", "400")] });
+  const item = (id, text) => ({ label: id, text, unit: "万元", display: `${text}万元`, value: Number(text), source: { item: id } });
+  assert.deepEqual(series(["east", "south"]), { ok: true, points: [item("east", "630"), item("south", "250")] });
+});
+
+test("resolveSeries: a table point's unit is its cell's, its text the stored text", () => {
+  const { points } = series({ table: "q3-销售", column: "完成率", rows: ["华东", "华北"] });
+  assert.deepEqual(
+    points.map((p) => [p.label, p.text, p.unit, p.display, p.value]),
+    [
+      ["华东", "93", "%", "93%", 93],
+      ["华北", "78.0", "%", "78.0%", 78],
+    ],
+  );
+});
+
+test("resolveSeries: a list's unknown and repeated ids", () => {
+  seriesProblem(["east", "foo"], [1], "names unknown item foo");
+  seriesProblem(["east", "south", "east"], [2], "repeats east");
+  seriesProblem(["foo", "foo"], [0], "names unknown item foo");
+  seriesProblem(["constructor", "east"], [0], "names unknown item constructor");
+});
+
+test("resolveSeries: a table's table, column and rows, each at its path", () => {
+  seriesProblem({ table: "x", column: "销售额" }, ["table"], "table x is not imported (imported: q3-销售, monthly)");
+  seriesProblem({ table: "x", column: "销售额" }, ["table"], "table x is not imported (imported: none)", { tables: {} });
+  seriesProblem({ table: "monthly", column: "回款" }, ["column"], "回款 is not a column of monthly (columns: 销售额)");
+  seriesProblem({ table: "monthly", column: "销售额", rows: ["7月", "10月"] }, ["rows", 1], "10月 is not a row of monthly (rows: 7月, 8月, 9月)");
+  seriesProblem({ table: "monthly", column: "销售额", rows: ["7月", "7月"] }, ["rows", 1], "repeats 7月");
+  seriesProblem({ table: "q3-销售", column: "备注", rows: ["华南", "华东"] }, ["rows", 0], "q3-销售 row 华南, column 备注 is empty");
+  seriesProblem({ table: "q3-销售", column: "备注", rows: ["西南", "华东"] }, ["rows", 0], "q3-销售 row 西南, column 备注 is empty");
+  seriesProblem({ table: "q3-销售", column: "备注", rows: ["华北", "西南"] }, ["rows", 0], "q3-销售 row 华北, column 备注 is text, not a number");
+});
+
+test("resolveSeries: without rows, the row count, then each cell in table order", () => {
+  const big = oneColumn(["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月"]);
+  const pair = { label_header: "地区", columns: ["销售额"], rows: [{ label: "华东", cells: [textCell("630")] }, { label: "华南", cells: [textCell("250")] }] };
+  seriesProblem({ table: "big", column: "销售额" }, [], "takes 9 rows from big; the limit is 2–8 points", { tables: { big } });
+  seriesProblem({ table: "pair", column: "销售额" }, [], "takes 2 rows from pair; the limit is 3–8 points", { tables: { pair }, limits: { min: 3, max: 8 } });
+  assert.equal(series({ table: "pair", column: "销售额" }, { tables: { pair } }).ok, true);
+  seriesProblem({ table: "q3-销售", column: "备注" }, [], "q3-销售 row 华东, column 备注 is text, not a number");
+});
+
+test("resolveSeries: the first failing check wins", () => {
+  seriesProblem({ table: "x", column: "回款", rows: ["东北"] }, ["table"], "table x is not imported (imported: q3-销售, monthly)");
+  seriesProblem({ table: "monthly", column: "回款", rows: ["10月"] }, ["column"], "回款 is not a column of monthly (columns: 销售额)");
+  seriesProblem({ table: "q3-销售", column: "备注", rows: ["华南", "东北"] }, ["rows", 0], "q3-销售 row 华南, column 备注 is empty");
+});
+
+test("resolveTable: the cells in rows × columns order, text and empty cells allowed", () => {
+  const [east, south] = Q3.rows;
+  assert.deepEqual(resolveTable({ table: "q3-销售", columns: ["销售额", "备注"], rows: ["华东", "华南"] }, SERIES_TABLES), {
+    ok: true,
+    cells: [
+      [east.cells[0], east.cells[2]],
+      [south.cells[0], null],
+    ],
+  });
+});
+
+test("resolveTable: the cells come back in the order of rows and columns, not the table's", () => {
+  const [east, south] = Q3.rows;
+  assert.deepEqual(resolveTable({ table: "q3-销售", columns: ["备注", "销售额"], rows: ["华南", "华东"] }, SERIES_TABLES), {
+    ok: true,
+    cells: [
+      [null, south.cells[0]],
+      [east.cells[2], east.cells[0]],
+    ],
+  });
+});
+
+// A table whose 华东 sales cell is 13 digits in 万元, 15 characters shown;
+// its 备注 column is text, which has no figure limit.
+const HUGE = {
+  label_header: "地区",
+  columns: ["销售额", "备注"],
+  rows: [
+    { label: "华南", cells: [{ value: 250, text: "250", unit: "万元" }, { value: null, text: "一二三四五六七八九十一二三", unit: "" }] },
+    { label: "华东", cells: [{ value: 1234567890123, text: "1234567890123", unit: "万元" }, null] },
+  ],
+};
+const HUGE_LIMIT = "q3-销售 row 华东, column 销售额 shows 1234567890123万元, 15 characters; the limit is 12, so ask the user for a larger unit";
+
+test("a table cell shown over the figure limit fails at its cell's path", () => {
+  const tables = { "q3-销售": HUGE };
+  seriesProblem({ table: "q3-销售", column: "销售额", rows: ["华南", "华东"] }, ["rows", 1], HUGE_LIMIT, { tables });
+  seriesProblem({ table: "q3-销售", column: "销售额" }, [], HUGE_LIMIT, { tables });
+  assert.deepEqual(resolveTable({ table: "q3-销售", columns: ["备注", "销售额"], rows: ["华南", "华东"] }, tables), {
+    ok: false,
+    path: ["rows", 1],
+    problem: HUGE_LIMIT,
+  });
+  assert.equal(resolveTable({ table: "q3-销售", columns: ["备注"], rows: ["华南", "华东"] }, tables).ok, true);
+});
+
+test("resolveTable: each problem at its path, columns before rows", () => {
+  const table = (value) => resolveTable(value, SERIES_TABLES);
+  const at = (value, path, problem) => assert.deepEqual(table(value), { ok: false, path, problem }, JSON.stringify(value));
+  const columns = "(columns: 销售额, 完成率, 备注)";
+  const rows = "(rows: 华东, 华南, 华北, 华中, 西南, 合计)";
+  at({ table: "x", columns: ["回款"], rows: ["东北"] }, ["table"], "table x is not imported (imported: q3-销售, monthly)");
+  at({ table: "q3-销售", columns: ["销售额", "回款"], rows: ["东北"] }, ["columns", 1], `回款 is not a column of q3-销售 ${columns}`);
+  at({ table: "q3-销售", columns: ["销售额", "销售额"], rows: ["华东"] }, ["columns", 1], "repeats 销售额");
+  at({ table: "q3-销售", columns: ["销售额"], rows: ["华东", "东北"] }, ["rows", 1], `东北 is not a row of q3-销售 ${rows}`);
+  at({ table: "q3-销售", columns: ["销售额"], rows: ["华东", "华东"] }, ["rows", 1], "repeats 华东");
+});
+
+const PROGRESS_ID = "plan";
+function progress(actual, target) {
+  const items = resolved([quoted("actual", actual, "万元"), quoted(PROGRESS_ID, target, "万元")]);
+  return resolveProgress("actual", PROGRESS_ID, items);
+}
+const percentOf = (actual, target, text) => assert.deepEqual(progress(actual, target), { ok: true, text, display: `${text}%` }, `${actual} of ${target}`);
+
+test("resolveProgress: the percent is ratio's, exact and half away from zero", () => {
+  percentOf("84", "100", "84");
+  percentOf("8437", "10000", "84.4");
+  percentOf("8425", "10000", "84.3");
+  percentOf("1", "3", "33.3");
+  percentOf("150", "120", "125");
+  percentOf("0", "100", "0");
+  percentOf("-5", "100", "-5");
+});
+
+test("resolveProgress: float-sensitive halves round exactly", () => {
+  // In doubles, 1.0045 × 100 ÷ 1 rounds to 100.4, and 1.0145 × 100 is 101.44999999999999.
+  percentOf("1.0045", "1", "100.5");
+  percentOf("1.0145", "1", "101.5");
+  // In doubles, 0.5005 × 100 × 10 is 500.49999999999994, and Math.round(-1004.5) is -1004.
+  percentOf("0.5005", "1", "50.1");
+  percentOf("-1.0045", "1", "-100.5");
+});
+
+test("resolveProgress: a zero target, a long display, and unknown ids, first failure winning", () => {
+  for (const zero of ["0", "0.00"]) {
+    assert.deepEqual(progress("84", zero), { ok: false, path: ["target"], problem: "target-progress divides by plan, which is 0" }, zero);
+  }
+  // 1000000000000 with no unit is 13 characters, over the figure limit, so
+  // resolveData cannot give it; the items map is written by hand.
+  const hand = (text) => ({ label: "x", unit: "", value: Number(text), text, display: text, source: { quote: text } });
+  const items = Object.assign(Object.create(null), { actual: hand("1000000000000"), plan: hand("1") });
+  assert.deepEqual(resolveProgress("actual", "plan", items), {
+    ok: false,
+    path: [],
+    problem: "shows 100000000000000%, 16 characters; the limit is 12, so ask the user for a larger unit",
+  });
+  const known = resolved([quoted("actual", "84", "万元"), quoted("plan", "0", "万元")]);
+  assert.deepEqual(resolveProgress("foo", "plan", known), { ok: false, path: ["actual"], problem: "names unknown item foo" });
+  assert.deepEqual(resolveProgress("actual", "foo", known), { ok: false, path: ["target"], problem: "names unknown item foo" });
+  assert.deepEqual(resolveProgress("foo", "bar", known), { ok: false, path: ["actual"], problem: "names unknown item foo" });
+  assert.deepEqual(resolveProgress("constructor", "plan", known), { ok: false, path: ["actual"], problem: "names unknown item constructor" });
 });
