@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: FSL-1.1-Apache-2.0
 // Copyright (c) 2025 Open Computer Use Contributors
 //
-// The report branch of script.json (issue #963, PR B): the `preset`
-// dispatch, the kind sets, the report top level and data items, the three
-// report stages (shape, data, references and text) and the report JSON
-// Schema. Expected messages are the fixture's exact texts; limits are
+// The report branch of script.json (issue #963): the `preset` dispatch,
+// the kind sets, the report top level and data items, the three report
+// stages (shape, data, references and text), the scene contents of every
+// report kind and the report JSON Schema. Expected messages are the fixture's exact texts; limits are
 // literals here, not read from LIMITS. `业绩` is the first chapter's name.
 // The module is imported as a namespace, so a missing export fails its
 // tests, not the file.
@@ -83,19 +83,61 @@ function minimalReport() {
 
 const IMAGE = `${"a".repeat(64)}.jpeg`;
 const maxNarration = () => Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => han(16)));
+const repeat = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+const Q3_ROWS = ["华东", "华南", "华北", "华中", "西南"];
+const PARTS = repeat(8, (i) => `p${i + 1}`);
 
-// PR B's maximal report: five chapters of four key-number scenes, each with
-// an image and four sentences of four blocks, every slot at its limits.
+// The items the scene kinds name: two % items and their pp-diff, a plan,
+// and eight parts in 万元.
+function maximalData() {
+  return [
+    ...minimalData(),
+    valueItem("rate", "回款率", "%", "93", "回款率93%"),
+    valueItem("rate_ly", "去年回款率", "%", "88", "去年回款率88%"),
+    { id: "rate_pp", label: "回款率提升", unit: "个百分点", derive: { op: "pp-diff", of: ["rate", "rate_ly"] } },
+    valueItem("plan", "销售计划", "万元", "1500", "销售计划1500万元"),
+    ...PARTS.map((id, i) => valueItem(id, "分项", "万元", `${101 + i}`, `分项${101 + i}万元`)),
+  ];
+}
+
+// One scene of each of the 13 body kinds across four chapters (4, 4, 4, 1),
+// every list at its maximum where the tables allow and every optional field
+// present.
+const MAXIMAL_CONTENT = {
+  "kpi-grid": () => ({
+    items: [
+      { figure: "sales", label: han(8), compare: "sales_growth" },
+      { figure: "rate", label: han(8), compare: "rate_pp" },
+      { figure: "sales_ly", label: han(8), compare: "sales_growth" },
+      { figure: "plan", label: han(8), compare: "rate_pp" },
+    ],
+  }),
+  "target-progress": () => ({ actual: "sales", target: "plan", label: han(12) }),
+  share: () => ({ whole: "sales", parts: PARTS.slice(0, 5), title: han(12) }),
+  trend: () => ({ type: "line", series: [...PARTS], title: han(12) }),
+  ranking: () => ({ series: { table: "q3-销售", column: "销售额", rows: [...Q3_ROWS] }, title: han(12) }),
+  table: () => ({ table: "q3-销售", columns: ["销售额", "完成率", "备注"], rows: [...Q3_ROWS], title: han(12) }),
+  "key-number": () => ({ figure: "sales", label: han(12) }),
+  chart: () => ({ type: "bar", title: han(12), points: { table: "monthly", column: "销售额", rows: ["7月", "8月", "9月"] } }),
+  comparison: () => ({ left: { title: han(8), points: repeat(4, () => han(12)) }, right: { title: han(8), points: repeat(4, () => han(12)) } }),
+  "concept-card": () => ({ kicker: han(8), title: han(12), points: repeat(4, () => han(16)), conclusion: han(20) }),
+  "process-steps": () => ({ steps: repeat(5, () => ({ label: han(8), detail: han(16) })) }),
+  timeline: () => ({ events: repeat(6, () => ({ year: "1998年", label: han(12), detail: han(16) })) }),
+  "image-callouts": () => ({ callouts: repeat(3, () => ({ x: 0.5, y: 0.5, label: han(10) })) }),
+};
+const BODY_KINDS = Object.keys(MAXIMAL_CONTENT);
+
 function maximalReport() {
-  const scene = () => ({ kind: "key-number", narration: maxNarration(), image: IMAGE, content: { figure: "sales", label: han(12) } });
+  const scene = (kind) => ({ kind, narration: maxNarration(), image: IMAGE, content: MAXIMAL_CONTENT[kind]() });
+  const chapter = (kinds) => ({ name: han(6), scenes: kinds.map(scene) });
   return {
     version: 1,
     preset: "report",
     title: han(24),
     music: "calm-piano-02",
-    data: minimalData().map((item) => ({ ...item, label: han(12) })),
+    data: maximalData().map((item) => ({ ...item, label: han(12) })),
     hook: { kind: "cover", narration: maxNarration(), image: IMAGE, content: { title: han(16), subject: han(12), period: han(12) } },
-    chapters: Array.from({ length: 5 }, () => ({ name: han(6), scenes: Array.from({ length: 4 }, scene) })),
+    chapters: [BODY_KINDS.slice(0, 4), BODY_KINDS.slice(4, 8), BODY_KINDS.slice(8, 12), BODY_KINDS.slice(12)].map(chapter),
     summary: { kind: "summary", narration: maxNarration(), image: IMAGE, content: { points: Array(4).fill(han(16)) } },
     endCard: { kind: "end-card", narration: maxNarration(), image: IMAGE, content: { title: han(16), subtitle: han(24) } },
     voice: { id: "alloy", instructions: "语速放慢" },
@@ -141,7 +183,7 @@ test("a preset other than report gives exactly the preset error, with the candid
 test("a report under the production set or an unusable set gives exactly the not-approved error", () => {
   const text = JSON.stringify(minimalReport());
   assert.deepEqual(validateScript(text), { ok: false, errors: [NOT_APPROVED] });
-  for (const reportKinds of [["cover", "summary", "end-card"], ["cover", "key-number", "end-card"]]) {
+  for (const reportKinds of [["cover", "summary", "end-card"], REPORT_CANDIDATES.filter((kind) => kind !== "summary")]) {
     assert.deepEqual(validateScript(text, TABLES, { reportKinds }), { ok: false, errors: [NOT_APPROVED] }, reportKinds.join(" "));
   }
 });
@@ -201,7 +243,7 @@ test("a report holds 2–5 chapters of 1–4 scenes, with names of at most 6 cha
 
 test("an explainer-only kind in a report is not an allowed kind", () => {
   const raw = report((r) => (r.chapters[0].scenes[0] = { kind: "question", narration: [["为什么"]], content: { question: "为什么" } }));
-  assert.deepEqual(messagesOf(raw), ["chapter 1 业绩, scene 1 (unknown kind): kind is not an allowed kind (limit key-number)"]);
+  assert.deepEqual(messagesOf(raw), [`chapter 1 业绩, scene 1 (unknown kind): kind is not an allowed kind (limit ${BODY_KINDS.join(" | ")})`]);
 });
 
 test("a custom scene in a report gives exactly the no-custom error", () => {
@@ -388,28 +430,59 @@ test("a report string may hold an imported table's label verbatim", () => {
   assert.deepEqual(messagesOf(raw), ["hook: narration[0][0] has the bare figure 2; add it to data and use its placeholder"]);
 });
 
-// Every report string of PR B's kinds, as [path, chapter, scene, where, field].
-const LAST_SCENE = `chapter 5 ${han(6)}, scene 4 (key-number)`;
-const MAX_SCENE = `chapter 1 ${han(6)}, scene 1 (key-number)`;
+// Every report string, as [path, chapter, scene, where, field, limit], with
+// the first and last entry of each list.
+const inScene = (c, s, kind, inner, field, limit) => [
+  ["chapters", c - 1, "scenes", s - 1, ...inner],
+  `${c} ${han(6)}`,
+  s,
+  `chapter ${c} ${han(6)}, scene ${s} (${kind})`,
+  field,
+  limit,
+];
+const content = (c, s, kind, inner, field, limit) => inScene(c, s, kind, ["content", ...inner], `content.${field}`, limit);
 const REPORT_STRINGS = [
-  [["data", 0, "label"], null, null, "script", "data[0].label"],
-  [["data", 2, "label"], null, null, "script", "data[2].label"],
-  [["hook", "narration", 0, 0], null, "hook", "hook", "narration[0][0]"],
-  [["hook", "narration", 3, 3], null, "hook", "hook", "narration[3][3]"],
-  [["hook", "content", "title"], null, "hook", "hook", "content.title"],
-  [["hook", "content", "subject"], null, "hook", "hook", "content.subject"],
-  [["hook", "content", "period"], null, "hook", "hook", "content.period"],
-  [["chapters", 0, "scenes", 0, "narration", 0, 0], `1 ${han(6)}`, 1, MAX_SCENE, "narration[0][0]"],
-  [["chapters", 4, "scenes", 3, "narration", 3, 3], `5 ${han(6)}`, 4, LAST_SCENE, "narration[3][3]"],
-  [["chapters", 0, "scenes", 0, "content", "label"], `1 ${han(6)}`, 1, MAX_SCENE, "content.label"],
-  [["chapters", 4, "scenes", 3, "content", "label"], `5 ${han(6)}`, 4, LAST_SCENE, "content.label"],
-  [["summary", "narration", 0, 0], null, "summary", "summary", "narration[0][0]"],
-  [["summary", "content", "points", 0], null, "summary", "summary", "content.points[0]"],
-  [["summary", "content", "points", 3], null, "summary", "summary", "content.points[3]"],
-  [["endCard", "narration", 0, 0], null, "end-card", "end-card", "narration[0][0]"],
-  [["endCard", "narration", 3, 3], null, "end-card", "end-card", "narration[3][3]"],
-  [["endCard", "content", "title"], null, "end-card", "end-card", "content.title"],
-  [["endCard", "content", "subtitle"], null, "end-card", "end-card", "content.subtitle"],
+  [["data", 0, "label"], null, null, "script", "data[0].label", 12],
+  [["data", 14, "label"], null, null, "script", "data[14].label", 12],
+  [["hook", "narration", 0, 0], null, "hook", "hook", "narration[0][0]", 16],
+  [["hook", "narration", 3, 3], null, "hook", "hook", "narration[3][3]", 16],
+  [["hook", "content", "title"], null, "hook", "hook", "content.title", 16],
+  [["hook", "content", "subject"], null, "hook", "hook", "content.subject", 12],
+  [["hook", "content", "period"], null, "hook", "hook", "content.period", 12],
+  inScene(1, 1, "kpi-grid", ["narration", 0, 0], "narration[0][0]", 16),
+  content(1, 1, "kpi-grid", ["items", 0, "label"], "items[0].label", 8),
+  content(1, 1, "kpi-grid", ["items", 3, "label"], "items[3].label", 8),
+  content(1, 2, "target-progress", ["label"], "label", 12),
+  content(1, 3, "share", ["title"], "title", 12),
+  content(1, 4, "trend", ["title"], "title", 12),
+  content(2, 1, "ranking", ["title"], "title", 12),
+  content(2, 2, "table", ["title"], "title", 12),
+  content(2, 3, "key-number", ["label"], "label", 12),
+  content(2, 4, "chart", ["title"], "title", 12),
+  content(3, 1, "comparison", ["left", "title"], "left.title", 8),
+  content(3, 1, "comparison", ["right", "title"], "right.title", 8),
+  content(3, 1, "comparison", ["left", "points", 0], "left.points[0]", 12),
+  content(3, 1, "comparison", ["right", "points", 3], "right.points[3]", 12),
+  content(3, 2, "concept-card", ["kicker"], "kicker", 8),
+  content(3, 2, "concept-card", ["title"], "title", 12),
+  content(3, 2, "concept-card", ["points", 0], "points[0]", 16),
+  content(3, 2, "concept-card", ["points", 3], "points[3]", 16),
+  content(3, 2, "concept-card", ["conclusion"], "conclusion", 20),
+  content(3, 3, "process-steps", ["steps", 0, "label"], "steps[0].label", 8),
+  content(3, 3, "process-steps", ["steps", 4, "detail"], "steps[4].detail", 16),
+  content(3, 4, "timeline", ["events", 0, "year"], "events[0].year", 8),
+  content(3, 4, "timeline", ["events", 5, "label"], "events[5].label", 12),
+  content(3, 4, "timeline", ["events", 0, "detail"], "events[0].detail", 16),
+  inScene(4, 1, "image-callouts", ["narration", 3, 3], "narration[3][3]", 16),
+  content(4, 1, "image-callouts", ["callouts", 0, "label"], "callouts[0].label", 10),
+  content(4, 1, "image-callouts", ["callouts", 2, "label"], "callouts[2].label", 10),
+  [["summary", "narration", 0, 0], null, "summary", "summary", "narration[0][0]", 16],
+  [["summary", "content", "points", 0], null, "summary", "summary", "content.points[0]", 16],
+  [["summary", "content", "points", 3], null, "summary", "summary", "content.points[3]", 16],
+  [["endCard", "narration", 0, 0], null, "end-card", "end-card", "narration[0][0]", 16],
+  [["endCard", "narration", 3, 3], null, "end-card", "end-card", "narration[3][3]", 16],
+  [["endCard", "content", "title"], null, "end-card", "end-card", "content.title", 16],
+  [["endCard", "content", "subtitle"], null, "end-card", "end-card", "content.subtitle", 24],
 ];
 
 function setAt(raw, path, value) {
@@ -418,13 +491,14 @@ function setAt(raw, path, value) {
   return raw;
 }
 
-test("every report string refuses a bare figure, an invisible character and the empty string", () => {
-  const values = [
-    ["1068万", NO_SUGGESTION, null],
-    ["一​二", `does not match (limit ${TEXT_LIMIT})`, TEXT_LIMIT],
-    ["", "is empty (limit non-empty)", "non-empty"],
-  ];
-  for (const [path, chapter, scene, where, field] of REPORT_STRINGS) {
+test("every report string refuses a bare figure, an invisible character, the empty string and one character over its limit", () => {
+  for (const [path, chapter, scene, where, field, max] of REPORT_STRINGS) {
+    const values = [
+      ["1068万", NO_SUGGESTION, null],
+      ["一​二", `does not match (limit ${TEXT_LIMIT})`, TEXT_LIMIT],
+      ["", "is empty (limit non-empty)", "non-empty"],
+      [han(max + 1), `expands to "${han(max + 1)}", ${max + 1} characters; the limit is ${max}`, null],
+    ];
     for (const [value, problem, limit] of values) {
       const raw = setAt(maximalReport(), path, value);
       assert.deepEqual(check(raw).errors, [{ chapter, scene, field, limit, message: `${where}: ${field} ${problem}` }], `${path.join(".")} = ${JSON.stringify(value)}`);
@@ -457,10 +531,231 @@ test("a report key-number names a data item and holds no value or unit", () => {
   assert.deepEqual(messagesOf(report((r) => (r.chapters[0].scenes[0].content.unit = "万元"))), [`${FIRST_SCENE}: content.unit is not allowed (limit unknown key)`]);
 });
 
+// --- report scene contents ---------------------------------------------------
+
+// Items the references name, added to the minimal report.
+const REFERENCE_DATA = [
+  valueItem("rate", "回款率", "%", "93", "回款率93%"),
+  valueItem("rate_ly", "去年回款率", "%", "88", "去年回款率88%"),
+  { id: "rate_pp", label: "回款率提升", unit: "个百分点", derive: { op: "pp-diff", of: ["rate", "rate_ly"] } },
+  { id: "total", label: "两年合计", unit: "万元", derive: { op: "sum", of: ["sales", "sales_ly"] } },
+  valueItem("plan", "销售计划", "万元", "1500", "销售计划1500万元"),
+  valueItem("a", "甲", "万元", "500", "甲500万元"),
+  valueItem("b", "乙", "家", "3", "乙3家"),
+  valueItem("c", "丙", "", "7", "丙7"),
+];
+
+// The minimal report with its first scene replaced by one of `kind`.
+const withScene = (kind, sceneContent, edit = () => {}) =>
+  report((r) => {
+    r.data.push(...structuredClone(REFERENCE_DATA));
+    r.chapters[0].scenes[0] = { kind, narration: [["本章内容"]], content: sceneContent };
+    edit(r);
+  });
+const inFirst = (kind, problems) => problems.map((problem) => `chapter 1 业绩, scene 1 (${kind}): ${problem}`);
+const sceneMessages = (kind, sceneContent, tables) => messagesOf(withScene(kind, sceneContent), tables);
+
+test("a kpi-grid holds 2–4 items", () => {
+  const items = (n) => repeat(n, () => ({ figure: "sales", label: "销售额" }));
+  assert.deepEqual(sceneMessages("kpi-grid", { items: items(5) }), inFirst("kpi-grid", ["content.items has too many entries (limit 2–4 items)"]));
+  assert.deepEqual(sceneMessages("kpi-grid", { items: items(1) }), inFirst("kpi-grid", ["content.items has too few entries (limit 2–4 items)"]));
+  passes(withScene("kpi-grid", { items: items(2) }));
+});
+
+test("a trend reads a table column", () => {
+  passes(withScene("trend", { type: "bar", series: { table: "monthly", column: "销售额" }, title: "月度销售额" }));
+});
+
+test("each kind's list one over its limit, on the maximal report", () => {
+  const where = (c, s, kind) => `chapter ${c} ${han(6)}, scene ${s} (${kind})`;
+  const cases = [
+    [1, 1, "kpi-grid", ["items"], "content.items", "2–4 items"],
+    [1, 3, "share", ["parts"], "content.parts", "2–5 parts"],
+    [1, 4, "trend", ["series"], "content.series", "2–8 points"],
+    [2, 1, "ranking", ["series", "rows"], "content.series.rows", "3–8 points"],
+    [2, 2, "table", ["columns"], "content.columns", "1–3 columns"],
+    [2, 2, "table", ["rows"], "content.rows", "1–5 rows"],
+    [2, 4, "chart", ["points", "rows"], "content.points.rows", "2–8 points"],
+    [3, 1, "comparison", ["left", "points"], "content.left.points", "1–4 points"],
+    [3, 2, "concept-card", ["points"], "content.points", "1–4 points"],
+    [3, 3, "process-steps", ["steps"], "content.steps", "2–5 steps"],
+    [3, 4, "timeline", ["events"], "content.events", "2–6 events"],
+    [4, 1, "image-callouts", ["callouts"], "content.callouts", "1–3 callouts"],
+  ];
+  for (const [c, s, kind, inner, field, limit] of cases) {
+    const raw = maximalReport();
+    const list = [...inner].reduce((node, key) => node[key], raw.chapters[c - 1].scenes[s - 1].content);
+    const max = Number(limit.split(/[–\s]/)[1]);
+    while (list.length <= max) list.push(structuredClone(list[0]));
+    assert.deepEqual(messagesOf(raw), [`${where(c, s, kind)}: ${field} has too many entries (limit ${limit})`], `${kind} ${field}`);
+  }
+  const ranking = maximalReport();
+  ranking.chapters[1].scenes[0].content.series = ["sales", "sales_ly"];
+  assert.deepEqual(messagesOf(ranking), [`${where(2, 1, "ranking")}: content.series has too few entries (limit 3–8 points)`]);
+});
+
+test("a timeline year is a report string: a bare year fails, a year in 年 passes", () => {
+  const raw = withScene("timeline", { events: [{ year: "1998", label: "成立" }, { year: "2026年", label: "上市" }] });
+  assert.deepEqual(messagesOf(raw), inFirst("timeline", ["content.events[0].year has the bare figure 1998; add it to data and use its placeholder"]));
+  passes(withScene("timeline", { events: [{ year: "1998年", label: "成立" }, { year: "2026年", label: "上市" }] }));
+});
+
+test("figure, whole and compare fields name data items", () => {
+  const kpi = (figure, compare) => ({ items: [{ figure, label: "销售额", ...(compare === undefined ? {} : { compare }) }, { figure: "sales", label: "销售额" }] });
+  assert.deepEqual(sceneMessages("kpi-grid", kpi("foo")), inFirst("kpi-grid", ["content.items[0].figure names unknown item foo"]));
+  assert.deepEqual(sceneMessages("kpi-grid", kpi("sales", "foo")), inFirst("kpi-grid", ["content.items[0].compare names unknown item foo"]));
+  assert.deepEqual(sceneMessages("kpi-grid", kpi("sales", "sales")), inFirst("kpi-grid", ["content.items[0].compare names sales, which is not a growth or pp-diff item"]));
+  assert.deepEqual(sceneMessages("kpi-grid", kpi("sales", "total")), inFirst("kpi-grid", ["content.items[0].compare names total, which is not a growth or pp-diff item"]));
+  passes(withScene("kpi-grid", kpi("sales", "sales_growth")));
+  passes(withScene("kpi-grid", kpi("rate", "rate_pp")));
+  assert.deepEqual(sceneMessages("share", { whole: "foo", parts: ["a", "b"], title: "构成" }), inFirst("share", ["content.whole names unknown item foo"]));
+});
+
+test("a target-progress names its actual and target, and the target is not zero", () => {
+  const tp = (actual, target) => ({ actual, target, label: "计划完成率" });
+  assert.deepEqual(sceneMessages("target-progress", tp("foo", "plan")), inFirst("target-progress", ["content.actual names unknown item foo"]));
+  assert.deepEqual(sceneMessages("target-progress", tp("sales", "foo")), inFirst("target-progress", ["content.target names unknown item foo"]));
+  assert.deepEqual(sceneMessages("target-progress", tp("foo", "bar")), inFirst("target-progress", ["content.actual names unknown item foo"]));
+  const zero = withScene("target-progress", tp("sales", "plan"), (r) => {
+    const plan = r.data.find((item) => item.id === "plan");
+    plan.value = "0";
+    plan.quote = "销售计划0万元";
+  });
+  assert.deepEqual(messagesOf(zero), inFirst("target-progress", ["content.target target-progress divides by plan, which is 0"]));
+  passes(withScene("target-progress", tp("sales", "plan")));
+});
+
+test("share parts name distinct items in the whole's unit", () => {
+  const share = (parts, whole = "sales") => ({ whole, parts, title: "构成" });
+  assert.deepEqual(sceneMessages("share", share(["a", "foo"])), inFirst("share", ["content.parts[1] names unknown item foo"]));
+  assert.deepEqual(sceneMessages("share", share(["a", "a"])), inFirst("share", ["content.parts[1] repeats a"]));
+  assert.deepEqual(sceneMessages("share", share(["a", "b"])), inFirst("share", ["content.parts[1] names b in 家, not the whole's unit 万元"]));
+  assert.deepEqual(
+    sceneMessages("share", share(["b", "a", "c"])),
+    inFirst("share", ["content.parts[0] names b in 家, not the whole's unit 万元", "content.parts[2] names c in no unit, not the whole's unit 万元"]),
+  );
+  assert.deepEqual(sceneMessages("share", share(["a", "b"], "foo")), inFirst("share", ["content.whole names unknown item foo"]));
+  passes(withScene("share", share(["a", "sales_ly"])));
+});
+
+const SERIES_KINDS = [
+  ["trend", "series", (value) => ({ type: "line", series: value, title: "趋势" })],
+  ["ranking", "series", (value) => ({ series: value, title: "排名" })],
+  ["chart", "points", (value) => ({ type: "bar", title: "对比", points: value })],
+];
+
+test("trend, ranking and chart series name items or a table column", () => {
+  const big = { label_header: "月份", columns: ["销售额"], rows: repeat(9, (i) => ({ label: `${i + 1}月`, cells: [cell(`${400 + i}`)] })) };
+  const pair = { label_header: "地区", columns: ["销售额"], rows: [{ label: "华东", cells: [cell("630")] }, { label: "华南", cells: [cell("250")] }] };
+  for (const [kind, key, make] of SERIES_KINDS) {
+    const at = (value, problem, tables) => assert.deepEqual(sceneMessages(kind, make(value), tables), inFirst(kind, [`content.${key}${problem}`]), `${kind} ${JSON.stringify(value)}`);
+    const min = kind === "ranking" ? 3 : 2;
+    at(["sales", "sales_ly", "sales"], "[2] repeats sales");
+    at(["sales", "sales_ly", "foo"], "[2] names unknown item foo");
+    at({ table: "x", column: "销售额" }, ".table table x is not imported (imported: q3-销售, monthly)");
+    at({ table: "monthly", column: "回款" }, ".column 回款 is not a column of monthly (columns: 销售额)");
+    at({ table: "monthly", column: "销售额", rows: ["7月", "10月", "8月"] }, ".rows[1] 10月 is not a row of monthly (rows: 7月, 8月, 9月)");
+    at({ table: "monthly", column: "销售额", rows: ["7月", "7月", "8月"] }, ".rows[1] repeats 7月");
+    at({ table: "big", column: "销售额" }, ` takes 9 rows from big; the limit is ${min}–8 points`, { ...TABLES, big });
+    at({ table: "q3-销售", column: "备注" }, " q3-销售 row 华东, column 备注 is text, not a number");
+    at({ table: "q3-销售", column: "备注", rows: ["华南", "华东", "华北"] }, ".rows[0] q3-销售 row 华南, column 备注 is empty");
+    passes(withScene(kind, make({ table: "monthly", column: "销售额" })));
+    passes(withScene(kind, make(["sales", "sales_ly", "plan"])));
+    if (kind === "ranking") at({ table: "pair", column: "销售额" }, " takes 2 rows from pair; the limit is 3–8 points", { ...TABLES, pair });
+  }
+});
+
+test("a table names its table, columns and rows; text and empty cells pass", () => {
+  const table = (name, columns, rows) => ({ table: name, columns, rows, title: "分区明细" });
+  const rows = "(rows: 华东, 华南, 华北, 华中, 西南, 合计)";
+  assert.deepEqual(sceneMessages("table", table("x", ["销售额"], ["华东"])), inFirst("table", ["content.table table x is not imported (imported: q3-销售, monthly)"]));
+  assert.deepEqual(
+    sceneMessages("table", table("q3-销售", ["销售额", "回款"], ["华东"])),
+    inFirst("table", ["content.columns[1] 回款 is not a column of q3-销售 (columns: 销售额, 完成率, 备注)"]),
+  );
+  assert.deepEqual(sceneMessages("table", table("q3-销售", ["销售额"], ["东北"])), inFirst("table", [`content.rows[0] 东北 is not a row of q3-销售 ${rows}`]));
+  assert.deepEqual(sceneMessages("table", table("q3-销售", ["销售额", "销售额"], ["华东"])), inFirst("table", ["content.columns[1] repeats 销售额"]));
+  passes(withScene("table", table("q3-销售", ["销售额", "备注"], ["华东", "华南", "西南"])));
+});
+
+test("a scene's reference and text errors interleave in field order", () => {
+  const cases = [
+    ["chart", { type: "bar", title: "1068万", points: ["sales", "sales_ly", "foo"] }, [`content.title ${NO_SUGGESTION}`, "content.points[2] names unknown item foo"]],
+    ["trend", { type: "line", series: ["sales", "sales_ly", "foo"], title: "1068万" }, ["content.series[2] names unknown item foo", `content.title ${NO_SUGGESTION}`]],
+    [
+      "kpi-grid",
+      { items: [{ figure: "foo", label: "1068万", compare: "sales" }, { figure: "sales", label: "销售额" }] },
+      ["content.items[0].figure names unknown item foo", `content.items[0].label ${NO_SUGGESTION}`, "content.items[0].compare names sales, which is not a growth or pp-diff item"],
+    ],
+    ["target-progress", { actual: "sales", target: "foo", label: "1068万" }, ["content.target names unknown item foo", `content.label ${NO_SUGGESTION}`]],
+  ];
+  for (const [kind, sceneContent, problems] of cases) assert.deepEqual(sceneMessages(kind, sceneContent), inFirst(kind, problems), kind);
+});
+
+test("a series is a list of item ids or {table, column, rows}", () => {
+  const trend = (series) => ({ type: "line", ...(series === undefined ? {} : { series }), title: "趋势" });
+  const cases = [
+    [undefined, "content.series is missing (limit required)"],
+    [5, "content.series has the wrong type (limit a list of item ids or {table, column, rows})"],
+    [{ table: "monthly" }, "content.series.column is missing (limit required)"],
+    [{ table: "monthly", column: "销售额", extra: 1 }, "content.series.extra is not allowed (limit unknown key)"],
+    [["sales"], "content.series has too few entries (limit 2–8 points)"],
+  ];
+  for (const [series, problem] of cases) assert.deepEqual(sceneMessages("trend", trend(series)), inFirst("trend", [problem]), JSON.stringify(series));
+});
+
+test("a report key-number, chart and image-callouts refuse the explainer's fields", () => {
+  const chart = { type: "bar", title: "对比", points: ["sales", "sales_ly"] };
+  assert.deepEqual(sceneMessages("chart", { ...chart, unit: "万元" }), inFirst("chart", ["content.unit is not allowed (limit unknown key)"]));
+  const callouts = { callouts: [{ x: 0.5, y: 0.5, label: "重点" }] };
+  assert.deepEqual(sceneMessages("image-callouts", callouts), inFirst("image-callouts", ["image is missing (limit required)"]));
+  passes(withScene("image-callouts", callouts, (r) => (r.chapters[0].scenes[0].image = "a.png")));
+});
+
 // --- kind sets ---------------------------------------------------------------
 
 test("the report candidates, in order", () => {
-  assert.deepEqual(REPORT_CANDIDATES, ["cover", "key-number", "summary", "end-card"]);
+  assert.deepEqual(REPORT_CANDIDATES, [
+    "cover",
+    "kpi-grid",
+    "target-progress",
+    "share",
+    "trend",
+    "ranking",
+    "table",
+    "key-number",
+    "chart",
+    "comparison",
+    "concept-card",
+    "process-steps",
+    "timeline",
+    "image-callouts",
+    "summary",
+    "end-card",
+  ]);
+});
+
+test("a kind set without ranking refuses a ranking scene and leaves it out of the JSON Schema", () => {
+  const reportKinds = REPORT_CANDIDATES.filter((kind) => kind !== "ranking");
+  const raw = withScene("ranking", { series: ["sales", "sales_ly", "plan"], title: "排名" });
+  const others = BODY_KINDS.filter((kind) => kind !== "ranking").join(" | ");
+  assert.deepEqual(messagesOf(raw, TABLES, { reportKinds }), [`chapter 1 业绩, scene 1 (ranking): kind is not an allowed kind (limit ${others})`]);
+  assert.deepEqual(
+    schemaScenes(reportJsonSchema(reportKinds)).map(({ kind }) => kind),
+    ["cover", ...BODY_KINDS.filter((kind) => kind !== "ranking"), "summary", "end-card"],
+  );
+});
+
+test("a kind set without comparison refuses a report comparison, while the explainer example keeps one", () => {
+  const reportKinds = REPORT_CANDIDATES.filter((kind) => kind !== "comparison");
+  const side = { title: "甲方", points: ["优势"] };
+  const raw = withScene("comparison", { left: side, right: side });
+  passes(raw);
+  const others = BODY_KINDS.filter((kind) => kind !== "comparison").join(" | ");
+  assert.deepEqual(messagesOf(raw, TABLES, { reportKinds }), [`chapter 1 业绩, scene 1 (comparison): kind is not an allowed kind (limit ${others})`]);
+  const example = readFileSync(new URL("../script.json", import.meta.url), "utf8");
+  assert.ok(JSON.parse(example).chapters.some((chapter) => chapter.scenes.some((s) => s.kind === "comparison")));
+  assert.equal(validateScript(example, TABLES, { reportKinds }).ok, true);
 });
 
 test("the slot kinds equal the report preset's required kinds", () => {
@@ -511,7 +806,7 @@ test("the candidate set's report JSON Schema states the skeleton and the text ru
   assert.deepEqual([...schema.required].sort(), ["chapters", "data", "endCard", "hook", "music", "preset", "summary", "title", "version"]);
   assert.deepEqual(
     schemaScenes(schema).map(({ kind }) => kind),
-    ["cover", "key-number", "summary", "end-card"],
+    ["cover", ...BODY_KINDS, "summary", "end-card"],
   );
   const block = schema.properties.hook.properties.narration.items.items;
   assert.equal(block.minLength, 1);
