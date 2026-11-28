@@ -227,6 +227,8 @@ test("validateScript gives a report one expanded playback copy, equal to the scr
   expected.summary.content.points = ["销售额1260万元"];
   assert.deepEqual(result.playback, expected);
   assert.equal(result.script.chapters[0].scenes[0].narration[0][0], "销售额{sales}");
+  // The items keep resolveData's null prototype (task 2.3).
+  assert.equal(Object.getPrototypeOf(result.items), null);
   assert.equal(schema.playbackOf(result), result.playback);
   const explainer = validateScript(EXAMPLE);
   assert.equal(Object.hasOwn(explainer, "playback"), false);

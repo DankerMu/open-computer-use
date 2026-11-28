@@ -31,6 +31,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -913,4 +914,57 @@ test("a report rendered without the candidate kind set no longer validates, and 
   assert.equal(await w.go({}), 1);
   expectFailed(w, [CHANGED_SINCE]);
   assert.equal(w.calls.length, 0);
+});
+
+// Runs body with node:fs/promises' readFile replaced: the nth read
+// (0-based) of data/monthly.json gives replace(n) when it returns bytes,
+// every other read is the real one. readHashed opens a handle, so the
+// hash's own reads never pass through it. Restored when body settles.
+async function withMonthlyReads(replace, body) {
+  const fs = createRequire(import.meta.url)("node:fs/promises");
+  const real = fs.readFile;
+  let reads = 0;
+  fs.readFile = async (path, ...rest) => {
+    if (!String(path).endsWith(join("data", "monthly.json"))) return real(path, ...rest);
+    return replace(reads++) ?? real(path, ...rest);
+  };
+  syncBuiltinESMExports();
+  try {
+    return await body();
+  } finally {
+    fs.readFile = real;
+    syncBuiltinESMExports();
+  }
+}
+
+test("the worker hashes the table bytes it validated, not a later read of the disk", async (t) => {
+  const w = await reportWorker(t);
+  const judged = editCell(TABLES.monthly, 0, 0, "401");
+  // Every table read sees an edited monthly.json while the disk keeps the
+  // checked one: the bytes the worker judged no longer hash as checked.
+  assert.equal(await withMonthlyReads(() => judged, () => w.go()), 1);
+  expectFailed(w, [CHANGED_SINCE]);
+  assert.equal(w.calls.length, 0);
+});
+
+test("the render's tables are the ones the worker read and hashed, never a second read", async (t) => {
+  const w = await reportWorker(t);
+  const later = editCell(TABLES.monthly, 0, 0, "401");
+  assert.equal(await withMonthlyReads((n) => (n === 0 ? undefined : later), () => w.go()), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.equal(w.calls.length, 1);
+  assert.deepEqual(w.calls[0].tables.monthly, TABLES.monthly);
+});
+
+test("an explainer project with a malformed data/x.json starts and renders as before", async (t) => {
+  const plantBroken = (root) => {
+    mkdirSync(join(root, "data"));
+    writeFileSync(join(root, "data", "x.json"), "{");
+  };
+  const p = await fixtureProject(t);
+  plantBroken(p.root);
+  await started(t, p);
+  const w = await worker(t);
+  plantBroken(w.p.root);
+  assert.equal(await w.go(), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.deepEqual(Object.keys(w.calls[0]).filter((key) => key !== "stemAtCall").sort(), ["log", "output", "root", "script", "timeline"]);
 });

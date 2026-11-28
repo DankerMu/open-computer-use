@@ -685,7 +685,8 @@ function textErrors(schema, script, context) {
 }
 
 // After stage 3 passed: a copy of the script with every report string
-// replaced by its expansion, and the items with each label from it.
+// replaced by its expansion, and the items with each label from it, in a
+// null-prototype map as resolveData gives them.
 function expandedCopy(schema, script, { items, tables }) {
   const playback = structuredClone(script);
   const expansions = walkReport(schema, script, (field, value, path) =>
@@ -693,7 +694,9 @@ function expandedCopy(schema, script, { items, tables }) {
   );
   for (const { path, text } of expansions) valueAt(playback, path.slice(0, -1))[path.at(-1)] = text;
   const labels = new Map(playback.data.map((item) => [item.id, item.label]));
-  return { playback, items: Object.fromEntries(Object.entries(items).map(([id, item]) => [id, { ...item, label: labels.get(id) }])) };
+  const expanded = Object.create(null);
+  for (const [id, item] of Object.entries(items)) expanded[id] = { ...item, label: labels.get(id) };
+  return { playback, items: expanded };
 }
 
 const fileError = (problem, limit) =>
