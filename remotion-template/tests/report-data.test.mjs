@@ -2,8 +2,8 @@
 // Copyright (c) 2025 Open Computer Use Contributors
 //
 // resolveData and derivedLines of bin/report-data.mjs (task 2.3, issue
-// #960), pure, over the committed fixture table tests/fixtures/data/
-// q3-销售.json and inline tables. Every expected text, value and message
+// #960) and expandText (task 2.4, issue #961), pure, over the committed
+// fixture table tests/fixtures/data/q3-销售.json and inline tables. Every expected text, value and message
 // comes from the task 2.3 fixture and the spec scenarios of "Every figure
 // comes from a data item" and "Figures display as supplied"; every derived
 // figure was worked out by hand (exact decimals, half away from zero), not
@@ -15,6 +15,9 @@ import { readFileSync } from "node:fs";
 import { escapeLine } from "../bin/escape-line.mjs";
 import { escapeLine as schemaEscapeLine } from "../bin/script-schema.mjs";
 import { DATA_LIMIT, FIGURE_LIMIT, ITEM_ID, OF_LIMIT, OPS, UNIT, VALUE_TEXT, derivedLines, resolveData } from "../bin/report-data.mjs";
+import { expandText } from "../bin/report-data.mjs";
+import { ECHO_LIMIT, echoLine } from "../bin/escape-line.mjs";
+import { LIMITS } from "../bin/script-schema.mjs";
 
 const Q3 = JSON.parse(readFileSync(new URL("./fixtures/data/q3-销售.json", import.meta.url), "utf8"));
 const TABLES = { "q3-销售": Q3 };
@@ -617,4 +620,247 @@ test("derivedLines lists each derived item with its operands' display text", () 
 test("script-schema.mjs re-exports escape-line.mjs's escapeLine", () => {
   assert.equal(schemaEscapeLine, escapeLine);
   assert.equal(escapeLine("a\nb\tc "), "a\\nb\\tc\\u2028");
+});
+
+// --- expandText (task 2.4, issue #961) --------------------------------------
+//
+// Every expected text and problem below is written out from the task 2.4
+// fixture and the spec scenarios of "Narration and on-screen text carry
+// figures only by placeholder", not taken from the module's output.
+
+const BRACES = "has { or } outside a placeholder {<id>}";
+const touches = (id) => `{${id}} touches the figure next to it; put words or punctuation between them`;
+const unsuggested = (figure) => `has the bare figure ${figure}; add it to data and use its placeholder`;
+
+// Unitless a = 1, b = x = 260; c = 3万; and figures with units.
+const ITEMS = resolved([
+  quoted("a", "1", ""),
+  quoted("b", "260", ""),
+  quoted("x", "260", ""),
+  quoted("c", "3", "万"),
+  quoted("sales", "1260", "万元"),
+  quoted("sales_growth", "18", "%"),
+  fromCell("east", "万元", "q3-销售", "华东", "销售额"),
+  fromCell("south", "万元", "q3-销售", "华南", "销售额"),
+]);
+
+function expands(text, expected, { items = ITEMS, tables = TABLES, limit } = {}) {
+  assert.deepEqual(expandText(text, items, tables, limit), { ok: true, text: expected });
+}
+
+function passes(text, options) {
+  expands(text, text, options);
+}
+
+function problem(text, expected, { items = ITEMS, tables = TABLES, limit } = {}) {
+  assert.deepEqual(expandText(text, items, tables, limit), { ok: false, problem: expected });
+}
+
+test("expandText spec: bare figure in narration", () => {
+  problem("回款率达到93%", "has the bare figure 93%; use {collection}", { items: resolved([quoted("collection", "93", "%")]) });
+});
+
+test("expandText spec: period on the cover", () => {
+  passes("2026年第三季度");
+  passes("2026年第三季度", { limit: 16 });
+});
+
+test("expandText spec: bare figure in a label", () => {
+  problem("去年同期1068万", "has the bare figure 1068; add it to data and use its placeholder");
+});
+
+test("expandText spec: expanded block too long", () => {
+  const items = resolved([quoted("sales", "12345.67", "万元"), quoted("sales_growth", "18", "%")]);
+  problem("{sales}，同比增长{sales_growth}", 'expands to "12345.67万元，同比增长18%", 18 characters; the limit is 16', { items, limit: 16 });
+});
+
+test("expandText spec: a raw block over 16 that expands within 16", () => {
+  const raw = "销售额{sales_total_q3}";
+  assert.equal([...raw].length, 19);
+  expands(raw, "销售额1260万元", { items: resolved([quoted("sales_total_q3", "1260", "万元")]), limit: 16 });
+  assert.equal([..."销售额1260万元"].length, 9);
+});
+
+test("expandText: placeholders expand in place, and an expansion's digits are never checked", () => {
+  expands("华东{east}，华南{south}，合计{sales}。", "华东630万元，华南250万元，合计1260万元。");
+  expands("2026年Q3，{sales}", "2026年Q3，1260万元");
+  expands("{sales}", "1260万元");
+  // 12026 alone would be a bare figure (12026年 below); expanded, it is not checked.
+  expands("共{big}家", "共12026家", { items: resolved([quoted("big", "12026", "")]) });
+  // No limit: an undefined limit measures nothing.
+  passes("很".repeat(500));
+});
+
+test("expandText: an expansion that touches a figure", () => {
+  const cases = [
+    ["{a}{b}", "a"],
+    ["{a}.{b}", "a"],
+    ["{c}亿元", "c"],
+    ["{c} 亿元", "c"],
+    ["{a}万元", "a"],
+    ["{a}%", "a"],
+    ["{a} ％", "a"],
+    ["{a}‰", "a"],
+    ["-{x}", "x"],
+    ["产品A1{x}", "x"],
+    ["2026年Q3{sales}", "sales"],
+    ["{a} {b}", "a"],
+    ["{a}'{b}", "a"],
+    ["{a}’{b}", "a"],
+    ["{a}\t{b}", "a"],
+    ["{a}　{b}", "a"],
+    ["{a}，{b}", "a"],
+    ["{a},{b}", "a"],
+    ["1,{x}", "x"],
+    ["1，{x}", "x"],
+    ["1 {x}", "x"],
+    ["１{x}", "x"],
+    ["5.{x}", "x"],
+    ["5．{x}", "x"],
+  ];
+  for (const sign of ["-", "－", "−", "⁻", "₋", "±", "负"]) cases.push([`同比${sign}{sales_growth}`, "sales_growth"]);
+  for (const [text, id] of cases) problem(text, touches(id));
+});
+
+test("expandText: expansions that touch no figure", () => {
+  expands("{east}，{south}", "630万元，250万元");
+  expands("{sales}元", "1260万元元");
+  expands("2026年Q3，{sales}", "2026年Q3，1260万元");
+  expands("销售额——{sales}", "销售额——1260万元");
+  expands("{a}，{b}", "1260万元，18%", { items: resolved([quoted("a", "1260", "万元"), quoted("b", "18", "%")]) });
+  // Dashes used as punctuation are not signs.
+  expands("增长–{sales_growth}", "增长–18%");
+  expands("区间〜{sales_growth}", "区间〜18%");
+  // A comma before an expansion touches only exactly three digits; here the
+  // bare-figure check, not the touching check, reports the 1.
+  problem("共1,{big}", unsuggested("1"), { items: resolved([quoted("big", "2600", "")]) });
+  // Only a magnitude follows a figure with a unit; a percent sign after a unitless one.
+  expands("{a}家", "1家");
+  expands("{sales}%", "1260万元%");
+});
+
+test("expandText: braces outside a placeholder, and unknown ids", () => {
+  for (const text of ["{Sales}", "{sales", "sales}", "{{sales}}", "{}", `{${"a".repeat(33)}}`, "{ sales}"]) problem(text, BRACES);
+  problem("{foo}", "{foo} names no data item");
+  problem("{constructor}", "{constructor} names no data item");
+  problem("{sales}{foo}{bar}", "{foo} names no data item");
+  // Check order beats text order.
+  problem("{foo}，{Sales", BRACES);
+  expands(`{${"a".repeat(32)}}`, "7", { items: resolved([quoted("a".repeat(32), "7", "")]) });
+});
+
+test("expandText: period tokens", () => {
+  for (const token of ["2026年度", "2026年", "11月份", "7月", "Q3", "H1", "第4季度"]) passes(token);
+  passes("Q1Q2Q4H2");
+  passes("11月份销售");
+  passes("2025年12月");
+  const bare = [
+    ["12026年", "12026"],
+    ["Q34", "34"],
+    ["H3", "3"],
+    ["第5季度", "5"],
+    ["123月", "123"],
+    ["q3", "3"],
+    ["共1260,其中", "1260"],
+  ];
+  for (const [text, figure] of bare) problem(text, unsuggested(figure));
+});
+
+// Allowed labels: each holds a letter. The digit-only ones allow nothing.
+const LABELED = {
+  version: 1,
+  source: { file: "标签.csv", sheet: null, sha256: "0".repeat(64) },
+  label_header: "2号店",
+  columns: ["B2销量", "(5)", "５％"],
+  rows: [
+    { label: "产品A1", cells: [null, null, null] },
+    { label: "2023", cells: [null, null, null] },
+    { label: "A1B", cells: [null, null, null] },
+    { label: "B2C", cells: [null, null, null] },
+    { label: "+5", cells: [null, null, null] },
+  ],
+};
+const WITH_LABELS = { "q3-销售": Q3, 标签: LABELED };
+
+test("expandText: table labels that hold a letter pass verbatim", () => {
+  const labelCases = [
+    ["产品A1热销", "has the bare figure 1; use {a}"],
+    ["B2销量上升", unsuggested("2")],
+    ["2号店开业", unsuggested("2")],
+  ];
+  for (const [text, without] of labelCases) {
+    passes(text, { tables: WITH_LABELS });
+    // No period token covers it: without the table it is a bare figure.
+    problem(text, without);
+  }
+  problem("产品A12", unsuggested("12"), { tables: WITH_LABELS });
+  // The mask is a union: overlapping labels both count.
+  passes("A1B2C", { tables: WITH_LABELS });
+  passes("产品A1与2号店", { tables: WITH_LABELS });
+  problem("2023", unsuggested("2023"), { tables: WITH_LABELS });
+  problem("(5)", unsuggested("5"), { tables: WITH_LABELS });
+  problem("+5", unsuggested("5"), { tables: WITH_LABELS });
+  problem("５％", unsuggested("５"), { tables: WITH_LABELS });
+  // Masked only where verbatim: a label never hides the digit beside it.
+  problem("2产品A1", unsuggested("2"), { tables: WITH_LABELS });
+  const labels = [Q3.label_header, ...Q3.columns, ...Q3.rows.map((row) => row.label)];
+  assert.equal(labels.some((label) => /\p{N}/u.test(label)), false);
+});
+
+test("expandText: bare figures", () => {
+  problem("１２６０万元", unsuggested("１２６０"));
+  problem("¹²⁶⁰", unsuggested("¹²⁶⁰"));
+  problem("第⑫名", unsuggested("⑫"));
+  problem("Ⅻ", unsuggested("Ⅻ"));
+  passes("二〇二六年");
+  problem("同比-5%", "has the bare figure -5%; use {drop}", { items: resolved([quoted("drop", "-5", "%")]) });
+  problem("同比-5%", unsuggested("-5"));
+  problem("同比负5%", unsuggested("负5"));
+  problem("回款率93%", "has the bare figure 93%; use {p} or {q}", {
+    items: resolved([quoted("p", "93", "%"), quoted("sales", "1260", "万元"), quoted("q", "93", "%")]),
+  });
+  problem("1,260万元", "has the bare figure 1260万元; use {sales}");
+  problem("1，260万元", "has the bare figure 1260万元; use {sales}");
+  problem("800万", unsuggested("800"), { items: resolved([quoted("eighty", "80", "")]) });
+  problem("1'260", unsuggested("1"));
+  problem("5万元", "has the bare figure 5万元; use {five_wan} or {five_wan_yuan}", {
+    items: resolved([quoted("five_wan", "5", "万"), quoted("five_wan_yuan", "5", "万元")]),
+  });
+  problem("7".repeat(60), unsuggested(`${"7".repeat(40)}…`));
+  problem("共3.50.", unsuggested("3.50"));
+  // Leading points and commas are trimmed too, so the figure gets its suggestion.
+  const rate = { items: resolved([quoted("rate", "93", "%")]) };
+  problem("完成率，93%", "has the bare figure 93%; use {rate}", rate);
+  problem("完成率.93%", "has the bare figure 93%; use {rate}", rate);
+  problem("去年1068万，今年1260万", unsuggested("1068"));
+  problem("{sales}，去年1068万", unsuggested("1068"));
+  // Echoes are escaped onto one line.
+  problem("有5元\n", "has the bare figure 5元\\n; use {odd}", { items: resolved([quoted("odd", "5", "元\n")]) });
+});
+
+test("expandText: the first failing check wins over text order", () => {
+  problem("93%…{", BRACES);
+  problem("{a}{b}{foo}", "{foo} names no data item");
+  problem("去年1068，{a}{b}", touches("a"));
+  problem("去年1068，{sales}", unsuggested("1068"), { limit: 5 });
+  problem("去年，{sales}", 'expands to "去年，1260万元", 9 characters; the limit is 5', { limit: 5 });
+  passes("去年，{sales}".replace("{sales}", "很"), { limit: 4 });
+  expands("去年，{sales}", "去年，1260万元", { limit: 9 });
+});
+
+test("expandText: the limit echo is cut and escaped, the count is not", () => {
+  problem(`${"很".repeat(50)}\n`, `expands to "${"很".repeat(40)}…", 51 characters; the limit is 16`, { limit: 16 });
+  problem("😀\n😀", 'expands to "😀\\n😀", 3 characters; the limit is 2', { limit: 2 });
+});
+
+// --- the echo move ----------------------------------------------------------
+
+test("echoLine cuts at the limit in code points, then escapes", () => {
+  assert.equal(ECHO_LIMIT, 40);
+  assert.equal(LIMITS.echo, ECHO_LIMIT);
+  assert.equal(echoLine("abc", 2), "ab…");
+  assert.equal(echoLine("ab", 2), "ab");
+  assert.equal(echoLine("😀😀😀", 2), "😀😀…");
+  assert.equal(echoLine("a\nb ", 5), "a\\nb\\u2028");
+  assert.equal(echoLine("\n\n\n", 2), "\\n\\n…");
 });
