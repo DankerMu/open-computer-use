@@ -17,7 +17,9 @@
 // messages stay as they are. A report validates only against an approved
 // kind set, in three stages: shape, data (report-data.mjs) and references
 // and text, where every report string is measured after its placeholders
-// expand.
+// expand. A valid report also gives its playback copy, every report string
+// expanded, which is all that voice, timeline, scenes and the composition
+// read (issue #964).
 
 import { z } from "zod";
 import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
@@ -33,6 +35,7 @@ import {
   resolveProgress,
   resolveSeries,
   resolveTable,
+  tableMapProblem,
 } from "./report-data.mjs";
 
 export { escapeLine };
@@ -649,29 +652,51 @@ function sourceErrors(root) {
   });
 }
 
-// Stage 3 of a report: every report string (a TEXT_LIMITS schema) expanded
-// within its limit, and every field that reads data (a READS schema)
-// checked, in the schema's order: the data labels, the hook, the chapter
-// scenes, the summary and the end card, each scene's narration before its
-// content. `parent` is the object or array holding the value.
-function textErrors(schema, value, path, context, parent) {
+// Walks a report along its schema, in the schema's order: the data labels,
+// the hook, the chapter scenes, the summary and the end card, each scene's
+// narration before its content. visit(schema, value, path, parent) runs at
+// each report string (a TEXT_LIMITS schema) and each field that reads data
+// (a READS schema), which the walk does not descend into; `parent` is the
+// object or array holding the value. Returns the visits' results, in order.
+function walkReport(schema, value, visit, path = [], parent = undefined) {
   if (value === undefined) return [];
-  const at = (problem, where = path) => error(locate(context.root, where), problem, null);
-  if (TEXT_LIMITS.has(schema)) {
-    const expanded = expandText(value, context.items, context.tables, TEXT_LIMITS.get(schema));
-    return expanded.ok ? [] : [at(expanded.problem)];
-  }
-  if (READS.has(schema)) {
-    return READS.get(schema)(value, path.at(-1), parent, context).map((found) => at(found.problem, [...path.slice(0, -1), ...found.path]));
-  }
+  if (TEXT_LIMITS.has(schema) || READS.has(schema)) return visit(schema, value, path, parent);
   const { def } = schema;
   const walk = (inner, innerValue, key) =>
-    key === undefined ? textErrors(inner, innerValue, path, context, parent) : textErrors(inner, innerValue, [...path, key], context, value);
+    key === undefined ? walkReport(inner, innerValue, visit, path, parent) : walkReport(inner, innerValue, visit, [...path, key], value);
   if (def.type === "optional") return walk(def.innerType, value);
   if (def.type === "array") return value.flatMap((entry, i) => walk(def.element, entry, i));
   if (def.type === "object") return Object.entries(def.shape).flatMap(([key, field]) => walk(field, value[key], key));
   if (def.type === "union") return walk(def.options.find((option) => option.shape.kind.value === value.kind), value);
   return [];
+}
+
+// Stage 3 of a report: every report string expanded within its limit, and
+// every field that reads data checked.
+function textErrors(schema, script, context) {
+  return walkReport(schema, script, (field, value, path, parent) => {
+    const at = (problem, where = path) => error(locate(context.root, where), problem, null);
+    if (READS.has(field)) {
+      return READS.get(field)(value, path.at(-1), parent, context).map((found) => at(found.problem, [...path.slice(0, -1), ...found.path]));
+    }
+    const expanded = expandText(value, context.items, context.tables, TEXT_LIMITS.get(field));
+    return expanded.ok ? [] : [at(expanded.problem)];
+  });
+}
+
+// After stage 3 passed: a copy of the script with every report string
+// replaced by its expansion, and the items with each label from it, in a
+// null-prototype map as resolveData gives them.
+function expandedCopy(schema, script, { items, tables }) {
+  const playback = structuredClone(script);
+  const expansions = walkReport(schema, script, (field, value, path) =>
+    TEXT_LIMITS.has(field) ? [{ path, text: expandText(value, items, tables, TEXT_LIMITS.get(field)).text }] : [],
+  );
+  for (const { path, text } of expansions) valueAt(playback, path.slice(0, -1))[path.at(-1)] = text;
+  const labels = new Map(playback.data.map((item) => [item.id, item.label]));
+  const expanded = Object.create(null);
+  for (const [id, item] of Object.entries(items)) expanded[id] = { ...item, label: labels.get(id) };
+  return { playback, items: expanded };
 }
 
 const fileError = (problem, limit) =>
@@ -721,21 +746,29 @@ function reportResult(root, schema, tables) {
     }));
     return { ok: false, errors };
   }
-  const errors = textErrors(schema, shape.script, [], { root, items: data.items, tables });
+  const errors = textErrors(schema, shape.script, { root, items: data.items, tables });
   if (errors.length) return { ok: false, errors };
-  return { ok: true, script: normalized(shape.script), items: data.items };
+  const script = normalized(shape.script);
+  const { playback, items } = expandedCopy(schema, script, { items: data.items, tables });
+  return { ok: true, script, items, playback };
 }
 
 // Checks the text of a script.json against the explainer object, or, when
-// its root holds `preset`, the report object of the kind set reportKinds
-// with the table map tables. Returns {ok: true, script} (a report also
-// items, resolveData's) with the end card's narration always an array and
-// voice always {id, instructions}, or {ok: false, errors}. TextEncoder, not
-// Buffer, because the renderer imports this module inside the Remotion
-// bundle.
-export function validateScript(text, tables = {}, { reportKinds = REPORT_KINDS } = {}) {
+// its root holds `preset`, the report object of the kind set
+// options.reportKinds with the table map tables. Returns {ok: true, script}
+// (a report also items, resolveData's with expanded labels, and playback)
+// with the end card's narration always an array and voice always {id,
+// instructions}, or {ok: false, errors}. A malformed table map, options or
+// kind set is a TypeError. TextEncoder, not Buffer, because the renderer
+// imports this module inside the Remotion bundle.
+export function validateScript(text, tables = {}, options = {}) {
   if (typeof text !== "string") throw new TypeError("validateScript expects the text of script.json");
   if (!isObject(tables)) throw new TypeError("validateScript expects a table map");
+  const problem = tableMapProblem(tables);
+  if (problem !== undefined) throw new TypeError(`validateScript expects a table map: ${problem}`);
+  if (!isObject(options)) throw new TypeError("validateScript expects an options object");
+  const { reportKinds = REPORT_KINDS } = options;
+  if (!Array.isArray(reportKinds)) throw new TypeError("validateScript expects reportKinds as an array");
   const report = reportSchema(reportKinds);
   if (new TextEncoder().encode(text).length > LIMITS.bytes) return tooLarge();
   if (text.trim() === "") return { ok: false, errors: [fileError("is empty", NON_EMPTY)] };
@@ -756,4 +789,25 @@ export function validateScript(text, tables = {}, { reportKinds = REPORT_KINDS }
   if (shape === null) return tooLarge();
   if (shape.errors.length) return { ok: false, errors: shape.errors };
   return { ok: true, script: normalized(shape.script) };
+}
+
+// What every caller plays back: a report's playback copy, else the script.
+export const playbackOf = (result) => result.playback ?? result.script;
+
+// The Explainer composition's data props of a valid result: a report's
+// playback copy, items and tables, an explainer's script.
+export function playbackProps(result, tables) {
+  return Object.hasOwn(result, "playback") ? { script: result.playback, items: result.items, tables } : { script: result.script };
+}
+
+// The sorted, de-duplicated names of the tables a validated script (raw or
+// playback) names: data items' from, table scenes and table series.
+export function referencedTables(script) {
+  if (script.preset !== "report") return [];
+  const names = new Set(script.data.flatMap((item) => (Object.hasOwn(item, "from") ? [item.from.table] : [])));
+  for (const { kind, content } of script.chapters.flatMap((chapter) => chapter.scenes)) {
+    const table = { table: content.table, trend: content.series?.table, ranking: content.series?.table, chart: content.points?.table }[kind];
+    if (typeof table === "string") names.add(table);
+  }
+  return [...names].sort();
 }

@@ -25,10 +25,10 @@ import { basename, join } from "node:path";
 import { writeCustomIndex } from "./custom-index.mjs";
 import { explainerScenes } from "./explainer-scenes.mjs";
 import { handleStopSignals, jobState, startJob, stopRequested as jobStopRequested, writeResult } from "./job.mjs";
-import { PROJECT_NAME, Refusal, lstatOrNull, notFound } from "./kit-io.mjs";
+import { PROJECT_NAME, Refusal, explainerInputProps, lstatOrNull, notFound, tablesFor } from "./kit-io.mjs";
 import { MUSIC_DIR, buildStem, musicReasons, readLibrary } from "./music.mjs";
 import { projectHash } from "./project-hash.mjs";
-import { VIDEO, validateScript } from "./script-schema.mjs";
+import { REPORT_KINDS, VIDEO, playbackOf, validateScript } from "./script-schema.mjs";
 
 const NAME = "render";
 const FILES_ROOT = "/mnt/user-data/files";
@@ -53,39 +53,44 @@ async function readText(root, path) {
   }
 }
 
-// script.json and timeline.json as the check judged them: both parse and
-// validate, and src/custom/index.ts is written again. Null when either
-// does not, or when the custom index is refused.
-async function readProject(root) {
+// script.json, timeline.json and a report's tables as the check judged
+// them: both texts parse and validate with the tables and reportKinds, and
+// src/custom/index.ts is written again for the playback copy. Null when
+// either does not, or when the custom index is refused; a table refusal
+// propagates.
+async function readProject(root, reportKinds) {
   const scriptText = await readText(root, "script.json");
   const timelineText = await readText(root, "timeline.json");
   if (scriptText === null || timelineText === null) return null;
-  const validated = validateScript(scriptText);
+  const { tables, bytes: tableBytes } = await tablesFor(root, scriptText);
+  const validated = validateScript(scriptText, tables, { reportKinds });
   if (!validated.ok) return null;
+  const script = playbackOf(validated);
   let timeline;
   try {
     timeline = JSON.parse(timelineText);
-    explainerScenes(validated.script, timeline);
+    explainerScenes(script, timeline);
   } catch (thrown) {
     if (typeof thrown?.code === "string") throw thrown;
     return null;
   }
   try {
-    await writeCustomIndex(root, validated.script);
+    await writeCustomIndex(root, script);
   } catch (thrown) {
     if (thrown instanceof Refusal) return null;
     throw thrown;
   }
-  return { script: validated.script, timeline, scriptText, timelineText };
+  return { script, timeline, scriptText, timelineText, tables, tableBytes };
 }
 
 // The project the last passing check vouched for, with its hash. Refuses
 // without a pass carrying a hash, and when the project no longer hashes
-// as it did against musicDir. A system error propagates.
-async function checkedProject(root, musicDir) {
+// as it did against musicDir. A table refusal is the refusal. A system
+// error propagates.
+async function checkedProject(root, musicDir, reportKinds) {
   const check = await jobState(root, "check");
   if (check.state !== "passed" || typeof check.result.hash !== "string") throw new Refusal(NO_PASS);
-  const project = await readProject(root);
+  const project = await readProject(root, reportKinds);
   if (project === null) throw new Refusal(CHANGED_SINCE);
   const taken = await projectHash(root, { ...project, musicDir });
   if (taken.hash !== check.result.hash) throw new Refusal(CHANGED_SINCE);
@@ -109,8 +114,8 @@ const stalePartial = (name) => new RegExp(`^\\.${escapeRegExp(name)}\\.mp4\\.[0-
 // Under the start lock, once the check's pass still holds: the partials a
 // stopped render left in filesRoot go, as publish() sweeps them. An absent
 // filesRoot is skipped; the worker's publish reports it.
-async function startPrecondition(root, filesRoot) {
-  await checkedProject(root, MUSIC_DIR);
+async function startPrecondition(root, filesRoot, reportKinds) {
+  await checkedProject(root, MUSIC_DIR, reportKinds);
   try {
     await removeStale(filesRoot, stalePartial(basename(root)));
   } catch (thrown) {
@@ -118,9 +123,10 @@ async function startPrecondition(root, filesRoot) {
   }
 }
 
+// ctx.reportKinds is a test seam; production passes none.
 export async function render(ctx) {
   if (!PROJECT_NAME.test(basename(ctx.root))) throw new Refusal(`${ctx.root}: not a kit project; run kit new`);
-  const precondition = () => startPrecondition(ctx.root, ctx.filesRoot);
+  const precondition = () => startPrecondition(ctx.root, ctx.filesRoot, ctx.reportKinds ?? REPORT_KINDS);
   const pid = await startJob(ctx.root, NAME, ["bin/render.mjs", "--worker"], { precondition });
   ctx.say(`started (pid ${pid}); ${STATUS_HINT}`);
   return 0;
@@ -245,10 +251,10 @@ async function musicStep(root, project, musicDir, log) {
 
 // Steps 2–7: resolves to {reasons}, {reasons: [], target, frames}, or null
 // when a stop arrived before publishing.
-async function attempt(root, { token, filesRoot, render: renderVideo, log, copy, stopRequested, musicDir }) {
+async function attempt(root, { token, filesRoot, render: renderVideo, log, copy, stopRequested, musicDir, reportKinds }) {
   let project;
   try {
-    project = await checkedProject(root, musicDir);
+    project = await checkedProject(root, musicDir, reportKinds);
   } catch (thrown) {
     if (thrown instanceof Refusal) return { reasons: [thrown.message] };
     throw thrown;
@@ -261,7 +267,7 @@ async function attempt(root, { token, filesRoot, render: renderVideo, log, copy,
   const source = join(root, ".kit", NAME, `${token}.mp4`);
   try {
     // The parsed files, never validateScript's output, as the check's sheet.
-    const args = { root, script: JSON.parse(project.scriptText), timeline: JSON.parse(project.timelineText), output: source, log };
+    const args = { root, ...explainerInputProps(project.scriptText, project.timelineText, project.tables), output: source, log };
     await renderVideo(music ? { ...args, music: true } : args);
   } catch (thrown) {
     return { reasons: [`render: ${messageOf(thrown)}`] };
@@ -294,14 +300,15 @@ const loadRender = async (args) => (await import("./render-video.mjs")).renderVi
 // arrived and nothing was written. A system error outside the render and
 // the publish is the reason `render: <message>`; anything else is a bug,
 // which ends the worker without a result. musicDir is the music library.
+// reportKinds is the report kind set (a test seam; the worker passes none).
 export async function runRender(
   root,
-  { token, filesRoot = FILES_ROOT, render: renderVideo = loadRender, log, copy = copyPartial, stopRequested = jobStopRequested, musicDir = MUSIC_DIR },
+  { token, filesRoot = FILES_ROOT, render: renderVideo = loadRender, log, copy = copyPartial, stopRequested = jobStopRequested, musicDir = MUSIC_DIR, reportKinds = REPORT_KINDS },
 ) {
   log("render: start");
   let outcome;
   try {
-    outcome = await attempt(root, { token, filesRoot, render: renderVideo, log, copy, stopRequested, musicDir });
+    outcome = await attempt(root, { token, filesRoot, render: renderVideo, log, copy, stopRequested, musicDir, reportKinds });
   } catch (thrown) {
     if (typeof thrown?.code !== "string") throw thrown;
     outcome = { reasons: [`render: ${thrown.message}`] };

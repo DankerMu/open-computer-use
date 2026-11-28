@@ -12,6 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import * as dataModule from "../bin/report-data.mjs";
 import * as schemaModule from "../bin/script-schema.mjs";
 import { PRESETS } from "../src/kit/presets.ts";
 import { schemaScenes } from "./schema-scenes.mjs";
@@ -199,6 +200,40 @@ test("validateScript checks its table map and kind set before anything else", ()
     message: 'report kind "cover" is listed twice',
   });
   assert.throws(() => validateScript("", {}, { reportKinds: ["pie"] }), { name: "RangeError" });
+});
+
+// Issue #964: a malformed table map, options or kind set is the caller's
+// TypeError, never a throw from inside allowedLabels or the kind-set builder.
+test("validateScript refuses a malformed table map, null options and a non-array reportKinds with a TypeError", () => {
+  const text = JSON.stringify(minimalReport());
+  const refused = (tables, options, message) =>
+    assert.throws(() => validateScript(text, tables, options), (thrown) => {
+      assert.equal(thrown.constructor, TypeError);
+      assert.equal(thrown.message, message);
+      return true;
+    });
+  refused({ x: null }, CANDIDATES, "validateScript expects a table map: x is not a table");
+  refused({ Q3: monthly }, CANDIDATES, "validateScript expects a table map: Q3 is not a table name");
+  refused({}, null, "validateScript expects an options object");
+  refused({}, [], "validateScript expects an options object");
+  refused({}, { reportKinds: "cover" }, "validateScript expects reportKinds as an array");
+});
+
+test("tableMapProblem gives each of its three problems, in key order, and passes this file's tables", () => {
+  const { tableMapProblem } = dataModule;
+  const short = structuredClone(monthly);
+  short.rows[1].cells.pop();
+  const textValue = structuredClone(monthly);
+  textValue.rows[0].cells[0].value = "5";
+  assert.equal(tableMapProblem(null), "is not an object");
+  assert.equal(tableMapProblem([]), "is not an object");
+  assert.equal(tableMapProblem({ monthly, "Q\n3": monthly }), "Q\\n3 is not a table name");
+  assert.equal(tableMapProblem({ monthly, short }), "short is not a table");
+  assert.equal(tableMapProblem({ value: textValue, Q3: monthly }), "value is not a table");
+  assert.equal(tableMapProblem({ x: null }), "x is not a table");
+  // The other in-memory tables of this file (long, stores, big, pair) pass
+  // too: validateScript checks every map, and their tests pass unchanged.
+  assert.equal(tableMapProblem(TABLES), undefined);
 });
 
 test("a kind set is used in candidate order, whatever the caller's order, and its schema is memoized", () => {

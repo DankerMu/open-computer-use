@@ -128,11 +128,17 @@ function placeBlocks(sceneBlocks, startFrame, leadIn) {
   return { sentences, narrationEndFrame: lastEnd === null ? startFrame : ceilFrame(lastEnd) };
 }
 
+// layout's refusal of a kind without an own MIN_SCENE_FRAMES entry (a
+// report kind before its 4.x timing); kit timeline and the check catch it.
+export class NoSceneTiming extends RangeError {}
+
 // script: as returned by validateScript. blocks: the entries of
 // blockStems(script), each with samples, its trimmed sample count. Returns
 // timeline.json version 1 without the narration record and the audio hashes.
 export function layout(script, blocks) {
   const order = playback(script);
+  const untimed = order.find(({ scene }) => !Object.hasOwn(MIN_SCENE_FRAMES, scene.kind));
+  if (untimed !== undefined) throw new NoSceneTiming(`no scene timing for kind ${untimed.scene.kind}`);
   const scenes = [];
   let startFrame = 0;
   order.forEach(({ scene, slot, chapter, number }, i) => {

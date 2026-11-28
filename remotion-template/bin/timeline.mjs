@@ -14,7 +14,7 @@ import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tenthsText, wavHeader } from "./audio.mjs";
 import { Refusal, lstatOrNull, readScript } from "./kit-io.mjs";
-import { FPS, LENGTH_WINDOW, SAMPLE_RATE, layout, loudnessOk } from "./scene-timing.mjs";
+import { FPS, LENGTH_WINDOW, NoSceneTiming, SAMPLE_RATE, layout, loudnessOk } from "./scene-timing.mjs";
 import { escapeLine, playbackWhere } from "./script-schema.mjs";
 import { blockStems } from "./voice-stem.mjs";
 
@@ -214,10 +214,16 @@ export async function timeline(ctx) {
     ctx.say(RUN_HINT);
     return 1;
   }
-  const laid = layout(
-    script,
-    stems.map((entry) => ({ ...entry, samples: audio.get(entry.stem).pcm.length / BYTES_PER_SAMPLE })),
-  );
+  let laid;
+  try {
+    laid = layout(
+      script,
+      stems.map((entry) => ({ ...entry, samples: audio.get(entry.stem).pcm.length / BYTES_PER_SAMPLE })),
+    );
+  } catch (thrown) {
+    if (thrown instanceof NoSceneTiming) throw new Refusal(thrown.message);
+    throw thrown;
+  }
   const outside = lengthError(laid.totalFrames);
   if (outside !== null) throw new Refusal(outside);
   const pcm = await normalize(mix(laid, audio));

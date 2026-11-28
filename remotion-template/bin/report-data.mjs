@@ -193,6 +193,69 @@ function derive(item, operands) {
   return { text: decimalText(exact, values.reduce((most, v) => (v.places > most ? v.places : most), 0)) };
 }
 
+// --- the table format -------------------------------------------------------
+
+// A table's name: what kit data's tableName produces, at most 40 code points
+// (kit.mjs TABLE_NAME).
+export const TABLE_KEY = /^[a-z0-9\p{Script=Han}-]{1,40}$/u;
+
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const hasKeys = (value, keys) => isObject(value) && Object.keys(value).sort().join() === [...keys].sort().join();
+const isString = (value) => typeof value === "string";
+
+function tableCell(cell) {
+  if (cell === null) return null;
+  if (!hasKeys(cell, ["value", "text", "unit"])) return undefined;
+  const { value, text, unit } = cell;
+  if (!(value === null || Number.isFinite(value)) || !isString(text) || !(unit === "" || unit === "%")) return undefined;
+  return { value, text, unit };
+}
+
+// A table's label_header, columns and rows rebuilt, or null when they are
+// not the version 1 table format's.
+function tableBody(value) {
+  if (!isObject(value)) return null;
+  const { label_header: labelHeader, columns, rows } = value;
+  if (!isString(labelHeader)) return null;
+  if (!Array.isArray(columns) || columns.length === 0 || !columns.every(isString) || !Array.isArray(rows)) return null;
+  const body = { label_header: labelHeader, columns: [...columns], rows: [] };
+  for (const row of rows) {
+    if (!hasKeys(row, ["label", "cells"]) || !isString(row.label) || !Array.isArray(row.cells)) return null;
+    if (row.cells.length !== columns.length) return null;
+    const cells = row.cells.map(tableCell);
+    if (cells.includes(undefined)) return null;
+    body.rows.push({ label: row.label, cells });
+  }
+  return body.rows.length === 0 ? null : body;
+}
+
+// A stored table (kit data's output, data/<table>.json) rebuilt in the
+// pinned key order, or null when its shape is not the version 1 table
+// format; source.sheet is null for a CSV and a non-empty string for an
+// xlsx, and either when xlsx is undefined.
+export function tableFrom(value, xlsx) {
+  if (!hasKeys(value, ["version", "source", "label_header", "columns", "rows"]) || value.version !== 1) return null;
+  const { source } = value;
+  if (!hasKeys(source, ["file", "sheet", "sha256"]) || !isString(source.file)) return null;
+  const sheet = isString(source.sheet) && source.sheet !== "";
+  if (xlsx === undefined ? !sheet && source.sheet !== null : xlsx ? !sheet : source.sheet !== null) return null;
+  if (!isString(source.sha256) || !/^[0-9a-f]{64}$/.test(source.sha256)) return null;
+  const body = tableBody(value);
+  return body === null ? null : { version: 1, source: { file: source.file, sheet: source.sheet, sha256: source.sha256 }, ...body };
+}
+
+// The first problem of a table map, in key order, or undefined. Each value
+// is checked as a table body only, so an in-memory table needs no version
+// or source.
+export function tableMapProblem(tables) {
+  if (!isObject(tables)) return "is not an object";
+  for (const [name, table] of Object.entries(tables)) {
+    if (!TABLE_KEY.test(name)) return `${escapeLine(name)} is not a table name`;
+    if (tableBody(table) === null) return `${escapeLine(name)} is not a table`;
+  }
+  return undefined;
+}
+
 // --- sources ----------------------------------------------------------------
 
 // The table lookups that cellText, resolveSeries and resolveTable share,

@@ -53,10 +53,11 @@ function ffmpeg(args) {
   });
 }
 
-// script and timeline: the parsed files, the Explainer's input props. tiles:
-// sheetTiles' result. workDir holds the bundle and the stills and is removed
-// when this settles; output (outside workDir) receives the sheet.
-export async function contactSheet(root, { script, timeline, tiles, workDir, output }) {
+// script and timeline: the parsed files, and tables a report's tables, the
+// Explainer's input props (explainerInputProps). tiles: sheetTiles' result.
+// workDir holds the bundle and the stills and is removed when this settles;
+// output (outside workDir) receives the sheet.
+export async function contactSheet(root, { script, timeline, tables, tiles, workDir, output }) {
   let browser = null;
   try {
     await mkdir(workDir, { recursive: true });
@@ -71,7 +72,7 @@ export async function contactSheet(root, { script, timeline, tiles, workDir, out
       symlinkPublicDir: true,
     });
     browser = await openBrowser("chrome");
-    const inputProps = { script, timeline };
+    const inputProps = tables === undefined ? { script, timeline } : { script, timeline, tables };
     const composition = await selectComposition({ serveUrl, id: COMPOSITION, inputProps, puppeteerInstance: browser });
     const stills = [];
     for (const [i, { frame }] of tiles.entries()) {

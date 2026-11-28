@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { check } from "./check.mjs";
 import { PROJECT_NAME, Refusal, escapeLine, execText, lstatOrNull, notFound, projectDir, publicDir, readScript, sayer, writeAtomic } from "./kit-io.mjs";
 import { render } from "./render.mjs";
+import { tableFrom } from "./report-data.mjs";
 import { status } from "./status.mjs";
 import { timeline } from "./timeline.mjs";
 import { blockStems } from "./voice-stem.mjs";
@@ -252,45 +253,6 @@ function tableName(stem) {
     .replace(/\s+/gu, "-")
     .replace(/[^a-z0-9\p{Script=Han}-]/gu, "");
   return [...kept].slice(0, TABLE_NAME).join("");
-}
-
-const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-const hasKeys = (value, keys) => isObject(value) && Object.keys(value).sort().join() === [...keys].sort().join();
-const isString = (value) => typeof value === "string";
-
-function tableCell(cell) {
-  if (cell === null) return null;
-  if (!hasKeys(cell, ["value", "text", "unit"])) return undefined;
-  const { value, text, unit } = cell;
-  if (!(value === null || Number.isFinite(value)) || !isString(text) || !(unit === "" || unit === "%")) return undefined;
-  return { value, text, unit };
-}
-
-// The reader's table rebuilt in the pinned key order, or null when its shape
-// is not the version 1 table format; source.sheet is null for a CSV and a
-// non-empty string for an xlsx.
-function tableFrom(parsed, xlsx) {
-  if (!hasKeys(parsed, ["version", "source", "label_header", "columns", "rows"]) || parsed.version !== 1) return null;
-  const { source, label_header: labelHeader, columns, rows } = parsed;
-  if (!hasKeys(source, ["file", "sheet", "sha256"]) || !isString(source.file)) return null;
-  if (xlsx ? !isString(source.sheet) || source.sheet === "" : source.sheet !== null) return null;
-  if (!isString(source.sha256) || !/^[0-9a-f]{64}$/.test(source.sha256) || !isString(labelHeader)) return null;
-  if (!Array.isArray(columns) || columns.length === 0 || !columns.every(isString) || !Array.isArray(rows)) return null;
-  const table = {
-    version: 1,
-    source: { file: source.file, sheet: source.sheet, sha256: source.sha256 },
-    label_header: labelHeader,
-    columns: [...columns],
-    rows: [],
-  };
-  for (const row of rows) {
-    if (!hasKeys(row, ["label", "cells"]) || !isString(row.label) || !Array.isArray(row.cells)) return null;
-    if (row.cells.length !== columns.length) return null;
-    const cells = row.cells.map(tableCell);
-    if (cells.includes(undefined)) return null;
-    table.rows.push({ label: row.label, cells });
-  }
-  return table.rows.length === 0 ? null : table;
 }
 
 // Runs the reader on one real path and, for an xlsx, the --sheet value if

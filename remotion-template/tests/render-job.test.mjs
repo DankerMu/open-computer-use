@@ -31,6 +31,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,6 +41,7 @@ import { projectHash } from "../bin/project-hash.mjs";
 import { validateScript } from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
 import { checkFiles, checkScript, checkTimeline } from "./fixtures/check/fixture.mjs";
+import { REPORT, TABLES, reportFiles, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
 import { makeLibrary } from "./fixtures/music/library.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
@@ -71,6 +73,8 @@ const VARIANTS = {
   silent: { frames: TOTAL, audio: null, args: ["-c:v", "libx264", "-pix_fmt", "yuv420p"] },
   short: { frames: TOTAL - 1, audio: TOTAL / 30, args: ["-c:v", "libx264", "-pix_fmt", "yuv420p"] },
   quiet: { frames: TOTAL, audio: TOTAL / 30 - 0.5, args: ["-c:v", "libx264", "-pix_fmt", "yuv420p"] },
+  // The report fixture's timeline totals 1964 frames (tests/fixtures/report/).
+  report: { frames: 1964, audio: 1964 / 30, args: ["-c:v", "libx264", "-pix_fmt", "yuv420p"] },
 };
 const video = (name) => join(videos, `${name}.mp4`);
 
@@ -156,10 +160,11 @@ function liveJob(t, token) {
   return live.pid;
 }
 
-async function kit(argv, p, root = p.root) {
+async function kit(argv, p, root = p.root, extra = {}) {
   let out = "";
   let err = "";
   const code = await run(argv, {
+    ...extra,
     root,
     videosRoot: p.videos,
     filesRoot: p.files,
@@ -803,4 +808,163 @@ test("a stem that ffmpeg cannot build is music: <message>", async (t) => {
   assert.match(reasons[0], /^music: ffmpeg exited with \d+: \S/);
   assert.equal(w.calls.length, 0);
   assert.equal(existsSync(MUSIC_WAV(w.p.root)), false);
+});
+
+// --- task 3.3: a report render (issue #964) -----------------------------------------------
+
+const CANDIDATE_IO = { reportKinds: REPORT.reportKinds };
+const NOT_JSON = "data/monthly.json: is not valid JSON; run node bin/kit.mjs data on its source again";
+
+// The report fixture project at <temp>/demo, with a passed check whose hash
+// is projectHash's over the tables on disk, and the worker's inputs; the
+// stub render copies the 1964-frame video. go(options) runs the worker
+// with the candidate kind set unless options replace it.
+async function reportWorker(t) {
+  const { readTables } = await import("../bin/kit-io.mjs");
+  const base = mkdtempSync(join(tmpdir(), "render-job-report-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const root = join(base, "demo");
+  writeFiles(root, reportFiles());
+  const files = join(base, "files");
+  mkdirSync(files);
+  mkdirSync(join(root, ".kit", "render", "tmp"), { recursive: true });
+  const p = { base, root, files, videos: join(base, "videos"), target: join(files, "demo.mp4") };
+  const scriptText = readFileSync(join(root, "script.json"), "utf8");
+  const timelineText = readFileSync(join(root, "timeline.json"), "utf8");
+  const validated = validateScript(scriptText, (await readTables(root)).tables, REPORT);
+  await writeCustomIndex(root, validated.playback);
+  const taken = await projectHash(root, { script: validated.playback, timeline: JSON.parse(timelineText), scriptText, timelineText });
+  assert.ok(taken.hash, JSON.stringify(taken));
+  plantCheck(root, { outcome: "passed", reasons: [], count: 0, hash: taken.hash, sheet: ".kit/check/contact.png", tiles: [] });
+  const calls = [];
+  const lines = [];
+  const render = async (args) => {
+    calls.push(args);
+    copyFileSync(video("report"), args.output);
+  };
+  const { runRender } = await rendering();
+  const go = (options = CANDIDATE_IO) => runRender(root, { token: TOKEN, filesRoot: files, render, log: (line) => lines.push(line), ...options });
+  return { p, calls, lines, go, readTables, scriptText, timelineText };
+}
+
+const editCell = (table, row, column, text) => {
+  const edited = structuredClone(table);
+  edited.rows[row].cells[column] = { value: Number(text), text, unit: "" };
+  return tableFileBytes(edited);
+};
+
+test("a checked report renders, and the stub's arguments carry the parsed texts and the tables", async (t) => {
+  const w = await reportWorker(t);
+  assert.equal(await w.go(), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.equal(w.calls.length, 1);
+  assert.deepEqual(Object.keys(w.calls[0]).sort(), ["log", "output", "root", "script", "tables", "timeline"]);
+  assert.deepEqual(w.calls[0].script, JSON.parse(w.scriptText));
+  assert.deepEqual(w.calls[0].timeline, JSON.parse(w.timelineText));
+  assert.deepEqual(w.calls[0].tables, (await w.readTables(w.p.root)).tables);
+  assert.equal(resultOf(w.p.root).frames, 1964);
+});
+
+test("a referenced table replaced after the pass refuses the render, the trend-only table included", async (t) => {
+  for (const [file, bytes] of [
+    ["q3-销售.json", editCell(TABLES["q3-销售"], 0, 0, "631")],
+    ["monthly.json", editCell(TABLES.monthly, 0, 0, "401")],
+  ]) {
+    const w = await reportWorker(t);
+    writeFileSync(join(w.p.root, "data", file), bytes);
+    // Still a valid table: readTables accepts it.
+    await w.readTables(w.p.root);
+    assert.deepEqual(await kit(["render"], w.p, w.p.root, CANDIDATE_IO), refused(CHANGED_SINCE), file);
+    assert.equal(await w.go(), 1, file);
+    expectFailed(w, [CHANGED_SINCE]);
+    assert.equal(w.calls.length, 0);
+  }
+});
+
+test("an unreferenced table replaced after the pass leaves the render's success", async (t) => {
+  const w = await reportWorker(t);
+  writeFileSync(join(w.p.root, "data", "other.json"), editCell(TABLES.other, 0, 0, "2"));
+  assert.equal(await w.go(), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.equal(w.calls.length, 1);
+});
+
+test("a deleted referenced table no longer validates and refuses the render at the start and in the worker", async (t) => {
+  const w = await reportWorker(t);
+  rmSync(join(w.p.root, "data", "monthly.json"));
+  const { tables } = await w.readTables(w.p.root);
+  assert.deepEqual(
+    validateScript(w.scriptText, tables, REPORT).errors.map((error) => error.message),
+    ["chapter 1 业绩, scene 2 (trend): content.series.table table monthly is not imported (imported: other, q3-销售)"],
+  );
+  assert.deepEqual(await kit(["render"], w.p, w.p.root, CANDIDATE_IO), refused(CHANGED_SINCE));
+  assert.equal(await w.go(), 1);
+  expectFailed(w, [CHANGED_SINCE]);
+});
+
+test("a table that is not JSON is the render's refusal at the start and the worker's reason", async (t) => {
+  const w = await reportWorker(t);
+  writeFileSync(join(w.p.root, "data", "monthly.json"), "{");
+  assert.deepEqual(await kit(["render"], w.p, w.p.root, CANDIDATE_IO), refused(NOT_JSON));
+  assert.equal(await w.go(), 1);
+  expectFailed(w, [NOT_JSON]);
+});
+
+test("a report rendered without the candidate kind set no longer validates, and the stub never runs", async (t) => {
+  const w = await reportWorker(t);
+  assert.deepEqual(await kit(["render"], w.p), refused(CHANGED_SINCE));
+  assert.equal(await w.go({}), 1);
+  expectFailed(w, [CHANGED_SINCE]);
+  assert.equal(w.calls.length, 0);
+});
+
+// Runs body with node:fs/promises' readFile replaced: the nth read
+// (0-based) of data/monthly.json gives replace(n) when it returns bytes,
+// every other read is the real one. readHashed opens a handle, so the
+// hash's own reads never pass through it. Restored when body settles.
+async function withMonthlyReads(replace, body) {
+  const fs = createRequire(import.meta.url)("node:fs/promises");
+  const real = fs.readFile;
+  let reads = 0;
+  fs.readFile = async (path, ...rest) => {
+    if (!String(path).endsWith(join("data", "monthly.json"))) return real(path, ...rest);
+    return replace(reads++) ?? real(path, ...rest);
+  };
+  syncBuiltinESMExports();
+  try {
+    return await body();
+  } finally {
+    fs.readFile = real;
+    syncBuiltinESMExports();
+  }
+}
+
+test("the worker hashes the table bytes it validated, not a later read of the disk", async (t) => {
+  const w = await reportWorker(t);
+  const judged = editCell(TABLES.monthly, 0, 0, "401");
+  // Every table read sees an edited monthly.json while the disk keeps the
+  // checked one: the bytes the worker judged no longer hash as checked.
+  assert.equal(await withMonthlyReads(() => judged, () => w.go()), 1);
+  expectFailed(w, [CHANGED_SINCE]);
+  assert.equal(w.calls.length, 0);
+});
+
+test("the render's tables are the ones the worker read and hashed, never a second read", async (t) => {
+  const w = await reportWorker(t);
+  const later = editCell(TABLES.monthly, 0, 0, "401");
+  assert.equal(await withMonthlyReads((n) => (n === 0 ? undefined : later), () => w.go()), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.equal(w.calls.length, 1);
+  assert.deepEqual(w.calls[0].tables.monthly, TABLES.monthly);
+});
+
+test("an explainer project with a malformed data/x.json starts and renders as before", async (t) => {
+  const plantBroken = (root) => {
+    mkdirSync(join(root, "data"));
+    writeFileSync(join(root, "data", "x.json"), "{");
+  };
+  const p = await fixtureProject(t);
+  plantBroken(p.root);
+  await started(t, p);
+  const w = await worker(t);
+  plantBroken(w.p.root);
+  assert.equal(await w.go(), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.deepEqual(Object.keys(w.calls[0]).filter((key) => key !== "stemAtCall").sort(), ["log", "output", "root", "script", "timeline"]);
 });

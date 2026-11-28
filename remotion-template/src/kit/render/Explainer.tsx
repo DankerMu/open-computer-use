@@ -15,13 +15,15 @@
 // and faded at its final level) plays at volume 1 beside the narration.
 // The theme is the script's preset's (themeFor), resolved in the component
 // and in calculateMetadata, which refuses a preset without an approved
-// theme. Until the schema carries `preset` (task 3.2), every script is an
-// explainer.
+// theme. A report's input props add its tables, refused unless each is a
+// table; its composition props are its playback copy, items and tables
+// (playbackProps), and an explainer's stay {script, timeline}.
 
 import React, {useMemo} from 'react';
 import {Audio, Composition, Sequence, staticFile} from 'remotion';
 import {explainerScenes} from '../../../bin/explainer-scenes.mjs';
-import {validateScript} from '../../../bin/script-schema.mjs';
+import {tableMapProblem} from '../../../bin/report-data.mjs';
+import {playbackProps, validateScript} from '../../../bin/script-schema.mjs';
 import {DEFAULT_PRESET} from '../presets.ts';
 import {themeFor, type themes} from '../theme.ts';
 import {Captions} from './Captions.tsx';
@@ -33,7 +35,7 @@ import {SceneExit, type Exit} from './SceneExit.tsx';
 
 type Theme = (typeof themes)['light'];
 type Input = Record<string, unknown>;
-type ExplainerProps = {script: Input | null; timeline: Input | null; music?: unknown};
+type ExplainerProps = {script: Input | null; timeline: Input | null; music?: unknown; tables?: unknown; items?: unknown};
 type SceneEntry = {
 	index: number;
 	where: string;
@@ -92,18 +94,21 @@ export const ExplainerBody = ({
 
 // The checks of calculateMetadata, in order; returns the composition's
 // length and the validated props.
-function explainerMetadata({script, timeline, music}: ExplainerProps, registry: Registry) {
+function explainerMetadata({script, timeline, music, tables}: ExplainerProps, registry: Registry) {
 	if (!isObject(script) || !isObject(timeline)) fail('input props need script and timeline objects');
 	if (music !== undefined && typeof music !== 'boolean') fail('input props: music must be true or false');
-	const result = validateScript(JSON.stringify(script)) as {ok: true; script: Input} | {ok: false; errors: Problem[]};
+	const tablesProblem = tables === undefined ? undefined : tableMapProblem(tables);
+	if (tablesProblem !== undefined) fail(`input props: tables: ${tablesProblem}`);
+	const result = validateScript(JSON.stringify(script), tables ?? {}) as {ok: true; script: Input} | {ok: false; errors: Problem[]};
 	if (!result.ok) {
 		const [first, ...rest] = result.errors;
 		fail(rest.length > 0 ? `${first.message} (and ${rest.length} more)` : first.message);
 	}
 	themeOf(result.script);
+	const data = playbackProps(result, tables ?? {}) as {script: Input};
 	let scenes: SceneEntry[];
 	try {
-		scenes = scenesOf(result.script, timeline);
+		scenes = scenesOf(data.script, timeline);
 	} catch (error) {
 		fail(error instanceof Error ? error.message : String(error));
 	}
@@ -115,7 +120,7 @@ function explainerMetadata({script, timeline, music}: ExplainerProps, registry: 
 		const problem = customProblem(entry.component);
 		if (problem !== null) fail(`${entry.where}: ${problem}`);
 	}
-	const props = {script: result.script, timeline};
+	const props = {...data, timeline};
 	return {durationInFrames: timeline.totalFrames as number, props: music === undefined ? props : {...props, music}};
 }
 
