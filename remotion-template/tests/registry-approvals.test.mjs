@@ -44,6 +44,7 @@ import { candidates, catalogs } from "../src/kit/gallery/catalog.ts";
 import { THEME_NAMES } from "../src/kit/gallery/catalog-rules.ts";
 import { PRESETS } from "../src/kit/presets.ts";
 import { KIT_THEME, themeFor, themes } from "../src/kit/theme.ts";
+import { schemaScenes } from "./schema-scenes.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("..", import.meta.url));
 const KIT_REFERENCE = fileURLToPath(new URL("../../skills/public/remotion/explainer-kit.md", import.meta.url));
@@ -69,22 +70,8 @@ function registryEntries() {
 // The kind of a registry entry: its key, without quotes.
 const entryKind = (entry) => entry.slice(0, entry.indexOf(":")).trim().replace(/^'(.*)'$/, "$1");
 
-// Every scene object of the committed JSON Schema, found by walking it: an
-// object whose properties.kind has a `const`, with the fields it requires.
-function schemaScenes() {
-  const scenes = [];
-  const walk = (node) => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (node === null || typeof node !== "object") return;
-    const kind = node.properties?.kind;
-    if (kind !== null && typeof kind === "object" && Object.hasOwn(kind, "const")) {
-      scenes.push({ kind: kind.const, required: node.required ?? [] });
-    }
-    Object.values(node).forEach(walk);
-  };
-  walk(JSON.parse(readFileSync(JSON_SCHEMA, "utf8")));
-  return scenes;
-}
+// Every scene object of the committed JSON Schema.
+const committedScenes = () => schemaScenes(JSON.parse(readFileSync(JSON_SCHEMA, "utf8")));
 
 // The first cell of every body row of the kind table: the table rows under
 // KIND_HEADING, up to the next heading, after its header and separator
@@ -176,7 +163,7 @@ const EXPLAINER_ROW = [
     const surfaces = [
       ["the schema (LIMITS.content)", Object.keys(LIMITS.content)],
       ["the registry", registryEntries().map(entryKind).filter((kind) => kind !== CUSTOM)],
-      ["the JSON Schema", schemaScenes().map(({ kind }) => kind).filter((kind) => kind !== CUSTOM)],
+      ["the JSON Schema", committedScenes().map(({ kind }) => kind).filter((kind) => kind !== CUSTOM)],
       ["the catalog", candidates.map(({ id }) => id)],
     ];
     assert.deepEqual(
@@ -198,7 +185,7 @@ const EXPLAINER_ROW = [
   }],
 
   ["the example script: its kinds are A without the kinds whose JSON Schema scene object requires image", () => {
-    const withImage = new Set(schemaScenes().filter(({ required }) => required.includes("image")).map(({ kind }) => kind));
+    const withImage = new Set(committedScenes().filter(({ required }) => required.includes("image")).map(({ kind }) => kind));
     const expected = approvedSet().filter((kind) => !withImage.has(kind));
     const script = JSON.parse(readFileSync(EXAMPLE, "utf8"));
     const kinds = [script.hook, ...script.chapters.flatMap((chapter) => chapter.scenes), script.summary, script.endCard].map(({ kind }) => kind);
@@ -250,7 +237,7 @@ const REPORT_ROW = [
     const surfaces = [
       ["the schema (LIMITS.content)", Object.keys(LIMITS.content)],
       ["the registry", registryEntries().map(entryKind)],
-      ["the JSON Schema", schemaScenes().map(({ kind }) => kind)],
+      ["the JSON Schema", committedScenes().map(({ kind }) => kind)],
     ];
     assert.deepEqual(surfaces.flatMap(([surface, kinds]) => only.filter((kind) => kinds.includes(kind)).map((kind) => `${surface} has ${kind}`)), []);
     assert.equal(readFileSync(JSON_SCHEMA, "utf8").includes('"preset"'), false);
@@ -281,6 +268,16 @@ test("the kit's themes are the union, over presets, of each preset's pick, or it
     for (const name of pick === null ? themeCandidates : [pick]) if (!union.includes(name)) union.push(name);
   }
   assert.deepEqual(Object.keys(themes), union);
+});
+
+// Issue #963: the report kinds validateScript admits are the approved
+// candidates, and approving any implies a picked report theme, so
+// Explainer.tsx's themeFor("report") cannot throw on a validated report.
+test("the gate binds REPORT_KINDS to the report approvals, and a non-empty set to a report theme", async () => {
+  const { REPORT_CANDIDATES, REPORT_KINDS } = await import("../bin/script-schema.mjs");
+  const approved = approvedOf("report");
+  assert.deepEqual(REPORT_KINDS, REPORT_CANDIDATES.filter((kind) => approved.includes(kind)));
+  if (REPORT_KINDS.length > 0) assert.doesNotThrow(() => themeFor("report"));
 });
 
 for (const preset of Object.keys(PRESETS)) {

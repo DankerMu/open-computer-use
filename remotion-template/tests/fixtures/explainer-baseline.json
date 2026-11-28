@@ -1,0 +1,4891 @@
+{
+  "cases": {
+    "example": {
+      "validation": {
+        "ok": true,
+        "script": {
+          "version": 1,
+          "title": "水的旅行：认识水循环",
+          "music": "none",
+          "hook": {
+            "kind": "hook",
+            "narration": [
+              [
+                "昨天落下的雨水",
+                "可能来自遥远的海洋"
+              ],
+              [
+                "水是怎样完成",
+                "这趟环球旅行的呢"
+              ]
+            ],
+            "content": {
+              "title": "水的环球旅行",
+              "subtitle": "蒸发、凝结、降水与径流"
+            }
+          },
+          "chapters": [
+            {
+              "name": "蒸发",
+              "scenes": [
+                {
+                  "kind": "question",
+                  "narration": [
+                    [
+                      "烈日下的海水",
+                      "每天都在悄悄变少"
+                    ],
+                    [
+                      "它们去了哪里呢"
+                    ]
+                  ],
+                  "content": {
+                    "question": "海水为什么会悄悄变少"
+                  }
+                },
+                {
+                  "kind": "concept-card",
+                  "narration": [
+                    [
+                      "液态水吸收热量",
+                      "变成看不见的水蒸气"
+                    ],
+                    [
+                      "水蒸气随着热空气",
+                      "一起升上天空"
+                    ]
+                  ],
+                  "content": {
+                    "kicker": "第一步",
+                    "title": "蒸发",
+                    "points": [
+                      "阳光提供热量",
+                      "水变成水蒸气",
+                      "水蒸气随空气上升"
+                    ],
+                    "conclusion": "海洋是最大的水源"
+                  }
+                },
+                {
+                  "kind": "key-number",
+                  "narration": [
+                    [
+                      "地球上大约百分之九十七的水",
+                      "都储存在海洋里"
+                    ],
+                    [
+                      "所以蒸发的水汽",
+                      "大多来自海面"
+                    ]
+                  ],
+                  "content": {
+                    "value": 97,
+                    "unit": "%",
+                    "label": "海水约占地球总水量"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "凝结",
+              "scenes": [
+                {
+                  "kind": "cause-effect",
+                  "narration": [
+                    [
+                      "越往高处",
+                      "空气越冷"
+                    ],
+                    [
+                      "水蒸气遇冷凝结成小水滴",
+                      "无数小水滴聚在一起就成了云"
+                    ]
+                  ],
+                  "content": {
+                    "cause": "高空气温降低",
+                    "effect": "水蒸气凝结成云",
+                    "link": "遇冷"
+                  }
+                },
+                {
+                  "kind": "comparison",
+                  "narration": [
+                    [
+                      "蒸发和凝结",
+                      "正好是一对相反的过程"
+                    ],
+                    [
+                      "蒸发吸收热量",
+                      "凝结则把热量放回大气"
+                    ]
+                  ],
+                  "content": {
+                    "left": {
+                      "title": "蒸发",
+                      "points": [
+                        "液态变成气态",
+                        "吸收热量",
+                        "让水升上天空"
+                      ]
+                    },
+                    "right": {
+                      "title": "凝结",
+                      "points": [
+                        "气态变成液态",
+                        "放出热量",
+                        "让水汽变成云"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "降水与循环",
+              "scenes": [
+                {
+                  "kind": "process-steps",
+                  "narration": [
+                    [
+                      "云里的水滴越聚越大",
+                      "最后落回地面"
+                    ],
+                    [
+                      "雨水有的渗入土壤",
+                      "有的汇入河流"
+                    ],
+                    [
+                      "河流最终流回海洋",
+                      "旅行又重新开始"
+                    ]
+                  ],
+                  "content": {
+                    "steps": [
+                      {
+                        "label": "降水",
+                        "detail": "雨和雪落回地面"
+                      },
+                      {
+                        "label": "下渗",
+                        "detail": "一部分渗入土壤"
+                      },
+                      {
+                        "label": "径流",
+                        "detail": "一部分汇入河流"
+                      },
+                      {
+                        "label": "回到海洋",
+                        "detail": "河流流回大海"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "chart",
+                  "narration": [
+                    [
+                      "地球上的淡水",
+                      "大约三分之二冻在冰川里"
+                    ],
+                    [
+                      "河流和湖泊里的水",
+                      "只占很小的一部分"
+                    ]
+                  ],
+                  "content": {
+                    "type": "bar",
+                    "title": "淡水藏在哪里",
+                    "unit": "%",
+                    "points": [
+                      {
+                        "label": "冰川冰盖",
+                        "value": 68.7
+                      },
+                      {
+                        "label": "地下水",
+                        "value": 30.1
+                      },
+                      {
+                        "label": "地表水等",
+                        "value": 1.2
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "definition-quote",
+                  "narration": [
+                    [
+                      "把这些过程连在一起",
+                      "就是水循环"
+                    ],
+                    [
+                      "它让地球上的水",
+                      "在海洋、天空和陆地之间流转"
+                    ]
+                  ],
+                  "content": {
+                    "term": "水循环",
+                    "text": "地球上的水通过蒸发、凝结、降水和径流，在海洋、大气和陆地之间不断循环的过程"
+                  }
+                },
+                {
+                  "kind": "timeline",
+                  "narration": [
+                    [
+                      "人们并非一开始",
+                      "就懂得水的循环"
+                    ],
+                    [
+                      "十六、十七世纪的学者",
+                      "靠推理和测量才证实了它"
+                    ]
+                  ],
+                  "content": {
+                    "events": [
+                      {
+                        "year": "1580年",
+                        "label": "帕利西的推断",
+                        "detail": "河水来自雨和雪"
+                      },
+                      {
+                        "year": "1674年",
+                        "label": "佩罗测量降水",
+                        "detail": "雨雪足以养活塞纳河"
+                      },
+                      {
+                        "year": "1687年",
+                        "label": "哈雷测量蒸发",
+                        "detail": "地中海蒸发与河水相当"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "summary": {
+            "kind": "summary",
+            "narration": [
+              [
+                "蒸发、凝结、降水和径流",
+                "让水在地球上不停旅行"
+              ],
+              [
+                "下次下雨的时候",
+                "不妨想想它从哪里来"
+              ]
+            ],
+            "content": {
+              "points": [
+                "蒸发让水升上天空",
+                "凝结让水汽变成云",
+                "降水和径流送水回家",
+                "淡水大多冻在冰川里"
+              ]
+            }
+          },
+          "endCard": {
+            "kind": "end-card",
+            "content": {
+              "title": "谢谢观看",
+              "subtitle": "下次一起探索天气的秘密"
+            },
+            "narration": []
+          },
+          "voice": {
+            "id": "",
+            "instructions": ""
+          }
+        }
+      },
+      "stems": [
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 0,
+          "text": "昨天落下的雨水",
+          "stem": "s1-0-0-6457eac0"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 1,
+          "text": "可能来自遥远的海洋",
+          "stem": "s1-0-1-ae036fd1"
+        },
+        {
+          "scene": 1,
+          "sentence": 1,
+          "block": 0,
+          "text": "水是怎样完成",
+          "stem": "s1-1-0-724d17db"
+        },
+        {
+          "scene": 1,
+          "sentence": 1,
+          "block": 1,
+          "text": "这趟环球旅行的呢",
+          "stem": "s1-1-1-441284a5"
+        },
+        {
+          "scene": 2,
+          "sentence": 0,
+          "block": 0,
+          "text": "烈日下的海水",
+          "stem": "s2-0-0-684b09e7"
+        },
+        {
+          "scene": 2,
+          "sentence": 0,
+          "block": 1,
+          "text": "每天都在悄悄变少",
+          "stem": "s2-0-1-b1e911ea"
+        },
+        {
+          "scene": 2,
+          "sentence": 1,
+          "block": 0,
+          "text": "它们去了哪里呢",
+          "stem": "s2-1-0-8b1b142f"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 0,
+          "text": "液态水吸收热量",
+          "stem": "s3-0-0-cec61a10"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 1,
+          "text": "变成看不见的水蒸气",
+          "stem": "s3-0-1-53979dd4"
+        },
+        {
+          "scene": 3,
+          "sentence": 1,
+          "block": 0,
+          "text": "水蒸气随着热空气",
+          "stem": "s3-1-0-ff04d704"
+        },
+        {
+          "scene": 3,
+          "sentence": 1,
+          "block": 1,
+          "text": "一起升上天空",
+          "stem": "s3-1-1-4873aeb7"
+        },
+        {
+          "scene": 4,
+          "sentence": 0,
+          "block": 0,
+          "text": "地球上大约百分之九十七的水",
+          "stem": "s4-0-0-a1ea28d3"
+        },
+        {
+          "scene": 4,
+          "sentence": 0,
+          "block": 1,
+          "text": "都储存在海洋里",
+          "stem": "s4-0-1-8efbc2c3"
+        },
+        {
+          "scene": 4,
+          "sentence": 1,
+          "block": 0,
+          "text": "所以蒸发的水汽",
+          "stem": "s4-1-0-61670dce"
+        },
+        {
+          "scene": 4,
+          "sentence": 1,
+          "block": 1,
+          "text": "大多来自海面",
+          "stem": "s4-1-1-427f77a3"
+        },
+        {
+          "scene": 5,
+          "sentence": 0,
+          "block": 0,
+          "text": "越往高处",
+          "stem": "s5-0-0-1ba2f63b"
+        },
+        {
+          "scene": 5,
+          "sentence": 0,
+          "block": 1,
+          "text": "空气越冷",
+          "stem": "s5-0-1-2cc28023"
+        },
+        {
+          "scene": 5,
+          "sentence": 1,
+          "block": 0,
+          "text": "水蒸气遇冷凝结成小水滴",
+          "stem": "s5-1-0-36741ee9"
+        },
+        {
+          "scene": 5,
+          "sentence": 1,
+          "block": 1,
+          "text": "无数小水滴聚在一起就成了云",
+          "stem": "s5-1-1-664e9d3a"
+        },
+        {
+          "scene": 6,
+          "sentence": 0,
+          "block": 0,
+          "text": "蒸发和凝结",
+          "stem": "s6-0-0-66c73945"
+        },
+        {
+          "scene": 6,
+          "sentence": 0,
+          "block": 1,
+          "text": "正好是一对相反的过程",
+          "stem": "s6-0-1-544655ea"
+        },
+        {
+          "scene": 6,
+          "sentence": 1,
+          "block": 0,
+          "text": "蒸发吸收热量",
+          "stem": "s6-1-0-1d8de224"
+        },
+        {
+          "scene": 6,
+          "sentence": 1,
+          "block": 1,
+          "text": "凝结则把热量放回大气",
+          "stem": "s6-1-1-504ce161"
+        },
+        {
+          "scene": 7,
+          "sentence": 0,
+          "block": 0,
+          "text": "云里的水滴越聚越大",
+          "stem": "s7-0-0-2dc13d83"
+        },
+        {
+          "scene": 7,
+          "sentence": 0,
+          "block": 1,
+          "text": "最后落回地面",
+          "stem": "s7-0-1-08c2014a"
+        },
+        {
+          "scene": 7,
+          "sentence": 1,
+          "block": 0,
+          "text": "雨水有的渗入土壤",
+          "stem": "s7-1-0-1b23e588"
+        },
+        {
+          "scene": 7,
+          "sentence": 1,
+          "block": 1,
+          "text": "有的汇入河流",
+          "stem": "s7-1-1-083cc7e8"
+        },
+        {
+          "scene": 7,
+          "sentence": 2,
+          "block": 0,
+          "text": "河流最终流回海洋",
+          "stem": "s7-2-0-05496ced"
+        },
+        {
+          "scene": 7,
+          "sentence": 2,
+          "block": 1,
+          "text": "旅行又重新开始",
+          "stem": "s7-2-1-0f477bbf"
+        },
+        {
+          "scene": 8,
+          "sentence": 0,
+          "block": 0,
+          "text": "地球上的淡水",
+          "stem": "s8-0-0-3d946f75"
+        },
+        {
+          "scene": 8,
+          "sentence": 0,
+          "block": 1,
+          "text": "大约三分之二冻在冰川里",
+          "stem": "s8-0-1-3d10acda"
+        },
+        {
+          "scene": 8,
+          "sentence": 1,
+          "block": 0,
+          "text": "河流和湖泊里的水",
+          "stem": "s8-1-0-ab2fcd7e"
+        },
+        {
+          "scene": 8,
+          "sentence": 1,
+          "block": 1,
+          "text": "只占很小的一部分",
+          "stem": "s8-1-1-a27825f4"
+        },
+        {
+          "scene": 9,
+          "sentence": 0,
+          "block": 0,
+          "text": "把这些过程连在一起",
+          "stem": "s9-0-0-d067404e"
+        },
+        {
+          "scene": 9,
+          "sentence": 0,
+          "block": 1,
+          "text": "就是水循环",
+          "stem": "s9-0-1-e43c7150"
+        },
+        {
+          "scene": 9,
+          "sentence": 1,
+          "block": 0,
+          "text": "它让地球上的水",
+          "stem": "s9-1-0-caa76bb2"
+        },
+        {
+          "scene": 9,
+          "sentence": 1,
+          "block": 1,
+          "text": "在海洋、天空和陆地之间流转",
+          "stem": "s9-1-1-25dce691"
+        },
+        {
+          "scene": 10,
+          "sentence": 0,
+          "block": 0,
+          "text": "人们并非一开始",
+          "stem": "s10-0-0-44d4c335"
+        },
+        {
+          "scene": 10,
+          "sentence": 0,
+          "block": 1,
+          "text": "就懂得水的循环",
+          "stem": "s10-0-1-aebbdb81"
+        },
+        {
+          "scene": 10,
+          "sentence": 1,
+          "block": 0,
+          "text": "十六、十七世纪的学者",
+          "stem": "s10-1-0-7aabd740"
+        },
+        {
+          "scene": 10,
+          "sentence": 1,
+          "block": 1,
+          "text": "靠推理和测量才证实了它",
+          "stem": "s10-1-1-a06b793d"
+        },
+        {
+          "scene": 11,
+          "sentence": 0,
+          "block": 0,
+          "text": "蒸发、凝结、降水和径流",
+          "stem": "s11-0-0-88e27ee1"
+        },
+        {
+          "scene": 11,
+          "sentence": 0,
+          "block": 1,
+          "text": "让水在地球上不停旅行",
+          "stem": "s11-0-1-f1ff30e1"
+        },
+        {
+          "scene": 11,
+          "sentence": 1,
+          "block": 0,
+          "text": "下次下雨的时候",
+          "stem": "s11-1-0-4fd45634"
+        },
+        {
+          "scene": 11,
+          "sentence": 1,
+          "block": 1,
+          "text": "不妨想想它从哪里来",
+          "stem": "s11-1-1-c99ecd91"
+        }
+      ],
+      "timeline": {
+        "version": 1,
+        "fps": 30,
+        "sampleRate": 48000,
+        "totalFrames": 1264,
+        "scenes": [
+          {
+            "index": 1,
+            "slot": "hook",
+            "chapter": null,
+            "scene": null,
+            "kind": "hook",
+            "startFrame": 0,
+            "endFrame": 159,
+            "narrationEndFrame": 114,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 144,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s1-0-0-6457eac0",
+                    "text": "昨天落下的雨水",
+                    "startSample": 64000,
+                    "endSample": 88000,
+                    "startFrame": 40,
+                    "endFrame": 55
+                  },
+                  {
+                    "stem": "s1-0-1-ae036fd1",
+                    "text": "可能来自遥远的海洋",
+                    "startSample": 90880,
+                    "endSample": 114880,
+                    "startFrame": 56,
+                    "endFrame": 72
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s1-1-0-724d17db",
+                    "text": "水是怎样完成",
+                    "startSample": 131200,
+                    "endSample": 155200,
+                    "startFrame": 82,
+                    "endFrame": 97
+                  },
+                  {
+                    "stem": "s1-1-1-441284a5",
+                    "text": "这趟环球旅行的呢",
+                    "startSample": 158080,
+                    "endSample": 182080,
+                    "startFrame": 98,
+                    "endFrame": 114
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "slot": "chapter",
+            "chapter": 1,
+            "scene": 1,
+            "kind": "question",
+            "startFrame": 159,
+            "endFrame": 236,
+            "narrationEndFrame": 216,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 221,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s2-0-0-684b09e7",
+                    "text": "烈日下的海水",
+                    "startSample": 254400,
+                    "endSample": 278400,
+                    "startFrame": 159,
+                    "endFrame": 174
+                  },
+                  {
+                    "stem": "s2-0-1-b1e911ea",
+                    "text": "每天都在悄悄变少",
+                    "startSample": 281280,
+                    "endSample": 305280,
+                    "startFrame": 175,
+                    "endFrame": 191
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s2-1-0-8b1b142f",
+                    "text": "它们去了哪里呢",
+                    "startSample": 321600,
+                    "endSample": 345600,
+                    "startFrame": 201,
+                    "endFrame": 216
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "slot": "chapter",
+            "chapter": 1,
+            "scene": 2,
+            "kind": "concept-card",
+            "startFrame": 236,
+            "endFrame": 330,
+            "narrationEndFrame": 310,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 315,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s3-0-0-cec61a10",
+                    "text": "液态水吸收热量",
+                    "startSample": 377600,
+                    "endSample": 401600,
+                    "startFrame": 236,
+                    "endFrame": 251
+                  },
+                  {
+                    "stem": "s3-0-1-53979dd4",
+                    "text": "变成看不见的水蒸气",
+                    "startSample": 404480,
+                    "endSample": 428480,
+                    "startFrame": 252,
+                    "endFrame": 268
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s3-1-0-ff04d704",
+                    "text": "水蒸气随着热空气",
+                    "startSample": 444800,
+                    "endSample": 468800,
+                    "startFrame": 278,
+                    "endFrame": 293
+                  },
+                  {
+                    "stem": "s3-1-1-4873aeb7",
+                    "text": "一起升上天空",
+                    "startSample": 471680,
+                    "endSample": 495680,
+                    "startFrame": 294,
+                    "endFrame": 310
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 4,
+            "slot": "chapter",
+            "chapter": 1,
+            "scene": 3,
+            "kind": "key-number",
+            "startFrame": 330,
+            "endFrame": 449,
+            "narrationEndFrame": 404,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 434,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s4-0-0-a1ea28d3",
+                    "text": "地球上大约百分之九十七的水",
+                    "startSample": 528000,
+                    "endSample": 552000,
+                    "startFrame": 330,
+                    "endFrame": 345
+                  },
+                  {
+                    "stem": "s4-0-1-8efbc2c3",
+                    "text": "都储存在海洋里",
+                    "startSample": 554880,
+                    "endSample": 578880,
+                    "startFrame": 346,
+                    "endFrame": 362
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s4-1-0-61670dce",
+                    "text": "所以蒸发的水汽",
+                    "startSample": 595200,
+                    "endSample": 619200,
+                    "startFrame": 372,
+                    "endFrame": 387
+                  },
+                  {
+                    "stem": "s4-1-1-427f77a3",
+                    "text": "大多来自海面",
+                    "startSample": 622080,
+                    "endSample": 646080,
+                    "startFrame": 388,
+                    "endFrame": 404
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 5,
+            "slot": "chapter",
+            "chapter": 2,
+            "scene": 1,
+            "kind": "cause-effect",
+            "startFrame": 449,
+            "endFrame": 543,
+            "narrationEndFrame": 523,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 528,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s5-0-0-1ba2f63b",
+                    "text": "越往高处",
+                    "startSample": 718400,
+                    "endSample": 742400,
+                    "startFrame": 449,
+                    "endFrame": 464
+                  },
+                  {
+                    "stem": "s5-0-1-2cc28023",
+                    "text": "空气越冷",
+                    "startSample": 745280,
+                    "endSample": 769280,
+                    "startFrame": 465,
+                    "endFrame": 481
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s5-1-0-36741ee9",
+                    "text": "水蒸气遇冷凝结成小水滴",
+                    "startSample": 785600,
+                    "endSample": 809600,
+                    "startFrame": 491,
+                    "endFrame": 506
+                  },
+                  {
+                    "stem": "s5-1-1-664e9d3a",
+                    "text": "无数小水滴聚在一起就成了云",
+                    "startSample": 812480,
+                    "endSample": 836480,
+                    "startFrame": 507,
+                    "endFrame": 523
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 6,
+            "slot": "chapter",
+            "chapter": 2,
+            "scene": 2,
+            "kind": "comparison",
+            "startFrame": 543,
+            "endFrame": 662,
+            "narrationEndFrame": 617,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 647,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s6-0-0-66c73945",
+                    "text": "蒸发和凝结",
+                    "startSample": 868800,
+                    "endSample": 892800,
+                    "startFrame": 543,
+                    "endFrame": 558
+                  },
+                  {
+                    "stem": "s6-0-1-544655ea",
+                    "text": "正好是一对相反的过程",
+                    "startSample": 895680,
+                    "endSample": 919680,
+                    "startFrame": 559,
+                    "endFrame": 575
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s6-1-0-1d8de224",
+                    "text": "蒸发吸收热量",
+                    "startSample": 936000,
+                    "endSample": 960000,
+                    "startFrame": 585,
+                    "endFrame": 600
+                  },
+                  {
+                    "stem": "s6-1-1-504ce161",
+                    "text": "凝结则把热量放回大气",
+                    "startSample": 962880,
+                    "endSample": 986880,
+                    "startFrame": 601,
+                    "endFrame": 617
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 7,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 1,
+            "kind": "process-steps",
+            "startFrame": 662,
+            "endFrame": 798,
+            "narrationEndFrame": 778,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 783,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s7-0-0-2dc13d83",
+                    "text": "云里的水滴越聚越大",
+                    "startSample": 1059200,
+                    "endSample": 1083200,
+                    "startFrame": 662,
+                    "endFrame": 677
+                  },
+                  {
+                    "stem": "s7-0-1-08c2014a",
+                    "text": "最后落回地面",
+                    "startSample": 1086080,
+                    "endSample": 1110080,
+                    "startFrame": 678,
+                    "endFrame": 694
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s7-1-0-1b23e588",
+                    "text": "雨水有的渗入土壤",
+                    "startSample": 1126400,
+                    "endSample": 1150400,
+                    "startFrame": 704,
+                    "endFrame": 719
+                  },
+                  {
+                    "stem": "s7-1-1-083cc7e8",
+                    "text": "有的汇入河流",
+                    "startSample": 1153280,
+                    "endSample": 1177280,
+                    "startFrame": 720,
+                    "endFrame": 736
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s7-2-0-05496ced",
+                    "text": "河流最终流回海洋",
+                    "startSample": 1193600,
+                    "endSample": 1217600,
+                    "startFrame": 746,
+                    "endFrame": 761
+                  },
+                  {
+                    "stem": "s7-2-1-0f477bbf",
+                    "text": "旅行又重新开始",
+                    "startSample": 1220480,
+                    "endSample": 1244480,
+                    "startFrame": 762,
+                    "endFrame": 778
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 8,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 2,
+            "kind": "chart",
+            "startFrame": 798,
+            "endFrame": 892,
+            "narrationEndFrame": 872,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 877,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s8-0-0-3d946f75",
+                    "text": "地球上的淡水",
+                    "startSample": 1276800,
+                    "endSample": 1300800,
+                    "startFrame": 798,
+                    "endFrame": 813
+                  },
+                  {
+                    "stem": "s8-0-1-3d10acda",
+                    "text": "大约三分之二冻在冰川里",
+                    "startSample": 1303680,
+                    "endSample": 1327680,
+                    "startFrame": 814,
+                    "endFrame": 830
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s8-1-0-ab2fcd7e",
+                    "text": "河流和湖泊里的水",
+                    "startSample": 1344000,
+                    "endSample": 1368000,
+                    "startFrame": 840,
+                    "endFrame": 855
+                  },
+                  {
+                    "stem": "s8-1-1-a27825f4",
+                    "text": "只占很小的一部分",
+                    "startSample": 1370880,
+                    "endSample": 1394880,
+                    "startFrame": 856,
+                    "endFrame": 872
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 9,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 3,
+            "kind": "definition-quote",
+            "startFrame": 892,
+            "endFrame": 986,
+            "narrationEndFrame": 966,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 971,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s9-0-0-d067404e",
+                    "text": "把这些过程连在一起",
+                    "startSample": 1427200,
+                    "endSample": 1451200,
+                    "startFrame": 892,
+                    "endFrame": 907
+                  },
+                  {
+                    "stem": "s9-0-1-e43c7150",
+                    "text": "就是水循环",
+                    "startSample": 1454080,
+                    "endSample": 1478080,
+                    "startFrame": 908,
+                    "endFrame": 924
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s9-1-0-caa76bb2",
+                    "text": "它让地球上的水",
+                    "startSample": 1494400,
+                    "endSample": 1518400,
+                    "startFrame": 934,
+                    "endFrame": 949
+                  },
+                  {
+                    "stem": "s9-1-1-25dce691",
+                    "text": "在海洋、天空和陆地之间流转",
+                    "startSample": 1521280,
+                    "endSample": 1545280,
+                    "startFrame": 950,
+                    "endFrame": 966
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 10,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 4,
+            "kind": "timeline",
+            "startFrame": 986,
+            "endFrame": 1080,
+            "narrationEndFrame": 1060,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 1065,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s10-0-0-44d4c335",
+                    "text": "人们并非一开始",
+                    "startSample": 1577600,
+                    "endSample": 1601600,
+                    "startFrame": 986,
+                    "endFrame": 1001
+                  },
+                  {
+                    "stem": "s10-0-1-aebbdb81",
+                    "text": "就懂得水的循环",
+                    "startSample": 1604480,
+                    "endSample": 1628480,
+                    "startFrame": 1002,
+                    "endFrame": 1018
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s10-1-0-7aabd740",
+                    "text": "十六、十七世纪的学者",
+                    "startSample": 1644800,
+                    "endSample": 1668800,
+                    "startFrame": 1028,
+                    "endFrame": 1043
+                  },
+                  {
+                    "stem": "s10-1-1-a06b793d",
+                    "text": "靠推理和测量才证实了它",
+                    "startSample": 1671680,
+                    "endSample": 1695680,
+                    "startFrame": 1044,
+                    "endFrame": 1060
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 11,
+            "slot": "summary",
+            "chapter": null,
+            "scene": null,
+            "kind": "summary",
+            "startFrame": 1080,
+            "endFrame": 1174,
+            "narrationEndFrame": 1154,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 1159,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s11-0-0-88e27ee1",
+                    "text": "蒸发、凝结、降水和径流",
+                    "startSample": 1728000,
+                    "endSample": 1752000,
+                    "startFrame": 1080,
+                    "endFrame": 1095
+                  },
+                  {
+                    "stem": "s11-0-1-f1ff30e1",
+                    "text": "让水在地球上不停旅行",
+                    "startSample": 1754880,
+                    "endSample": 1778880,
+                    "startFrame": 1096,
+                    "endFrame": 1112
+                  }
+                ]
+              },
+              {
+                "blocks": [
+                  {
+                    "stem": "s11-1-0-4fd45634",
+                    "text": "下次下雨的时候",
+                    "startSample": 1795200,
+                    "endSample": 1819200,
+                    "startFrame": 1122,
+                    "endFrame": 1137
+                  },
+                  {
+                    "stem": "s11-1-1-c99ecd91",
+                    "text": "不妨想想它从哪里来",
+                    "startSample": 1822080,
+                    "endSample": 1846080,
+                    "startFrame": 1138,
+                    "endFrame": 1154
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 12,
+            "slot": "end-card",
+            "chapter": null,
+            "scene": null,
+            "kind": "end-card",
+            "startFrame": 1174,
+            "endFrame": 1264,
+            "narrationEndFrame": 1174,
+            "minFrames": 90,
+            "transitionOut": null,
+            "sentences": []
+          }
+        ],
+        "narration": {
+          "file": "public/narration.wav",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "integratedLufs": -16,
+          "truePeakDbtp": -1.5
+        }
+      },
+      "scenes": [
+        {
+          "index": 1,
+          "where": "hook",
+          "kind": "hook",
+          "component": null,
+          "startFrame": 0,
+          "durationInFrames": 159,
+          "exit": {
+            "startFrame": 144,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "水的环球旅行",
+              "subtitle": "蒸发、凝结、降水与径流"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 159,
+              "narrationEndFrame": 114,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "昨天落下的雨水",
+                      "startFrame": 40,
+                      "endFrame": 55
+                    },
+                    {
+                      "text": "可能来自遥远的海洋",
+                      "startFrame": 56,
+                      "endFrame": 72
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "水是怎样完成",
+                      "startFrame": 82,
+                      "endFrame": 97
+                    },
+                    {
+                      "text": "这趟环球旅行的呢",
+                      "startFrame": 98,
+                      "endFrame": 114
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 2,
+          "where": "chapter 1 蒸发, scene 1 (question)",
+          "kind": "question",
+          "component": null,
+          "startFrame": 159,
+          "durationInFrames": 77,
+          "exit": {
+            "startFrame": 62,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "question": "海水为什么会悄悄变少"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 77,
+              "narrationEndFrame": 57,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "烈日下的海水",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "每天都在悄悄变少",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "它们去了哪里呢",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 3,
+          "where": "chapter 1 蒸发, scene 2 (concept-card)",
+          "kind": "concept-card",
+          "component": null,
+          "startFrame": 236,
+          "durationInFrames": 94,
+          "exit": {
+            "startFrame": 79,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "kicker": "第一步",
+              "title": "蒸发",
+              "points": [
+                "阳光提供热量",
+                "水变成水蒸气",
+                "水蒸气随空气上升"
+              ],
+              "conclusion": "海洋是最大的水源"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 94,
+              "narrationEndFrame": 74,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "液态水吸收热量",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "变成看不见的水蒸气",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "水蒸气随着热空气",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "一起升上天空",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 4,
+          "where": "chapter 1 蒸发, scene 3 (key-number)",
+          "kind": "key-number",
+          "component": null,
+          "startFrame": 330,
+          "durationInFrames": 119,
+          "exit": {
+            "startFrame": 104,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "value": 97,
+              "unit": "%",
+              "label": "海水约占地球总水量"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 119,
+              "narrationEndFrame": 74,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "地球上大约百分之九十七的水",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "都储存在海洋里",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "所以蒸发的水汽",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "大多来自海面",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 5,
+          "where": "chapter 2 凝结, scene 1 (cause-effect)",
+          "kind": "cause-effect",
+          "component": null,
+          "startFrame": 449,
+          "durationInFrames": 94,
+          "exit": {
+            "startFrame": 79,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "cause": "高空气温降低",
+              "effect": "水蒸气凝结成云",
+              "link": "遇冷"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 94,
+              "narrationEndFrame": 74,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "越往高处",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "空气越冷",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "水蒸气遇冷凝结成小水滴",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "无数小水滴聚在一起就成了云",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 6,
+          "where": "chapter 2 凝结, scene 2 (comparison)",
+          "kind": "comparison",
+          "component": null,
+          "startFrame": 543,
+          "durationInFrames": 119,
+          "exit": {
+            "startFrame": 104,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "left": {
+                "title": "蒸发",
+                "points": [
+                  "液态变成气态",
+                  "吸收热量",
+                  "让水升上天空"
+                ]
+              },
+              "right": {
+                "title": "凝结",
+                "points": [
+                  "气态变成液态",
+                  "放出热量",
+                  "让水汽变成云"
+                ]
+              }
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 119,
+              "narrationEndFrame": 74,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "蒸发和凝结",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "正好是一对相反的过程",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "蒸发吸收热量",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "凝结则把热量放回大气",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 7,
+          "where": "chapter 3 降水与循环, scene 1 (process-steps)",
+          "kind": "process-steps",
+          "component": null,
+          "startFrame": 662,
+          "durationInFrames": 136,
+          "exit": {
+            "startFrame": 121,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "steps": [
+                {
+                  "label": "降水",
+                  "detail": "雨和雪落回地面"
+                },
+                {
+                  "label": "下渗",
+                  "detail": "一部分渗入土壤"
+                },
+                {
+                  "label": "径流",
+                  "detail": "一部分汇入河流"
+                },
+                {
+                  "label": "回到海洋",
+                  "detail": "河流流回大海"
+                }
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 136,
+              "narrationEndFrame": 116,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "云里的水滴越聚越大",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "最后落回地面",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "雨水有的渗入土壤",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "有的汇入河流",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "河流最终流回海洋",
+                      "startFrame": 84,
+                      "endFrame": 99
+                    },
+                    {
+                      "text": "旅行又重新开始",
+                      "startFrame": 100,
+                      "endFrame": 116
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 8,
+          "where": "chapter 3 降水与循环, scene 2 (chart)",
+          "kind": "chart",
+          "component": null,
+          "startFrame": 798,
+          "durationInFrames": 94,
+          "exit": {
+            "startFrame": 79,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "type": "bar",
+              "title": "淡水藏在哪里",
+              "unit": "%",
+              "points": [
+                {
+                  "label": "冰川冰盖",
+                  "value": 68.7
+                },
+                {
+                  "label": "地下水",
+                  "value": 30.1
+                },
+                {
+                  "label": "地表水等",
+                  "value": 1.2
+                }
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 94,
+              "narrationEndFrame": 74,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "地球上的淡水",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "大约三分之二冻在冰川里",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "河流和湖泊里的水",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "只占很小的一部分",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 9,
+          "where": "chapter 3 降水与循环, scene 3 (definition-quote)",
+          "kind": "definition-quote",
+          "component": null,
+          "startFrame": 892,
+          "durationInFrames": 94,
+          "exit": {
+            "startFrame": 79,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "term": "水循环",
+              "text": "地球上的水通过蒸发、凝结、降水和径流，在海洋、大气和陆地之间不断循环的过程"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 94,
+              "narrationEndFrame": 74,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "把这些过程连在一起",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "就是水循环",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "它让地球上的水",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "在海洋、天空和陆地之间流转",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 10,
+          "where": "chapter 3 降水与循环, scene 4 (timeline)",
+          "kind": "timeline",
+          "component": null,
+          "startFrame": 986,
+          "durationInFrames": 94,
+          "exit": {
+            "startFrame": 79,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "events": [
+                {
+                  "year": "1580年",
+                  "label": "帕利西的推断",
+                  "detail": "河水来自雨和雪"
+                },
+                {
+                  "year": "1674年",
+                  "label": "佩罗测量降水",
+                  "detail": "雨雪足以养活塞纳河"
+                },
+                {
+                  "year": "1687年",
+                  "label": "哈雷测量蒸发",
+                  "detail": "地中海蒸发与河水相当"
+                }
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 94,
+              "narrationEndFrame": 74,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "人们并非一开始",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "就懂得水的循环",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "十六、十七世纪的学者",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "靠推理和测量才证实了它",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 11,
+          "where": "summary",
+          "kind": "summary",
+          "component": null,
+          "startFrame": 1080,
+          "durationInFrames": 94,
+          "exit": {
+            "startFrame": 79,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "points": [
+                "蒸发让水升上天空",
+                "凝结让水汽变成云",
+                "降水和径流送水回家",
+                "淡水大多冻在冰川里"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 94,
+              "narrationEndFrame": 74,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "蒸发、凝结、降水和径流",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "让水在地球上不停旅行",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                },
+                {
+                  "blocks": [
+                    {
+                      "text": "下次下雨的时候",
+                      "startFrame": 42,
+                      "endFrame": 57
+                    },
+                    {
+                      "text": "不妨想想它从哪里来",
+                      "startFrame": 58,
+                      "endFrame": 74
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 12,
+          "where": "end-card",
+          "kind": "end-card",
+          "component": null,
+          "startFrame": 1174,
+          "durationInFrames": 90,
+          "exit": null,
+          "props": {
+            "content": {
+              "title": "谢谢观看",
+              "subtitle": "下次一起探索天气的秘密"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 90,
+              "narrationEndFrame": 0,
+              "sentences": []
+            }
+          }
+        }
+      ]
+    },
+    "fixture": {
+      "validation": {
+        "ok": true,
+        "script": {
+          "version": 1,
+          "title": "光的折射",
+          "music": "none",
+          "hook": {
+            "kind": "hook",
+            "narration": [
+              [
+                "光为什么",
+                "会弯折",
+                "在水里"
+              ]
+            ],
+            "content": {
+              "title": "光的折射"
+            }
+          },
+          "chapters": [
+            {
+              "name": "现象",
+              "scenes": [
+                {
+                  "kind": "question",
+                  "narration": [
+                    [
+                      "筷子看起来折断"
+                    ]
+                  ],
+                  "content": {
+                    "question": "筷子为何看起来折断"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "原理",
+              "scenes": [
+                {
+                  "kind": "custom",
+                  "narration": [
+                    [
+                      "速度变了",
+                      "方向就变"
+                    ]
+                  ],
+                  "component": "Orbit"
+                }
+              ]
+            },
+            {
+              "name": "应用",
+              "scenes": [
+                {
+                  "kind": "concept-card",
+                  "narration": [
+                    [
+                      "透镜利用折射"
+                    ]
+                  ],
+                  "content": {
+                    "title": "透镜",
+                    "points": [
+                      "放大镜"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "summary": {
+            "kind": "summary",
+            "narration": [
+              [
+                "记住这一点"
+              ]
+            ],
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            }
+          },
+          "endCard": {
+            "kind": "end-card",
+            "content": {
+              "title": "谢谢观看"
+            },
+            "narration": []
+          },
+          "voice": {
+            "id": "",
+            "instructions": ""
+          }
+        }
+      },
+      "stems": [
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 0,
+          "text": "光为什么",
+          "stem": "s1-0-0-f276a4b2"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 1,
+          "text": "会弯折",
+          "stem": "s1-0-1-b922cd0e"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 2,
+          "text": "在水里",
+          "stem": "s1-0-2-fda4234f"
+        },
+        {
+          "scene": 2,
+          "sentence": 0,
+          "block": 0,
+          "text": "筷子看起来折断",
+          "stem": "s2-0-0-9eee42e8"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 0,
+          "text": "速度变了",
+          "stem": "s3-0-0-20a772f7"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 1,
+          "text": "方向就变",
+          "stem": "s3-0-1-9a1ce8d8"
+        },
+        {
+          "scene": 4,
+          "sentence": 0,
+          "block": 0,
+          "text": "透镜利用折射",
+          "stem": "s4-0-0-b92eef0a"
+        },
+        {
+          "scene": 5,
+          "sentence": 0,
+          "block": 0,
+          "text": "记住这一点",
+          "stem": "s5-0-0-39900920"
+        }
+      ],
+      "timeline": {
+        "version": 1,
+        "fps": 30,
+        "sampleRate": 48000,
+        "totalFrames": 481,
+        "scenes": [
+          {
+            "index": 1,
+            "slot": "hook",
+            "chapter": null,
+            "scene": null,
+            "kind": "hook",
+            "startFrame": 0,
+            "endFrame": 134,
+            "narrationEndFrame": 89,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 119,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s1-0-0-f276a4b2",
+                    "text": "光为什么",
+                    "startSample": 64000,
+                    "endSample": 88000,
+                    "startFrame": 40,
+                    "endFrame": 55
+                  },
+                  {
+                    "stem": "s1-0-1-b922cd0e",
+                    "text": "会弯折",
+                    "startSample": 90880,
+                    "endSample": 114880,
+                    "startFrame": 56,
+                    "endFrame": 72
+                  },
+                  {
+                    "stem": "s1-0-2-fda4234f",
+                    "text": "在水里",
+                    "startSample": 117760,
+                    "endSample": 141760,
+                    "startFrame": 73,
+                    "endFrame": 89
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "slot": "chapter",
+            "chapter": 1,
+            "scene": 1,
+            "kind": "question",
+            "startFrame": 134,
+            "endFrame": 194,
+            "narrationEndFrame": 149,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 179,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s2-0-0-9eee42e8",
+                    "text": "筷子看起来折断",
+                    "startSample": 214400,
+                    "endSample": 238400,
+                    "startFrame": 134,
+                    "endFrame": 149
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "slot": "chapter",
+            "chapter": 2,
+            "scene": 1,
+            "kind": "custom",
+            "startFrame": 194,
+            "endFrame": 271,
+            "narrationEndFrame": 226,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 256,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s3-0-0-20a772f7",
+                    "text": "速度变了",
+                    "startSample": 310400,
+                    "endSample": 334400,
+                    "startFrame": 194,
+                    "endFrame": 209
+                  },
+                  {
+                    "stem": "s3-0-1-9a1ce8d8",
+                    "text": "方向就变",
+                    "startSample": 337280,
+                    "endSample": 361280,
+                    "startFrame": 210,
+                    "endFrame": 226
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 4,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 1,
+            "kind": "concept-card",
+            "startFrame": 271,
+            "endFrame": 331,
+            "narrationEndFrame": 286,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 316,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s4-0-0-b92eef0a",
+                    "text": "透镜利用折射",
+                    "startSample": 433600,
+                    "endSample": 457600,
+                    "startFrame": 271,
+                    "endFrame": 286
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 5,
+            "slot": "summary",
+            "chapter": null,
+            "scene": null,
+            "kind": "summary",
+            "startFrame": 331,
+            "endFrame": 391,
+            "narrationEndFrame": 346,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 376,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s5-0-0-39900920",
+                    "text": "记住这一点",
+                    "startSample": 529600,
+                    "endSample": 553600,
+                    "startFrame": 331,
+                    "endFrame": 346
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 6,
+            "slot": "end-card",
+            "chapter": null,
+            "scene": null,
+            "kind": "end-card",
+            "startFrame": 391,
+            "endFrame": 481,
+            "narrationEndFrame": 391,
+            "minFrames": 90,
+            "transitionOut": null,
+            "sentences": []
+          }
+        ],
+        "narration": {
+          "file": "public/narration.wav",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "integratedLufs": -16,
+          "truePeakDbtp": -1.5
+        }
+      },
+      "scenes": [
+        {
+          "index": 1,
+          "where": "hook",
+          "kind": "hook",
+          "component": null,
+          "startFrame": 0,
+          "durationInFrames": 134,
+          "exit": {
+            "startFrame": 119,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "光的折射"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 134,
+              "narrationEndFrame": 89,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "光为什么",
+                      "startFrame": 40,
+                      "endFrame": 55
+                    },
+                    {
+                      "text": "会弯折",
+                      "startFrame": 56,
+                      "endFrame": 72
+                    },
+                    {
+                      "text": "在水里",
+                      "startFrame": 73,
+                      "endFrame": 89
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 2,
+          "where": "chapter 1 现象, scene 1 (question)",
+          "kind": "question",
+          "component": null,
+          "startFrame": 134,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "question": "筷子为何看起来折断"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "筷子看起来折断",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 3,
+          "where": "chapter 2 原理, scene 1 (custom)",
+          "kind": "custom",
+          "component": "Orbit",
+          "startFrame": 194,
+          "durationInFrames": 77,
+          "exit": {
+            "startFrame": 62,
+            "frames": 15
+          },
+          "props": {
+            "image": null,
+            "timing": {
+              "durationInFrames": 77,
+              "narrationEndFrame": 32,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "速度变了",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "方向就变",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 4,
+          "where": "chapter 3 应用, scene 1 (concept-card)",
+          "kind": "concept-card",
+          "component": null,
+          "startFrame": 271,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "透镜",
+              "points": [
+                "放大镜"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "透镜利用折射",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 5,
+          "where": "summary",
+          "kind": "summary",
+          "component": null,
+          "startFrame": 331,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "记住这一点",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 6,
+          "where": "end-card",
+          "kind": "end-card",
+          "component": null,
+          "startFrame": 391,
+          "durationInFrames": 90,
+          "exit": null,
+          "props": {
+            "content": {
+              "title": "谢谢观看"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 90,
+              "narrationEndFrame": 0,
+              "sentences": []
+            }
+          }
+        }
+      ]
+    },
+    "max-length": {
+      "validation": {
+        "ok": true,
+        "script": {
+          "version": 1,
+          "title": "光的折射",
+          "music": "none",
+          "hook": {
+            "kind": "hook",
+            "narration": [
+              [
+                "光从空气进入水中速度变慢方向改变",
+                "%%%%%%%%%%%%%%%%",
+                "在水里"
+              ]
+            ],
+            "content": {
+              "title": "光的折射"
+            }
+          },
+          "chapters": [
+            {
+              "name": "现象",
+              "scenes": [
+                {
+                  "kind": "question",
+                  "narration": [
+                    [
+                      "筷子看起来折断"
+                    ]
+                  ],
+                  "content": {
+                    "question": "筷子为何看起来折断"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "原理",
+              "scenes": [
+                {
+                  "kind": "custom",
+                  "narration": [
+                    [
+                      "速度变了",
+                      "方向就变"
+                    ]
+                  ],
+                  "component": "Orbit"
+                }
+              ]
+            },
+            {
+              "name": "应用",
+              "scenes": [
+                {
+                  "kind": "concept-card",
+                  "narration": [
+                    [
+                      "透镜利用折射"
+                    ]
+                  ],
+                  "content": {
+                    "title": "透镜",
+                    "points": [
+                      "放大镜"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "summary": {
+            "kind": "summary",
+            "narration": [
+              [
+                "记住这一点"
+              ]
+            ],
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            }
+          },
+          "endCard": {
+            "kind": "end-card",
+            "content": {
+              "title": "谢谢观看"
+            },
+            "narration": []
+          },
+          "voice": {
+            "id": "",
+            "instructions": ""
+          }
+        }
+      },
+      "stems": [
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 0,
+          "text": "光从空气进入水中速度变慢方向改变",
+          "stem": "s1-0-0-f8f86061"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 1,
+          "text": "%%%%%%%%%%%%%%%%",
+          "stem": "s1-0-1-a8f9e2fb"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 2,
+          "text": "在水里",
+          "stem": "s1-0-2-fda4234f"
+        },
+        {
+          "scene": 2,
+          "sentence": 0,
+          "block": 0,
+          "text": "筷子看起来折断",
+          "stem": "s2-0-0-9eee42e8"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 0,
+          "text": "速度变了",
+          "stem": "s3-0-0-20a772f7"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 1,
+          "text": "方向就变",
+          "stem": "s3-0-1-9a1ce8d8"
+        },
+        {
+          "scene": 4,
+          "sentence": 0,
+          "block": 0,
+          "text": "透镜利用折射",
+          "stem": "s4-0-0-b92eef0a"
+        },
+        {
+          "scene": 5,
+          "sentence": 0,
+          "block": 0,
+          "text": "记住这一点",
+          "stem": "s5-0-0-39900920"
+        }
+      ],
+      "timeline": {
+        "version": 1,
+        "fps": 30,
+        "sampleRate": 48000,
+        "totalFrames": 481,
+        "scenes": [
+          {
+            "index": 1,
+            "slot": "hook",
+            "chapter": null,
+            "scene": null,
+            "kind": "hook",
+            "startFrame": 0,
+            "endFrame": 134,
+            "narrationEndFrame": 89,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 119,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s1-0-0-f8f86061",
+                    "text": "光从空气进入水中速度变慢方向改变",
+                    "startSample": 64000,
+                    "endSample": 88000,
+                    "startFrame": 40,
+                    "endFrame": 55
+                  },
+                  {
+                    "stem": "s1-0-1-a8f9e2fb",
+                    "text": "%%%%%%%%%%%%%%%%",
+                    "startSample": 90880,
+                    "endSample": 114880,
+                    "startFrame": 56,
+                    "endFrame": 72
+                  },
+                  {
+                    "stem": "s1-0-2-fda4234f",
+                    "text": "在水里",
+                    "startSample": 117760,
+                    "endSample": 141760,
+                    "startFrame": 73,
+                    "endFrame": 89
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "slot": "chapter",
+            "chapter": 1,
+            "scene": 1,
+            "kind": "question",
+            "startFrame": 134,
+            "endFrame": 194,
+            "narrationEndFrame": 149,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 179,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s2-0-0-9eee42e8",
+                    "text": "筷子看起来折断",
+                    "startSample": 214400,
+                    "endSample": 238400,
+                    "startFrame": 134,
+                    "endFrame": 149
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "slot": "chapter",
+            "chapter": 2,
+            "scene": 1,
+            "kind": "custom",
+            "startFrame": 194,
+            "endFrame": 271,
+            "narrationEndFrame": 226,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 256,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s3-0-0-20a772f7",
+                    "text": "速度变了",
+                    "startSample": 310400,
+                    "endSample": 334400,
+                    "startFrame": 194,
+                    "endFrame": 209
+                  },
+                  {
+                    "stem": "s3-0-1-9a1ce8d8",
+                    "text": "方向就变",
+                    "startSample": 337280,
+                    "endSample": 361280,
+                    "startFrame": 210,
+                    "endFrame": 226
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 4,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 1,
+            "kind": "concept-card",
+            "startFrame": 271,
+            "endFrame": 331,
+            "narrationEndFrame": 286,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 316,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s4-0-0-b92eef0a",
+                    "text": "透镜利用折射",
+                    "startSample": 433600,
+                    "endSample": 457600,
+                    "startFrame": 271,
+                    "endFrame": 286
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 5,
+            "slot": "summary",
+            "chapter": null,
+            "scene": null,
+            "kind": "summary",
+            "startFrame": 331,
+            "endFrame": 391,
+            "narrationEndFrame": 346,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 376,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s5-0-0-39900920",
+                    "text": "记住这一点",
+                    "startSample": 529600,
+                    "endSample": 553600,
+                    "startFrame": 331,
+                    "endFrame": 346
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 6,
+            "slot": "end-card",
+            "chapter": null,
+            "scene": null,
+            "kind": "end-card",
+            "startFrame": 391,
+            "endFrame": 481,
+            "narrationEndFrame": 391,
+            "minFrames": 90,
+            "transitionOut": null,
+            "sentences": []
+          }
+        ],
+        "narration": {
+          "file": "public/narration.wav",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "integratedLufs": -16,
+          "truePeakDbtp": -1.5
+        }
+      },
+      "scenes": [
+        {
+          "index": 1,
+          "where": "hook",
+          "kind": "hook",
+          "component": null,
+          "startFrame": 0,
+          "durationInFrames": 134,
+          "exit": {
+            "startFrame": 119,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "光的折射"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 134,
+              "narrationEndFrame": 89,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "光从空气进入水中速度变慢方向改变",
+                      "startFrame": 40,
+                      "endFrame": 55
+                    },
+                    {
+                      "text": "%%%%%%%%%%%%%%%%",
+                      "startFrame": 56,
+                      "endFrame": 72
+                    },
+                    {
+                      "text": "在水里",
+                      "startFrame": 73,
+                      "endFrame": 89
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 2,
+          "where": "chapter 1 现象, scene 1 (question)",
+          "kind": "question",
+          "component": null,
+          "startFrame": 134,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "question": "筷子为何看起来折断"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "筷子看起来折断",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 3,
+          "where": "chapter 2 原理, scene 1 (custom)",
+          "kind": "custom",
+          "component": "Orbit",
+          "startFrame": 194,
+          "durationInFrames": 77,
+          "exit": {
+            "startFrame": 62,
+            "frames": 15
+          },
+          "props": {
+            "image": null,
+            "timing": {
+              "durationInFrames": 77,
+              "narrationEndFrame": 32,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "速度变了",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "方向就变",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 4,
+          "where": "chapter 3 应用, scene 1 (concept-card)",
+          "kind": "concept-card",
+          "component": null,
+          "startFrame": 271,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "透镜",
+              "points": [
+                "放大镜"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "透镜利用折射",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 5,
+          "where": "summary",
+          "kind": "summary",
+          "component": null,
+          "startFrame": 331,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "记住这一点",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 6,
+          "where": "end-card",
+          "kind": "end-card",
+          "component": null,
+          "startFrame": 391,
+          "durationInFrames": 90,
+          "exit": null,
+          "props": {
+            "content": {
+              "title": "谢谢观看"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 90,
+              "narrationEndFrame": 0,
+              "sentences": []
+            }
+          }
+        }
+      ]
+    },
+    "literal-braces": {
+      "validation": {
+        "ok": true,
+        "script": {
+          "version": 1,
+          "title": "光的折射",
+          "music": "none",
+          "hook": {
+            "kind": "hook",
+            "narration": [
+              [
+                "{x}",
+                "会弯折",
+                "在水里"
+              ]
+            ],
+            "content": {
+              "title": "光的折射"
+            }
+          },
+          "chapters": [
+            {
+              "name": "现象",
+              "scenes": [
+                {
+                  "kind": "question",
+                  "narration": [
+                    [
+                      "筷子看起来折断"
+                    ]
+                  ],
+                  "content": {
+                    "question": "筷子为何看起来折断"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "原理",
+              "scenes": [
+                {
+                  "kind": "custom",
+                  "narration": [
+                    [
+                      "速度变了",
+                      "方向就变"
+                    ]
+                  ],
+                  "component": "Orbit"
+                }
+              ]
+            },
+            {
+              "name": "应用",
+              "scenes": [
+                {
+                  "kind": "concept-card",
+                  "narration": [
+                    [
+                      "透镜利用折射"
+                    ]
+                  ],
+                  "content": {
+                    "title": "透镜",
+                    "points": [
+                      "放大镜"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "summary": {
+            "kind": "summary",
+            "narration": [
+              [
+                "记住这一点"
+              ]
+            ],
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            }
+          },
+          "endCard": {
+            "kind": "end-card",
+            "content": {
+              "title": "谢谢观看"
+            },
+            "narration": []
+          },
+          "voice": {
+            "id": "",
+            "instructions": ""
+          }
+        }
+      },
+      "stems": [
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 0,
+          "text": "{x}",
+          "stem": "s1-0-0-dcdc0628"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 1,
+          "text": "会弯折",
+          "stem": "s1-0-1-b922cd0e"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 2,
+          "text": "在水里",
+          "stem": "s1-0-2-fda4234f"
+        },
+        {
+          "scene": 2,
+          "sentence": 0,
+          "block": 0,
+          "text": "筷子看起来折断",
+          "stem": "s2-0-0-9eee42e8"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 0,
+          "text": "速度变了",
+          "stem": "s3-0-0-20a772f7"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 1,
+          "text": "方向就变",
+          "stem": "s3-0-1-9a1ce8d8"
+        },
+        {
+          "scene": 4,
+          "sentence": 0,
+          "block": 0,
+          "text": "透镜利用折射",
+          "stem": "s4-0-0-b92eef0a"
+        },
+        {
+          "scene": 5,
+          "sentence": 0,
+          "block": 0,
+          "text": "记住这一点",
+          "stem": "s5-0-0-39900920"
+        }
+      ],
+      "timeline": {
+        "version": 1,
+        "fps": 30,
+        "sampleRate": 48000,
+        "totalFrames": 481,
+        "scenes": [
+          {
+            "index": 1,
+            "slot": "hook",
+            "chapter": null,
+            "scene": null,
+            "kind": "hook",
+            "startFrame": 0,
+            "endFrame": 134,
+            "narrationEndFrame": 89,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 119,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s1-0-0-dcdc0628",
+                    "text": "{x}",
+                    "startSample": 64000,
+                    "endSample": 88000,
+                    "startFrame": 40,
+                    "endFrame": 55
+                  },
+                  {
+                    "stem": "s1-0-1-b922cd0e",
+                    "text": "会弯折",
+                    "startSample": 90880,
+                    "endSample": 114880,
+                    "startFrame": 56,
+                    "endFrame": 72
+                  },
+                  {
+                    "stem": "s1-0-2-fda4234f",
+                    "text": "在水里",
+                    "startSample": 117760,
+                    "endSample": 141760,
+                    "startFrame": 73,
+                    "endFrame": 89
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "slot": "chapter",
+            "chapter": 1,
+            "scene": 1,
+            "kind": "question",
+            "startFrame": 134,
+            "endFrame": 194,
+            "narrationEndFrame": 149,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 179,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s2-0-0-9eee42e8",
+                    "text": "筷子看起来折断",
+                    "startSample": 214400,
+                    "endSample": 238400,
+                    "startFrame": 134,
+                    "endFrame": 149
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "slot": "chapter",
+            "chapter": 2,
+            "scene": 1,
+            "kind": "custom",
+            "startFrame": 194,
+            "endFrame": 271,
+            "narrationEndFrame": 226,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 256,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s3-0-0-20a772f7",
+                    "text": "速度变了",
+                    "startSample": 310400,
+                    "endSample": 334400,
+                    "startFrame": 194,
+                    "endFrame": 209
+                  },
+                  {
+                    "stem": "s3-0-1-9a1ce8d8",
+                    "text": "方向就变",
+                    "startSample": 337280,
+                    "endSample": 361280,
+                    "startFrame": 210,
+                    "endFrame": 226
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 4,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 1,
+            "kind": "concept-card",
+            "startFrame": 271,
+            "endFrame": 331,
+            "narrationEndFrame": 286,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 316,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s4-0-0-b92eef0a",
+                    "text": "透镜利用折射",
+                    "startSample": 433600,
+                    "endSample": 457600,
+                    "startFrame": 271,
+                    "endFrame": 286
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 5,
+            "slot": "summary",
+            "chapter": null,
+            "scene": null,
+            "kind": "summary",
+            "startFrame": 331,
+            "endFrame": 391,
+            "narrationEndFrame": 346,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 376,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s5-0-0-39900920",
+                    "text": "记住这一点",
+                    "startSample": 529600,
+                    "endSample": 553600,
+                    "startFrame": 331,
+                    "endFrame": 346
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 6,
+            "slot": "end-card",
+            "chapter": null,
+            "scene": null,
+            "kind": "end-card",
+            "startFrame": 391,
+            "endFrame": 481,
+            "narrationEndFrame": 391,
+            "minFrames": 90,
+            "transitionOut": null,
+            "sentences": []
+          }
+        ],
+        "narration": {
+          "file": "public/narration.wav",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "integratedLufs": -16,
+          "truePeakDbtp": -1.5
+        }
+      },
+      "scenes": [
+        {
+          "index": 1,
+          "where": "hook",
+          "kind": "hook",
+          "component": null,
+          "startFrame": 0,
+          "durationInFrames": 134,
+          "exit": {
+            "startFrame": 119,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "光的折射"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 134,
+              "narrationEndFrame": 89,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "{x}",
+                      "startFrame": 40,
+                      "endFrame": 55
+                    },
+                    {
+                      "text": "会弯折",
+                      "startFrame": 56,
+                      "endFrame": 72
+                    },
+                    {
+                      "text": "在水里",
+                      "startFrame": 73,
+                      "endFrame": 89
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 2,
+          "where": "chapter 1 现象, scene 1 (question)",
+          "kind": "question",
+          "component": null,
+          "startFrame": 134,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "question": "筷子为何看起来折断"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "筷子看起来折断",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 3,
+          "where": "chapter 2 原理, scene 1 (custom)",
+          "kind": "custom",
+          "component": "Orbit",
+          "startFrame": 194,
+          "durationInFrames": 77,
+          "exit": {
+            "startFrame": 62,
+            "frames": 15
+          },
+          "props": {
+            "image": null,
+            "timing": {
+              "durationInFrames": 77,
+              "narrationEndFrame": 32,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "速度变了",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "方向就变",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 4,
+          "where": "chapter 3 应用, scene 1 (concept-card)",
+          "kind": "concept-card",
+          "component": null,
+          "startFrame": 271,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "透镜",
+              "points": [
+                "放大镜"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "透镜利用折射",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 5,
+          "where": "summary",
+          "kind": "summary",
+          "component": null,
+          "startFrame": 331,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "记住这一点",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 6,
+          "where": "end-card",
+          "kind": "end-card",
+          "component": null,
+          "startFrame": 391,
+          "durationInFrames": 90,
+          "exit": null,
+          "props": {
+            "content": {
+              "title": "谢谢观看"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 90,
+              "narrationEndFrame": 0,
+              "sentences": []
+            }
+          }
+        }
+      ]
+    },
+    "voice": {
+      "validation": {
+        "ok": true,
+        "script": {
+          "version": 1,
+          "title": "光的折射",
+          "music": "none",
+          "hook": {
+            "kind": "hook",
+            "narration": [
+              [
+                "光为什么",
+                "会弯折",
+                "在水里"
+              ]
+            ],
+            "content": {
+              "title": "光的折射"
+            }
+          },
+          "chapters": [
+            {
+              "name": "现象",
+              "scenes": [
+                {
+                  "kind": "question",
+                  "narration": [
+                    [
+                      "筷子看起来折断"
+                    ]
+                  ],
+                  "content": {
+                    "question": "筷子为何看起来折断"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "原理",
+              "scenes": [
+                {
+                  "kind": "custom",
+                  "narration": [
+                    [
+                      "速度变了",
+                      "方向就变"
+                    ]
+                  ],
+                  "component": "Orbit"
+                }
+              ]
+            },
+            {
+              "name": "应用",
+              "scenes": [
+                {
+                  "kind": "concept-card",
+                  "narration": [
+                    [
+                      "透镜利用折射"
+                    ]
+                  ],
+                  "content": {
+                    "title": "透镜",
+                    "points": [
+                      "放大镜"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "summary": {
+            "kind": "summary",
+            "narration": [
+              [
+                "记住这一点"
+              ]
+            ],
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            }
+          },
+          "endCard": {
+            "kind": "end-card",
+            "content": {
+              "title": "谢谢观看"
+            },
+            "narration": []
+          },
+          "voice": {
+            "id": "alloy",
+            "instructions": "语速放慢"
+          }
+        }
+      },
+      "stems": [
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 0,
+          "text": "光为什么",
+          "stem": "s1-0-0-4faf9d41"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 1,
+          "text": "会弯折",
+          "stem": "s1-0-1-a4b5e2ab"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 2,
+          "text": "在水里",
+          "stem": "s1-0-2-af64f40f"
+        },
+        {
+          "scene": 2,
+          "sentence": 0,
+          "block": 0,
+          "text": "筷子看起来折断",
+          "stem": "s2-0-0-14c0e3ab"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 0,
+          "text": "速度变了",
+          "stem": "s3-0-0-ecc8161c"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 1,
+          "text": "方向就变",
+          "stem": "s3-0-1-a72b2f09"
+        },
+        {
+          "scene": 4,
+          "sentence": 0,
+          "block": 0,
+          "text": "透镜利用折射",
+          "stem": "s4-0-0-6088ec15"
+        },
+        {
+          "scene": 5,
+          "sentence": 0,
+          "block": 0,
+          "text": "记住这一点",
+          "stem": "s5-0-0-1a5445bf"
+        }
+      ],
+      "timeline": {
+        "version": 1,
+        "fps": 30,
+        "sampleRate": 48000,
+        "totalFrames": 481,
+        "scenes": [
+          {
+            "index": 1,
+            "slot": "hook",
+            "chapter": null,
+            "scene": null,
+            "kind": "hook",
+            "startFrame": 0,
+            "endFrame": 134,
+            "narrationEndFrame": 89,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 119,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s1-0-0-4faf9d41",
+                    "text": "光为什么",
+                    "startSample": 64000,
+                    "endSample": 88000,
+                    "startFrame": 40,
+                    "endFrame": 55
+                  },
+                  {
+                    "stem": "s1-0-1-a4b5e2ab",
+                    "text": "会弯折",
+                    "startSample": 90880,
+                    "endSample": 114880,
+                    "startFrame": 56,
+                    "endFrame": 72
+                  },
+                  {
+                    "stem": "s1-0-2-af64f40f",
+                    "text": "在水里",
+                    "startSample": 117760,
+                    "endSample": 141760,
+                    "startFrame": 73,
+                    "endFrame": 89
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "slot": "chapter",
+            "chapter": 1,
+            "scene": 1,
+            "kind": "question",
+            "startFrame": 134,
+            "endFrame": 194,
+            "narrationEndFrame": 149,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 179,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s2-0-0-14c0e3ab",
+                    "text": "筷子看起来折断",
+                    "startSample": 214400,
+                    "endSample": 238400,
+                    "startFrame": 134,
+                    "endFrame": 149
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "slot": "chapter",
+            "chapter": 2,
+            "scene": 1,
+            "kind": "custom",
+            "startFrame": 194,
+            "endFrame": 271,
+            "narrationEndFrame": 226,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 256,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s3-0-0-ecc8161c",
+                    "text": "速度变了",
+                    "startSample": 310400,
+                    "endSample": 334400,
+                    "startFrame": 194,
+                    "endFrame": 209
+                  },
+                  {
+                    "stem": "s3-0-1-a72b2f09",
+                    "text": "方向就变",
+                    "startSample": 337280,
+                    "endSample": 361280,
+                    "startFrame": 210,
+                    "endFrame": 226
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 4,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 1,
+            "kind": "concept-card",
+            "startFrame": 271,
+            "endFrame": 331,
+            "narrationEndFrame": 286,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 316,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s4-0-0-6088ec15",
+                    "text": "透镜利用折射",
+                    "startSample": 433600,
+                    "endSample": 457600,
+                    "startFrame": 271,
+                    "endFrame": 286
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 5,
+            "slot": "summary",
+            "chapter": null,
+            "scene": null,
+            "kind": "summary",
+            "startFrame": 331,
+            "endFrame": 391,
+            "narrationEndFrame": 346,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 376,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s5-0-0-1a5445bf",
+                    "text": "记住这一点",
+                    "startSample": 529600,
+                    "endSample": 553600,
+                    "startFrame": 331,
+                    "endFrame": 346
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 6,
+            "slot": "end-card",
+            "chapter": null,
+            "scene": null,
+            "kind": "end-card",
+            "startFrame": 391,
+            "endFrame": 481,
+            "narrationEndFrame": 391,
+            "minFrames": 90,
+            "transitionOut": null,
+            "sentences": []
+          }
+        ],
+        "narration": {
+          "file": "public/narration.wav",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "integratedLufs": -16,
+          "truePeakDbtp": -1.5
+        }
+      },
+      "scenes": [
+        {
+          "index": 1,
+          "where": "hook",
+          "kind": "hook",
+          "component": null,
+          "startFrame": 0,
+          "durationInFrames": 134,
+          "exit": {
+            "startFrame": 119,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "光的折射"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 134,
+              "narrationEndFrame": 89,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "光为什么",
+                      "startFrame": 40,
+                      "endFrame": 55
+                    },
+                    {
+                      "text": "会弯折",
+                      "startFrame": 56,
+                      "endFrame": 72
+                    },
+                    {
+                      "text": "在水里",
+                      "startFrame": 73,
+                      "endFrame": 89
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 2,
+          "where": "chapter 1 现象, scene 1 (question)",
+          "kind": "question",
+          "component": null,
+          "startFrame": 134,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "question": "筷子为何看起来折断"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "筷子看起来折断",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 3,
+          "where": "chapter 2 原理, scene 1 (custom)",
+          "kind": "custom",
+          "component": "Orbit",
+          "startFrame": 194,
+          "durationInFrames": 77,
+          "exit": {
+            "startFrame": 62,
+            "frames": 15
+          },
+          "props": {
+            "image": null,
+            "timing": {
+              "durationInFrames": 77,
+              "narrationEndFrame": 32,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "速度变了",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "方向就变",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 4,
+          "where": "chapter 3 应用, scene 1 (concept-card)",
+          "kind": "concept-card",
+          "component": null,
+          "startFrame": 271,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "透镜",
+              "points": [
+                "放大镜"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "透镜利用折射",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 5,
+          "where": "summary",
+          "kind": "summary",
+          "component": null,
+          "startFrame": 331,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "记住这一点",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 6,
+          "where": "end-card",
+          "kind": "end-card",
+          "component": null,
+          "startFrame": 391,
+          "durationInFrames": 90,
+          "exit": null,
+          "props": {
+            "content": {
+              "title": "谢谢观看"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 90,
+              "narrationEndFrame": 0,
+              "sentences": []
+            }
+          }
+        }
+      ]
+    },
+    "end-card-narration": {
+      "validation": {
+        "ok": true,
+        "script": {
+          "version": 1,
+          "title": "光的折射",
+          "music": "none",
+          "hook": {
+            "kind": "hook",
+            "narration": [
+              [
+                "光为什么",
+                "会弯折",
+                "在水里"
+              ]
+            ],
+            "content": {
+              "title": "光的折射"
+            }
+          },
+          "chapters": [
+            {
+              "name": "现象",
+              "scenes": [
+                {
+                  "kind": "question",
+                  "narration": [
+                    [
+                      "筷子看起来折断"
+                    ]
+                  ],
+                  "content": {
+                    "question": "筷子为何看起来折断"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "原理",
+              "scenes": [
+                {
+                  "kind": "custom",
+                  "narration": [
+                    [
+                      "速度变了",
+                      "方向就变"
+                    ]
+                  ],
+                  "component": "Orbit"
+                }
+              ]
+            },
+            {
+              "name": "应用",
+              "scenes": [
+                {
+                  "kind": "concept-card",
+                  "narration": [
+                    [
+                      "透镜利用折射"
+                    ]
+                  ],
+                  "content": {
+                    "title": "透镜",
+                    "points": [
+                      "放大镜"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "summary": {
+            "kind": "summary",
+            "narration": [
+              [
+                "记住这一点"
+              ]
+            ],
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            }
+          },
+          "endCard": {
+            "kind": "end-card",
+            "narration": [
+              [
+                "谢谢观看"
+              ]
+            ],
+            "content": {
+              "title": "谢谢观看"
+            }
+          },
+          "voice": {
+            "id": "",
+            "instructions": ""
+          }
+        }
+      },
+      "stems": [
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 0,
+          "text": "光为什么",
+          "stem": "s1-0-0-f276a4b2"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 1,
+          "text": "会弯折",
+          "stem": "s1-0-1-b922cd0e"
+        },
+        {
+          "scene": 1,
+          "sentence": 0,
+          "block": 2,
+          "text": "在水里",
+          "stem": "s1-0-2-fda4234f"
+        },
+        {
+          "scene": 2,
+          "sentence": 0,
+          "block": 0,
+          "text": "筷子看起来折断",
+          "stem": "s2-0-0-9eee42e8"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 0,
+          "text": "速度变了",
+          "stem": "s3-0-0-20a772f7"
+        },
+        {
+          "scene": 3,
+          "sentence": 0,
+          "block": 1,
+          "text": "方向就变",
+          "stem": "s3-0-1-9a1ce8d8"
+        },
+        {
+          "scene": 4,
+          "sentence": 0,
+          "block": 0,
+          "text": "透镜利用折射",
+          "stem": "s4-0-0-b92eef0a"
+        },
+        {
+          "scene": 5,
+          "sentence": 0,
+          "block": 0,
+          "text": "记住这一点",
+          "stem": "s5-0-0-39900920"
+        },
+        {
+          "scene": 6,
+          "sentence": 0,
+          "block": 0,
+          "text": "谢谢观看",
+          "stem": "s6-0-0-7c61f22d"
+        }
+      ],
+      "timeline": {
+        "version": 1,
+        "fps": 30,
+        "sampleRate": 48000,
+        "totalFrames": 496,
+        "scenes": [
+          {
+            "index": 1,
+            "slot": "hook",
+            "chapter": null,
+            "scene": null,
+            "kind": "hook",
+            "startFrame": 0,
+            "endFrame": 134,
+            "narrationEndFrame": 89,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 119,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s1-0-0-f276a4b2",
+                    "text": "光为什么",
+                    "startSample": 64000,
+                    "endSample": 88000,
+                    "startFrame": 40,
+                    "endFrame": 55
+                  },
+                  {
+                    "stem": "s1-0-1-b922cd0e",
+                    "text": "会弯折",
+                    "startSample": 90880,
+                    "endSample": 114880,
+                    "startFrame": 56,
+                    "endFrame": 72
+                  },
+                  {
+                    "stem": "s1-0-2-fda4234f",
+                    "text": "在水里",
+                    "startSample": 117760,
+                    "endSample": 141760,
+                    "startFrame": 73,
+                    "endFrame": 89
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "slot": "chapter",
+            "chapter": 1,
+            "scene": 1,
+            "kind": "question",
+            "startFrame": 134,
+            "endFrame": 194,
+            "narrationEndFrame": 149,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 179,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s2-0-0-9eee42e8",
+                    "text": "筷子看起来折断",
+                    "startSample": 214400,
+                    "endSample": 238400,
+                    "startFrame": 134,
+                    "endFrame": 149
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "slot": "chapter",
+            "chapter": 2,
+            "scene": 1,
+            "kind": "custom",
+            "startFrame": 194,
+            "endFrame": 271,
+            "narrationEndFrame": 226,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 256,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s3-0-0-20a772f7",
+                    "text": "速度变了",
+                    "startSample": 310400,
+                    "endSample": 334400,
+                    "startFrame": 194,
+                    "endFrame": 209
+                  },
+                  {
+                    "stem": "s3-0-1-9a1ce8d8",
+                    "text": "方向就变",
+                    "startSample": 337280,
+                    "endSample": 361280,
+                    "startFrame": 210,
+                    "endFrame": 226
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 4,
+            "slot": "chapter",
+            "chapter": 3,
+            "scene": 1,
+            "kind": "concept-card",
+            "startFrame": 271,
+            "endFrame": 331,
+            "narrationEndFrame": 286,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 316,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s4-0-0-b92eef0a",
+                    "text": "透镜利用折射",
+                    "startSample": 433600,
+                    "endSample": 457600,
+                    "startFrame": 271,
+                    "endFrame": 286
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 5,
+            "slot": "summary",
+            "chapter": null,
+            "scene": null,
+            "kind": "summary",
+            "startFrame": 331,
+            "endFrame": 391,
+            "narrationEndFrame": 346,
+            "minFrames": 60,
+            "transitionOut": {
+              "startFrame": 376,
+              "frames": 15
+            },
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s5-0-0-39900920",
+                    "text": "记住这一点",
+                    "startSample": 529600,
+                    "endSample": 553600,
+                    "startFrame": 331,
+                    "endFrame": 346
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "index": 6,
+            "slot": "end-card",
+            "chapter": null,
+            "scene": null,
+            "kind": "end-card",
+            "startFrame": 391,
+            "endFrame": 496,
+            "narrationEndFrame": 406,
+            "minFrames": 90,
+            "transitionOut": null,
+            "sentences": [
+              {
+                "blocks": [
+                  {
+                    "stem": "s6-0-0-7c61f22d",
+                    "text": "谢谢观看",
+                    "startSample": 625600,
+                    "endSample": 649600,
+                    "startFrame": 391,
+                    "endFrame": 406
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "narration": {
+          "file": "public/narration.wav",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "integratedLufs": -16,
+          "truePeakDbtp": -1.5
+        }
+      },
+      "scenes": [
+        {
+          "index": 1,
+          "where": "hook",
+          "kind": "hook",
+          "component": null,
+          "startFrame": 0,
+          "durationInFrames": 134,
+          "exit": {
+            "startFrame": 119,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "光的折射"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 134,
+              "narrationEndFrame": 89,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "光为什么",
+                      "startFrame": 40,
+                      "endFrame": 55
+                    },
+                    {
+                      "text": "会弯折",
+                      "startFrame": 56,
+                      "endFrame": 72
+                    },
+                    {
+                      "text": "在水里",
+                      "startFrame": 73,
+                      "endFrame": 89
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 2,
+          "where": "chapter 1 现象, scene 1 (question)",
+          "kind": "question",
+          "component": null,
+          "startFrame": 134,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "question": "筷子为何看起来折断"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "筷子看起来折断",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 3,
+          "where": "chapter 2 原理, scene 1 (custom)",
+          "kind": "custom",
+          "component": "Orbit",
+          "startFrame": 194,
+          "durationInFrames": 77,
+          "exit": {
+            "startFrame": 62,
+            "frames": 15
+          },
+          "props": {
+            "image": null,
+            "timing": {
+              "durationInFrames": 77,
+              "narrationEndFrame": 32,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "速度变了",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    },
+                    {
+                      "text": "方向就变",
+                      "startFrame": 16,
+                      "endFrame": 32
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 4,
+          "where": "chapter 3 应用, scene 1 (concept-card)",
+          "kind": "concept-card",
+          "component": null,
+          "startFrame": 271,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "title": "透镜",
+              "points": [
+                "放大镜"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "透镜利用折射",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 5,
+          "where": "summary",
+          "kind": "summary",
+          "component": null,
+          "startFrame": 331,
+          "durationInFrames": 60,
+          "exit": {
+            "startFrame": 45,
+            "frames": 15
+          },
+          "props": {
+            "content": {
+              "points": [
+                "折射改变方向"
+              ]
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 60,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "记住这一点",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "index": 6,
+          "where": "end-card",
+          "kind": "end-card",
+          "component": null,
+          "startFrame": 391,
+          "durationInFrames": 105,
+          "exit": null,
+          "props": {
+            "content": {
+              "title": "谢谢观看"
+            },
+            "image": null,
+            "timing": {
+              "durationInFrames": 105,
+              "narrationEndFrame": 15,
+              "sentences": [
+                {
+                  "blocks": [
+                    {
+                      "text": "谢谢观看",
+                      "startFrame": 0,
+                      "endFrame": 15
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "kind-kpi-grid": {
+      "validation": {
+        "ok": false,
+        "errors": [
+          {
+            "chapter": "1 现象",
+            "scene": 1,
+            "field": "kind",
+            "limit": "question | concept-card | process-steps | cause-effect | comparison | timeline | key-number | chart | image-callouts | definition-quote | custom",
+            "message": "chapter 1 现象, scene 1 (unknown kind): kind is not an allowed kind (limit question | concept-card | process-steps | cause-effect | comparison | timeline | key-number | chart | image-callouts | definition-quote | custom)"
+          }
+        ]
+      }
+    },
+    "key-data": {
+      "validation": {
+        "ok": false,
+        "errors": [
+          {
+            "chapter": null,
+            "scene": null,
+            "field": "data",
+            "limit": "unknown key",
+            "message": "script: data is not allowed (limit unknown key)"
+          }
+        ]
+      }
+    },
+    "block-17": {
+      "validation": {
+        "ok": false,
+        "errors": [
+          {
+            "chapter": null,
+            "scene": "hook",
+            "field": "narration[0][0]",
+            "limit": "16 characters",
+            "message": "hook: narration[0][0] is too long (limit 16 characters)"
+          }
+        ]
+      }
+    },
+    "two-chapters": {
+      "validation": {
+        "ok": false,
+        "errors": [
+          {
+            "chapter": null,
+            "scene": null,
+            "field": "chapters",
+            "limit": "3–5 chapters",
+            "message": "script: chapters has too few entries (limit 3–5 chapters)"
+          }
+        ]
+      }
+    },
+    "two-customs": {
+      "validation": {
+        "ok": false,
+        "errors": [
+          {
+            "chapter": "3 应用",
+            "scene": 2,
+            "field": "kind",
+            "limit": "1 custom scene",
+            "message": "chapter 3 应用, scene 2 (custom): kind is an extra custom scene after chapter 2 原理, scene 1 (limit 1 custom scene)"
+          }
+        ]
+      }
+    },
+    "control-title": {
+      "validation": {
+        "ok": false,
+        "errors": [
+          {
+            "chapter": null,
+            "scene": null,
+            "field": "title",
+            "limit": "no control characters",
+            "message": "script: title does not match (limit no control characters)"
+          }
+        ]
+      }
+    },
+    "empty": {
+      "validation": {
+        "ok": false,
+        "errors": [
+          {
+            "chapter": null,
+            "scene": null,
+            "field": "script.json",
+            "limit": "non-empty",
+            "message": "script: script.json is empty (limit non-empty)"
+          }
+        ]
+      }
+    }
+  },
+  "schemaSha256": "3e0249093fab98b1545893a1a006d4566f252cb24df0b6ee05e61549d69c4a05"
+}

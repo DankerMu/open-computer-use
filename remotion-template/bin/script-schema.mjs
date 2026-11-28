@@ -12,9 +12,16 @@
 // is its limit, so the limit text sits beside the number it describes.
 // String lengths use zod's .min()/.max(), which count code points and
 // survive into the JSON Schema as minLength/maxLength.
+// A script whose root holds `preset` is a report (issue #963): validateScript
+// selects its object by that key before zod runs, so the explainer's
+// messages stay as they are. A report validates only against an approved
+// kind set, in three stages: shape, data (report-data.mjs) and references
+// and text, where every report string is measured after its placeholders
+// expand.
 
 import { z } from "zod";
 import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
+import { DATA_LIMIT, ITEM_ID, OF_LIMIT, OPS, UNIT, VALUE_TEXT, expandText, resolveData } from "./report-data.mjs";
 
 export { escapeLine };
 
@@ -64,6 +71,38 @@ export const BODY_KINDS = [
   "definition-quote",
 ];
 
+// The report kinds: the slot kinds (cover in the hook, summary, end-card)
+// and the body kinds, in candidate order. REPORT_KINDS is the production
+// set, the approved ones; a gate test binds it to gallery/approvals.json,
+// which the renderer bundle cannot read.
+export const REPORT_SLOT_KINDS = ["cover", "summary", "end-card"];
+export const REPORT_CANDIDATES = ["cover", "key-number", "summary", "end-card"];
+export const REPORT_KINDS = [];
+const REPORT_BODY_KINDS = REPORT_CANDIDATES.filter((kind) => !REPORT_SLOT_KINDS.includes(kind));
+
+// The kinds whose every string is text; the report reuses them, with the
+// explainer's limit objects.
+const TEXT_KINDS = ["comparison", "concept-card", "process-steps", "timeline", "image-callouts", "summary", "end-card"];
+
+LIMITS.report = {
+  chapters: { min: 2, max: 5 },
+  data: { min: 1, max: DATA_LIMIT },
+  label: 12,
+  quote: 200,
+  content: {
+    cover: { title: 16, subject: 12, period: 12 },
+    "kpi-grid": { items: { min: 2, max: 4 }, label: 8 },
+    "target-progress": { label: 12 },
+    share: { parts: { min: 2, max: 5 }, title: 12 },
+    trend: { points: { min: 2, max: 8 }, title: 12 },
+    ranking: { points: { min: 3, max: 8 }, title: 12 },
+    table: { columns: { min: 1, max: 3 }, rows: { min: 1, max: 5 }, title: 12 },
+    "key-number": { label: 12 },
+    chart: { points: { min: 2, max: 8 }, title: 12 },
+    ...Object.fromEntries(TEXT_KINDS.map((kind) => [kind, LIMITS.content[kind]])),
+  },
+};
+
 export const IMAGE_NAME = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(png|jpg|jpeg|webp)$/;
 
 const CUSTOM = "custom";
@@ -104,47 +143,63 @@ export function drawableNumber(value) {
 const NUMBER_LIMIT =
   `drawn in at most ${NUMBER_POINTS} characters: below 10000 in size, at most ${NUMBER_POINTS} characters as written, ` +
   "sign and point included; from 10000, below 1e12 with at most 2 decimals; round the number";
-const optional = (max) => chars(max).optional();
+const optional = (max, text = chars) => text(max).optional();
 
 const C = LIMITS.content;
 const sentence = list(chars(LIMITS.block), LIMITS.blocks, "blocks");
 const narration = list(sentence, LIMITS.sentences, "sentences");
 const image = z.string().regex(IMAGE_NAME, "plain image name (.png, .jpg, .jpeg or .webp)");
-const points = (limits) => list(chars(limits.point), limits.points, "points");
-const side = z.strictObject({ title: chars(C.comparison.title), points: points(C.comparison) });
+
+// The fields of TEXT_KINDS for a text builder: chars for the explainer,
+// reportText for the report, so each shape has one definition.
+function textContent(text) {
+  const points = (limits) => list(text(limits.point), limits.points, "points");
+  const side = z.strictObject({ title: text(C.comparison.title), points: points(C.comparison) });
+  return {
+    "concept-card": {
+      kicker: optional(C["concept-card"].kicker, text),
+      title: text(C["concept-card"].title),
+      points: points(C["concept-card"]),
+      conclusion: optional(C["concept-card"].conclusion, text),
+    },
+    "process-steps": {
+      steps: list(
+        z.strictObject({ label: text(C["process-steps"].label), detail: optional(C["process-steps"].detail, text) }),
+        C["process-steps"].steps,
+        "steps",
+      ),
+    },
+    comparison: { left: side, right: side },
+    timeline: {
+      events: list(
+        z.strictObject({
+          year: text(C.timeline.year),
+          label: text(C.timeline.label),
+          detail: optional(C.timeline.detail, text),
+        }),
+        C.timeline.events,
+        "events",
+      ),
+    },
+    "image-callouts": {
+      callouts: list(
+        z.strictObject({ x: ratio, y: ratio, label: text(C["image-callouts"].label) }),
+        C["image-callouts"].callouts,
+        "callouts",
+      ),
+    },
+    summary: { points: points(C.summary) },
+    "end-card": { title: text(C["end-card"].title), subtitle: optional(C["end-card"].subtitle, text) },
+  };
+}
 
 const CONTENT = {
   hook: { title: chars(C.hook.title), subtitle: optional(C.hook.subtitle) },
   question: { question: chars(C.question.question) },
-  "concept-card": {
-    kicker: optional(C["concept-card"].kicker),
-    title: chars(C["concept-card"].title),
-    points: points(C["concept-card"]),
-    conclusion: optional(C["concept-card"].conclusion),
-  },
-  "process-steps": {
-    steps: list(
-      z.strictObject({ label: chars(C["process-steps"].label), detail: optional(C["process-steps"].detail) }),
-      C["process-steps"].steps,
-      "steps",
-    ),
-  },
   "cause-effect": {
     cause: chars(C["cause-effect"].cause),
     effect: chars(C["cause-effect"].effect),
     link: optional(C["cause-effect"].link),
-  },
-  comparison: { left: side, right: side },
-  timeline: {
-    events: list(
-      z.strictObject({
-        year: chars(C.timeline.year),
-        label: chars(C.timeline.label),
-        detail: optional(C.timeline.detail),
-      }),
-      C.timeline.events,
-      "events",
-    ),
   },
   "key-number": { value: z.number().refine(drawableNumber, NUMBER_LIMIT), unit: optional(C["key-number"].unit), label: chars(C["key-number"].label) },
   chart: {
@@ -157,20 +212,12 @@ const CONTENT = {
       "points",
     ),
   },
-  "image-callouts": {
-    callouts: list(
-      z.strictObject({ x: ratio, y: ratio, label: chars(C["image-callouts"].label) }),
-      C["image-callouts"].callouts,
-      "callouts",
-    ),
-  },
   "definition-quote": {
     term: chars(C["definition-quote"].term),
     text: chars(C["definition-quote"].text),
     source: optional(C["definition-quote"].source),
   },
-  summary: { points: points(C.summary) },
-  "end-card": { title: chars(C["end-card"].title), subtitle: optional(C["end-card"].subtitle) },
+  ...textContent(chars),
 };
 
 // The content object of a scene kind, as the script's scene schema holds it.
@@ -179,12 +226,12 @@ export function contentSchema(kind) {
   return z.strictObject(CONTENT[kind]);
 }
 
-function scene(kind, sceneNarration = narration) {
+function scene(kind, sceneNarration = narration, content = contentSchema(kind)) {
   return z.strictObject({
     kind: z.literal(kind),
     narration: sceneNarration,
     image: kind === "image-callouts" ? image : image.optional(),
-    content: contentSchema(kind),
+    content,
   });
 }
 
@@ -198,39 +245,43 @@ const customScene = z.strictObject({
     .describe("Names src/custom/<component>.tsx."),
 });
 
-const chapter = z.strictObject({
-  name: chars(LIMITS.chapterName),
-  scenes: list(z.discriminatedUnion("kind", [...BODY_KINDS.map((kind) => scene(kind)), customScene]), LIMITS.scenes, "scenes"),
-});
+const chapter = (scenes) =>
+  z.strictObject({
+    name: chars(LIMITS.chapterName),
+    scenes: list(z.discriminatedUnion("kind", scenes), LIMITS.scenes, "scenes"),
+  });
+
+const music = z
+  .string()
+  .regex(MUSIC_ID, `none or a track id: a-z or 0-9 first, then a-z, 0-9 or -, at most ${LIMITS.musicId} characters`)
+  .describe('"none", or the id of a track in the music library.');
+const voice = z
+  .strictObject({
+    id: z
+      .string()
+      .max(LIMITS.voice.id, `${LIMITS.voice.id} characters`)
+      .regex(VOICE_ID, "letters, digits, . _ or -")
+      .optional()
+      .describe("generate_speech voice; empty or absent means the server's default voice."),
+    instructions: z
+      .string()
+      .max(LIMITS.voice.instructions, `${LIMITS.voice.instructions} characters`)
+      .regex(NO_CONTROL, NO_CONTROL_LIMIT)
+      .optional()
+      .describe("generate_speech instructions, the same for every block."),
+  })
+  .optional();
 
 export const scriptSchema = z
   .strictObject({
     version: z.literal(1),
     title: chars(LIMITS.title),
-    music: z
-      .string()
-      .regex(MUSIC_ID, `none or a track id: a-z or 0-9 first, then a-z, 0-9 or -, at most ${LIMITS.musicId} characters`)
-      .describe('"none", or the id of a track in the music library.'),
+    music,
     hook: scene("hook"),
-    chapters: list(chapter, LIMITS.chapters, "chapters"),
+    chapters: list(chapter([...BODY_KINDS.map((kind) => scene(kind)), customScene]), LIMITS.chapters, "chapters"),
     summary: scene("summary"),
     endCard: scene("end-card", list(sentence, LIMITS.endCardSentences, "sentences").optional()),
-    voice: z
-      .strictObject({
-        id: z
-          .string()
-          .max(LIMITS.voice.id, `${LIMITS.voice.id} characters`)
-          .regex(VOICE_ID, "letters, digits, . _ or -")
-          .optional()
-          .describe("generate_speech voice; empty or absent means the server's default voice."),
-        instructions: z
-          .string()
-          .max(LIMITS.voice.instructions, `${LIMITS.voice.instructions} characters`)
-          .regex(NO_CONTROL, NO_CONTROL_LIMIT)
-          .optional()
-          .describe("generate_speech instructions, the same for every block."),
-      })
-      .optional(),
+    voice,
   })
   .describe(
     "Explainer video script, version 1: a hook, 3–5 chapters, a summary and an end card. " +
@@ -241,6 +292,104 @@ export const scriptSchema = z
 
 export function scriptJsonSchema() {
   return z.toJSONSchema(scriptSchema);
+}
+
+// --- the report -------------------------------------------------------------
+
+// The limit of each report string's schema, read by the stage-3 walk.
+const TEXT_LIMITS = new WeakMap();
+const REPORT_TEXT = /^[^\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Default_Ignorable_Code_Point}]*$/u;
+
+// A report string: no raw .max, because stage 3 measures the text after
+// every placeholder expands.
+function reportText(max) {
+  const schema = z
+    .string()
+    .min(1, NON_EMPTY)
+    .regex(REPORT_TEXT, "no control, format or default-ignorable characters")
+    .describe(`At most ${max} characters after every {<id>} expands; a figure only as a placeholder.`);
+  TEXT_LIMITS.set(schema, max);
+  return schema;
+}
+
+const R = LIMITS.report;
+const id = z.string().regex(ITEM_ID, "a-z first, then a-z, 0-9 or _, at most 32 characters");
+// Its own instance, so the stage-3 walk tells a figure field from an item id.
+const figure = id.clone();
+const ref = z.string().min(1, NON_EMPTY);
+const dataItem = z.strictObject({
+  id,
+  label: reportText(R.label),
+  unit: z.string().regex(UNIT, "no number, control, format or default-ignorable character, and no leading space, point or sign"),
+  value: z.string().regex(VALUE_TEXT, "a decimal string: an optional -, digits, and an optional . and digits").optional(),
+  quote: chars(R.quote).optional(),
+  from: z.strictObject({ table: ref, row: ref, column: ref }).optional(),
+  derive: z.strictObject({ op: z.enum(OPS), of: z.array(id).max(OF_LIMIT, `at most ${OF_LIMIT} items`) }).optional(),
+});
+
+const reportTextKinds = textContent(reportText);
+const REPORT_CONTENT = {
+  cover: {
+    title: reportText(R.content.cover.title),
+    subject: reportText(R.content.cover.subject),
+    period: reportText(R.content.cover.period),
+  },
+  "key-number": { figure, label: reportText(R.content["key-number"].label) },
+  summary: reportTextKinds.summary,
+  "end-card": reportTextKinds["end-card"],
+};
+
+const reportSentence = list(reportText(LIMITS.block), LIMITS.blocks, "blocks");
+const reportScene = (kind, sceneNarration = list(reportSentence, LIMITS.sentences, "sentences")) =>
+  scene(kind, sceneNarration, z.strictObject(REPORT_CONTENT[kind]));
+
+function buildReport(kinds) {
+  const body = kinds.filter((kind) => REPORT_BODY_KINDS.includes(kind));
+  if (body.length === 0 || !REPORT_SLOT_KINDS.every((kind) => kinds.includes(kind))) return null;
+  return z
+    .strictObject({
+      version: z.literal(1),
+      preset: z.literal("report"),
+      title: chars(LIMITS.title),
+      music,
+      data: list(dataItem, R.data, "items"),
+      hook: reportScene("cover"),
+      chapters: list(chapter(body.map((kind) => reportScene(kind))), R.chapters, "chapters"),
+      summary: reportScene("summary"),
+      endCard: reportScene("end-card", list(reportSentence, LIMITS.endCardSentences, "sentences").optional()),
+      voice,
+    })
+    .describe(
+      "Report video script, version 1: data items, a cover hook, 2–5 chapters, a summary and an end card. " +
+        "JSON Schema cannot express these rules, and validateScript enforces them: each data item has exactly one source " +
+        "(value with quote, from or derive) and resolves; every figure field and series names data; a figure in a report string " +
+        "is written only as a {<id>} placeholder, and each length is measured after the placeholders expand; a report holds no custom scene.",
+    );
+}
+
+// A kind set in candidate order; throws on an unknown or a repeated kind.
+function kindSet(kinds) {
+  kinds.forEach((kind, i) => {
+    if (!REPORT_CANDIDATES.includes(kind)) throw new RangeError(`unknown report kind ${JSON.stringify(kind)}`);
+    if (kinds.indexOf(kind) !== i) throw new RangeError(`report kind ${JSON.stringify(kind)} is listed twice`);
+  });
+  return REPORT_CANDIDATES.filter((kind) => kinds.includes(kind));
+}
+
+const REPORT_SCHEMAS = new Map();
+
+// The report's strict object for a usable kind set (cover, summary,
+// end-card and a body kind), or null; memoized per set.
+export function reportSchema(kinds) {
+  const set = kindSet(kinds);
+  const key = set.join(" ");
+  if (!REPORT_SCHEMAS.has(key)) REPORT_SCHEMAS.set(key, buildReport(set));
+  return REPORT_SCHEMAS.get(key);
+}
+
+export function reportJsonSchema(kinds = REPORT_KINDS) {
+  const schema = reportSchema(kinds);
+  return schema === null ? null : z.toJSONSchema(schema);
 }
 
 // --- locating problems ------------------------------------------------------
@@ -271,9 +420,12 @@ function chapterLabel(root, index) {
   return typeof name === "string" ? `${index + 1} ${echoLine(name, LIMITS.echo)}` : `${index + 1}`;
 }
 
+const REPORT_SCENE_KINDS = [...REPORT_BODY_KINDS, CUSTOM];
+
 function sceneWhere(root, chapterIndex, sceneIndex) {
   const kind = valueAt(root, ["chapters", chapterIndex, "scenes", sceneIndex, "kind"]);
-  const shown = CHAPTER_KINDS.includes(kind) ? kind : "unknown kind";
+  const known = root.preset === "report" ? REPORT_SCENE_KINDS : CHAPTER_KINDS;
+  const shown = known.includes(kind) ? kind : "unknown kind";
   return `chapter ${chapterLabel(root, chapterIndex)}, scene ${sceneIndex + 1} (${shown})`;
 }
 
@@ -334,8 +486,10 @@ function describe(issue, missing) {
   }
 }
 
+// A null limit, for a data or text problem that states its own rule, adds
+// no (limit …) suffix.
 function error({ chapter, scene, where, field }, problem, limit) {
-  return { chapter, scene, field, limit, message: `${where}: ${field} ${problem} (limit ${limit})` };
+  return { chapter, scene, field, limit, message: `${where}: ${field} ${problem}${limit === null ? "" : ` (limit ${limit})`}` };
 }
 
 function issueErrors(root, issue) {
@@ -346,9 +500,9 @@ function issueErrors(root, issue) {
   return [error(locate(root, issue.path), problem, limit)];
 }
 
-// The one-custom rule, over the raw value so it reports alongside other
-// errors; tolerates any malformed chapter or scene.
-function customErrors(root) {
+// The [chapter, scene] index of every custom chapter scene, in playback
+// order, over the raw value; tolerates any malformed chapter or scene.
+function customScenes(root) {
   if (!Array.isArray(root.chapters)) return [];
   const customs = [];
   root.chapters.forEach((chapterValue, c) => {
@@ -357,6 +511,13 @@ function customErrors(root) {
       if (isObject(sceneValue) && sceneValue.kind === CUSTOM) customs.push([c, s]);
     });
   });
+  return customs;
+}
+
+// The one-custom rule, over the raw value so it reports alongside other
+// errors.
+function customErrors(root) {
+  const customs = customScenes(root);
   if (customs.length <= LIMITS.customScenes) return [];
   const [first] = customs;
   const firstWhere = `chapter ${chapterLabel(root, first[0])}, scene ${first[1] + 1}`;
@@ -369,17 +530,109 @@ function customErrors(root) {
   );
 }
 
+const SOURCE_LIMIT = "exactly one of value with quote, from, derive";
+
+// Each data item's source count, over the raw value so it reports alongside
+// zod's issues: `value` and `quote` are one source, and need each other.
+function sourceErrors(root) {
+  if (!Array.isArray(root.data)) return [];
+  return root.data.flatMap((item, i) => {
+    if (!isObject(item)) return [];
+    const has = (key) => Object.hasOwn(item, key);
+    const at = (path, problem, limit) => [error(locate(root, ["data", i, ...path]), problem, limit)];
+    const count = [has("value") || has("quote"), has("from"), has("derive")].filter(Boolean).length;
+    if (count === 0) return at([], "has no source", SOURCE_LIMIT);
+    if (count > 1) return at([], "has more than one source", SOURCE_LIMIT);
+    if (has("value") && !has("quote")) return at(["quote"], "is missing", "required with value");
+    if (has("quote") && !has("value")) return at(["value"], "is missing", "required with quote");
+    return [];
+  });
+}
+
+// Stage 3 of a report: every report string (a TEXT_LIMITS schema) expanded
+// within its limit, and every figure naming an item, in the schema's order:
+// the data labels, the hook, the chapter scenes, the summary and the end
+// card, each scene's narration before its content.
+function textErrors(schema, value, path, context) {
+  if (value === undefined) return [];
+  const at = (problem) => [error(locate(context.root, path), problem, null)];
+  if (TEXT_LIMITS.has(schema)) {
+    const expanded = expandText(value, context.items, context.tables, TEXT_LIMITS.get(schema));
+    return expanded.ok ? [] : at(expanded.problem);
+  }
+  if (schema === figure) return Object.hasOwn(context.items, value) ? [] : at(`names unknown item ${escapeLine(value)}`);
+  const { def } = schema;
+  const walk = (inner, innerValue, key) => textErrors(inner, innerValue, key === undefined ? path : [...path, key], context);
+  if (def.type === "optional") return walk(def.innerType, value);
+  if (def.type === "array") return value.flatMap((entry, i) => walk(def.element, entry, i));
+  if (def.type === "object") return Object.entries(def.shape).flatMap(([key, field]) => walk(field, value[key], key));
+  if (def.type === "union") return walk(def.options.find((option) => option.shape.kind.value === value.kind), value);
+  return [];
+}
+
 const fileError = (problem, limit) =>
   error({ chapter: null, scene: null, where: "script", field: "script.json" }, problem, limit);
 
 const tooLarge = () => ({ ok: false, errors: [fileError("is too large to validate", "size")] });
 
-// Checks the text of a script.json. Returns {ok: true, script} with the end
-// card's narration always an array and voice always {id, instructions}, or
-// {ok: false, errors}. TextEncoder, not Buffer, because the renderer imports
-// this module inside the Remotion bundle.
-export function validateScript(text) {
+const NOT_APPROVED = "approved report:cover, report:summary, report:end-card and one report body kind";
+
+// Stage 1: zod's issues, but those at a path `skip` drops, then `extra`'s
+// errors over the raw value. Returns {errors, script}, or null when zod
+// overflows the stack (above about 105,000 nested issues).
+function shapeStage(root, schema, extra, skip = () => false) {
+  try {
+    const parsed = schema.safeParse(root);
+    const issues = parsed.success ? [] : parsed.error.issues.filter((issue) => !skip(issue.path));
+    return { errors: [...issues.flatMap((issue) => issueErrors(root, issue)), ...extra(root)], script: parsed.data };
+  } catch (thrown) {
+    if (thrown instanceof RangeError) return null;
+    throw thrown;
+  }
+}
+
+function normalized(script) {
+  script.endCard.narration ??= [];
+  script.voice = { id: script.voice?.id ?? "", instructions: script.voice?.instructions ?? "" };
+  return script;
+}
+
+// The three report stages; each runs only when every earlier one passed.
+// A custom scene gives only its no-custom error.
+function reportResult(root, schema, tables) {
+  const customs = customScenes(root);
+  const inCustom = ([top, c, key, s]) => top === "chapters" && key === "scenes" && customs.some((at) => at[0] === c && at[1] === s);
+  const noCustom = customs.map(([c, s]) => error(locate(root, ["chapters", c, "scenes", s, "kind"]), "is not allowed in a report", "no custom scene"));
+  const shape = shapeStage(root, schema, () => [...sourceErrors(root), ...noCustom], inCustom);
+  if (shape === null) return tooLarge();
+  if (shape.errors.length) return { ok: false, errors: shape.errors };
+  const data = resolveData(shape.script.data, tables);
+  if (!data.ok) {
+    const errors = data.errors.map(({ index, message }) => ({
+      chapter: null,
+      scene: null,
+      field: fieldPath(["data", index]),
+      limit: null,
+      message: `script: ${message}`,
+    }));
+    return { ok: false, errors };
+  }
+  const errors = textErrors(schema, shape.script, [], { root, items: data.items, tables });
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, script: normalized(shape.script), items: data.items };
+}
+
+// Checks the text of a script.json against the explainer object, or, when
+// its root holds `preset`, the report object of the kind set reportKinds
+// with the table map tables. Returns {ok: true, script} (a report also
+// items, resolveData's) with the end card's narration always an array and
+// voice always {id, instructions}, or {ok: false, errors}. TextEncoder, not
+// Buffer, because the renderer imports this module inside the Remotion
+// bundle.
+export function validateScript(text, tables = {}, { reportKinds = REPORT_KINDS } = {}) {
   if (typeof text !== "string") throw new TypeError("validateScript expects the text of script.json");
+  if (!isObject(tables)) throw new TypeError("validateScript expects a table map");
+  const report = reportSchema(reportKinds);
   if (new TextEncoder().encode(text).length > LIMITS.bytes) return tooLarge();
   if (text.trim() === "") return { ok: false, errors: [fileError("is empty", NON_EMPTY)] };
   let root;
@@ -389,19 +642,14 @@ export function validateScript(text) {
     return { ok: false, errors: [fileError(`is not valid JSON (${escapeLine(parseError.message)})`, "JSON")] };
   }
   if (!isObject(root)) return { ok: false, errors: [fileError("is not a JSON object", "object")] };
-  let parsed;
-  let errors;
-  try {
-    parsed = scriptSchema.safeParse(root);
-    errors = [...(parsed.success ? [] : parsed.error.issues.flatMap((issue) => issueErrors(root, issue))), ...customErrors(root)];
-  } catch (thrown) {
-    // zod overflows the stack above about 105,000 nested issues.
-    if (thrown instanceof RangeError) return tooLarge();
-    throw thrown;
+  if (Object.hasOwn(root, "preset")) {
+    const at = locate(root, ["preset"]);
+    if (root.preset !== "report") return { ok: false, errors: [error(at, "has an invalid value", "report")] };
+    if (report === null) return { ok: false, errors: [error(at, "report is not approved yet", NOT_APPROVED)] };
+    return reportResult(root, report, tables);
   }
-  if (errors.length) return { ok: false, errors };
-  const script = parsed.data;
-  script.endCard.narration ??= [];
-  script.voice = { id: script.voice?.id ?? "", instructions: script.voice?.instructions ?? "" };
-  return { ok: true, script };
+  const shape = shapeStage(root, scriptSchema, customErrors);
+  if (shape === null) return tooLarge();
+  if (shape.errors.length) return { ok: false, errors: shape.errors };
+  return { ok: true, script: normalized(shape.script) };
 }
