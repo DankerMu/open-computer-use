@@ -665,6 +665,22 @@ test("runChecks: an injected theme wins over the one the script's preset selects
   assert.ok(calls[0].targets.every((target) => target.props.theme === injected));
 });
 
+// Issue #963: a preset without an approved theme is a stage-1 reason, not
+// themeFor's raw throw; an injected theme still wins.
+test("themeRule: a report without a picked theme gives the theme reason, an explainer KIT_THEME, an injected theme itself", async () => {
+  const { themeRule } = await import("../bin/check-rules.mjs");
+  assert.deepEqual(themeRule({ preset: "report" }), {
+    reasons: ["script: preset has no approved theme for report (limit report:theme approval)"],
+    theme: undefined,
+  });
+  assert.deepEqual(themeRule({}), { reasons: [], theme: KIT_THEME });
+  assert.equal(themeRule({}).theme, KIT_THEME);
+  const injected = { ...themes.light, brand: { ...themes.light.brand } };
+  const result = themeRule({ preset: "report" }, injected);
+  assert.deepEqual(result.reasons, []);
+  assert.equal(result.theme, injected);
+});
+
 test("runChecks: a schema failure runs no later stage", async (t) => {
   const log = [];
   const files = {

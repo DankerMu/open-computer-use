@@ -20,7 +20,7 @@
 import { createHash } from "node:crypto";
 import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { DEFAULT_PRESET } from "../src/kit/presets.ts";
+import { DEFAULT_PRESET, PRESETS } from "../src/kit/presets.ts";
 import { themeFor } from "../src/kit/theme.ts";
 import { contactSheet, sheetTiles } from "./contact-sheet.mjs";
 import { writeCustomIndex } from "./custom-index.mjs";
@@ -73,6 +73,18 @@ export function schemaRule(text) {
   const result = validateScript(text);
   if (result.ok) return { reasons: [], script: result.script };
   return { reasons: result.errors.map((error) => error.message), script: null };
+}
+
+// The theme a validated script is checked with: the injected one, or its
+// preset's pick. A preset without a pick is a reason, not a throw.
+export function themeRule(script, theme) {
+  const preset = script.preset ?? DEFAULT_PRESET;
+  try {
+    return { reasons: [], theme: theme ?? themeFor(preset) };
+  } catch {
+    // themeFor's one throw: a preset without a theme pick in theme.ts.
+    return { reasons: [`script: preset has no approved theme for ${preset} (limit ${PRESETS[preset].themeId} approval)`], theme: undefined };
+  }
 }
 
 // --- 2. timeline ---------------------------------------------------------------
@@ -429,9 +441,10 @@ export const RULES = [
       state.scriptText = await state.files.text("script.json");
       const { reasons, script } = schemaRule(state.scriptText);
       state.script = script;
-      // An injected theme wins; otherwise the script's preset selects it.
-      if (script !== null) state.theme ??= themeFor(script.preset ?? DEFAULT_PRESET);
-      return reasons;
+      if (script === null) return reasons;
+      const themed = themeRule(script, state.theme);
+      state.theme = themed.theme;
+      return [...reasons, ...themed.reasons];
     },
   },
   {
