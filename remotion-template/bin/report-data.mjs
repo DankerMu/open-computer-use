@@ -19,7 +19,7 @@ export const ITEM_ID = /^[a-z][a-z0-9_]{0,31}$/;
 export const VALUE_TEXT = /^-?[0-9]+(\.[0-9]+)?$/;
 export const OPS = ["sum", "diff", "product", "ratio", "growth", "pp-diff"];
 export const FIGURE_LIMIT = 12;
-export const UNIT = /^(?![\s.．+\p{Pd}−±])[^\p{N}]*$/u;
+export const UNIT = /^(?![\s.．+\p{Pd}−±])[^\p{N}\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Default_Ignorable_Code_Point}]*$/u;
 // Items in data and entries in one `of`, so the walk's depth and every
 // argument list stay bounded.
 export const DATA_LIMIT = 200;
@@ -38,9 +38,10 @@ const PERCENT_SIGN = "%％‰";
 const THREE_DIGITS = "[0-9]{3}(?![0-9])";
 // A `,` or `，` with an ASCII digit before it and exactly three after it.
 const SEPARATOR = new RegExp(`(?<=[0-9])[,，](?=${THREE_DIGITS})`, "g");
-// Format characters (zero-width space, soft hyphen, word joiner, BOM …),
-// deleted from a quote before anything else.
-const FORMAT = /\p{Cf}/gu;
+// Format and default-ignorable characters (zero-width space, soft hyphen,
+// word joiner, BOM, combining grapheme joiner, Hangul fillers …), deleted
+// from a quote before anything else.
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
 const unitName = (unit) => (unit === "" ? "no unit" : escapeLine(unit));
 const isPercentLike = (unit) => unit === PERCENT || unit === POINTS;
@@ -74,7 +75,7 @@ function spacesEnd(text, at) {
 
 function quoteHolds(quote, value, unit) {
   if (!VALUE_TEXT.test(value)) return false;
-  const cleaned = quote.replace(FORMAT, "");
+  const cleaned = quote.replace(INVISIBLE, "");
   if (unit === PERCENT && value === "50" && cleaned.includes("一半")) return true;
   const text = cleaned.replace(SEPARATOR, "");
   for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + 1)) {
@@ -249,7 +250,7 @@ export function resolveData(data, tables) {
     if (firstIndex.get(item.id) !== index) {
       fail(index, `is listed twice, at data[${firstIndex.get(item.id)}] and data[${index}]`);
     } else if (!UNIT.test(item.unit)) {
-      fail(index, `unit ${escapeLine(item.unit)} holds a digit or starts with a space, a point or a sign`);
+      fail(index, `unit ${escapeLine(item.unit)} holds a number, control, format or default-ignorable character, or starts with a space, a point or a sign`);
     } else if (Object.hasOwn(item, "derive")) {
       const problem = operandsProblem(item.derive, firstIndex);
       if (problem) fail(index, problem);
@@ -340,9 +341,10 @@ const DIGIT = String.raw`[^\P{N}〇]`;
 const DIGITS = new RegExp(DIGIT, "gu");
 const SIGN = /[\-－−⁻₋±负]/u;
 // Sticky patterns on the expanded text, at an expansion's start or end.
-// Before: a digit, even across a run of grouping characters, a point or a
-// sign; or a digit and a comma before exactly three ASCII digits.
-const TOUCH_BEFORE = new RegExp(`(?<=${DIGIT}[${GROUPING}]*|[.．]|${SIGN.source})`, "uy");
+// Before: a digit, even across a run of grouping characters, a point, or a
+// sign, even across a run of whitespace (`同比 - {x}`); or a digit and a comma
+// before exactly three ASCII digits.
+const TOUCH_BEFORE = new RegExp(`(?<=${DIGIT}[${GROUPING}]*|[.．]|${SIGN.source}[${SPACE}]*)`, "uy");
 const TOUCH_COMMA = new RegExp(`(?<=${DIGIT}[,，])${THREE_DIGITS}`, "uy");
 // After a figure with no unit, besides CLEAR_AFTER_UNIT's magnitude, which
 // holds for every unit: nothing that reads as more of the number or as a

@@ -65,7 +65,7 @@ test("the exported patterns, operations and figure limit", () => {
   assert.equal(VALUE_TEXT.source, "^-?[0-9]+(\\.[0-9]+)?$");
   assert.deepEqual(OPS, ["sum", "diff", "product", "ratio", "growth", "pp-diff"]);
   assert.equal(FIGURE_LIMIT, 12);
-  assert.equal(UNIT.source, "^(?![\\s.．+\\p{Pd}−±])[^\\p{N}]*$");
+  assert.equal(UNIT.source, "^(?![\\s.．+\\p{Pd}−±])[^\\p{N}\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$");
   assert.equal(UNIT.flags, "u");
   assert.equal(DATA_LIMIT, 200);
   assert.equal(OF_LIMIT, 50);
@@ -228,6 +228,16 @@ test("the quote rule: format characters are deleted first", () => {
     quoteCase("1260", "万元", `1${mark}260万元`, true);
   }
   quoteCase("1", "", "1\u200b260", false);
+});
+
+test("the quote rule: default-ignorable characters are deleted too", () => {
+  // Combining grapheme joiner and Hangul filler.
+  for (const mark of ["\u034f", "\u3164"]) {
+    refused([quoted("a", "260", "", `1${mark}260`)], "a", "data item a: 260 does not occur in its quote");
+    assert.equal(displayOf([quoted("a", "1260", "", `1${mark}260`)], "a"), "1260");
+    refused([quoted("a", "260", "\u4e07\u5143", `1${mark}260\u4e07\u5143`)], "a", "data item a: 260\u4e07\u5143 does not occur in its quote");
+    assert.equal(displayOf([quoted("a", "1260", "\u4e07\u5143", `1${mark}260\u4e07\u5143`)], "a"), "1260\u4e07\u5143");
+  }
 });
 
 test("the quote rule: a magnitude or percent sign after the match", () => {
@@ -524,12 +534,25 @@ test("a second loop through a reported item is not reported again", () => {
 
 test("a unit holds no digit and starts with no space, point or sign", () => {
   for (const unit of ["5万元", ".5万元", " 万元", "-元", "½万元"]) {
-    refused([quoted("a", "1", unit, "无")], "a", `data item a: unit ${unit} holds a digit or starts with a space, a point or a sign`);
+    refused([quoted("a", "1", unit, "无")], "a", `data item a: unit ${unit} holds a number, control, format or default-ignorable character, or starts with a space, a point or a sign`);
   }
   for (const unit of ["万元", "%", "个百分点", ""]) assert.equal(displayOf([quoted("a", "1", unit)], "a"), `1${unit}`);
   // After the duplicate check, before the source.
   assert.deepEqual(errors([quoted("a", "1", "元"), quoted("a", "1", "5元")]), [{ index: 1, id: "a", message: "data item a: is listed twice, at data[0] and data[1]" }]);
-  refused([fromCell("a", "5万元", "q3-xx", "华东", "销售额")], "a", "data item a: unit 5万元 holds a digit or starts with a space, a point or a sign");
+  refused([fromCell("a", "5万元", "q3-xx", "华东", "销售额")], "a", "data item a: unit 5万元 holds a number, control, format or default-ignorable character, or starts with a space, a point or a sign");
+});
+
+test("a unit holds no control, format or default-ignorable character", () => {
+  // Zero-width space, soft hyphen, word joiner, BOM and combining grapheme joiner.
+  for (const unit of ["万​元", "万­元", "万⁠元", "﻿元", "万͏元"]) {
+    assert.equal(UNIT.test(unit), false, JSON.stringify(unit));
+    refused(
+      [quoted("a", "1", unit, "无")],
+      "a",
+      `data item a: unit ${unit} holds a number, control, format or default-ignorable character, or starts with a space, a point or a sign`,
+    );
+  }
+  for (const unit of ["万元", "%", "个百分点", ""]) assert.equal(UNIT.test(unit), true, JSON.stringify(unit));
 });
 
 test("data holds at most 200 items, and one of at most 50", () => {
@@ -739,6 +762,17 @@ test("expandText: expansions that touch no figure", () => {
   expands("{sales}%", "1260万元%");
 });
 
+test("expandText: a sign touches across a whitespace run", () => {
+  for (const text of ["同比 - {sales_growth}", "负 {sales_growth}", "同比−\t{sales_growth}", "±　{sales_growth}"]) {
+    problem(text, touches("sales_growth"));
+  }
+});
+
+test("expandText: a punctuation dash or a word before a space touches nothing", () => {
+  expands("增长 – {sales_growth}", "增长 – 18%");
+  expands("华东 {east}", "华东 630万元");
+});
+
 test("expandText: braces outside a placeholder, and unknown ids", () => {
   for (const text of ["{Sales}", "{sales", "sales}", "{{sales}}", "{}", `{${"a".repeat(33)}}`, "{ sales}"]) problem(text, BRACES);
   problem("{foo}", "{foo} names no data item");
@@ -835,7 +869,7 @@ test("expandText: bare figures", () => {
   problem("去年1068万，今年1260万", unsuggested("1068"));
   problem("{sales}，去年1068万", unsuggested("1068"));
   // Echoes are escaped onto one line.
-  problem("有5元\n", "has the bare figure 5元\\n; use {odd}", { items: resolved([quoted("odd", "5", "元\n")]) });
+  problem("有5元\u2028", "has the bare figure 5元\\u2028; use {odd}", { items: resolved([quoted("odd", "5", "元\u2028")]) });
 });
 
 test("expandText: the first failing check wins over text order", () => {
