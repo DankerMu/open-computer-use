@@ -89,6 +89,7 @@ class EvalRequestSetTest(unittest.TestCase):
     def test_file_format(self) -> None:
         self.assertEqual(REQUESTS.read_bytes(),
                          (json.dumps(self.data, ensure_ascii=False, indent=2) + "\n").encode())
+        self.assertTrue(REQUESTS.read_bytes().startswith(b'{\n  "version": 1,\n  "requests": [\n'))
 
     def test_existing_entries_keep_their_bytes(self) -> None:
         ids = list(EXISTING_ENTRIES)
