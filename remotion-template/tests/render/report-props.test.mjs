@@ -387,9 +387,12 @@ test("chart display: the line beside an image with 8 twelve-code-point displays 
   }
 });
 
-test("chart display: the line without an image, 6 points of 12 code points and 8 of 8, keeps every probe rule inside TEXT_BOX, and each value's glyphs stay in its column", async (t) => {
+// The fixture's min(12, fit(columnWidth, 'caption')): 6 em at 6 points and 4
+// at 8. Glyphs narrower than 1 em can stay inside the column at a wider
+// maxWidth too, so the drawn lines are what pins it.
+test("chart display: the line without an image, 6 points of 12 code points and 8 of 8, keeps every probe rule inside TEXT_BOX, wraps each value at 6 and 4 em, and keeps its glyphs in its column", async (t) => {
   const result = await chartProbed();
-  for (const ct of [CHART_TARGETS.across6, CHART_TARGETS.across8]) {
+  for (const [ct, em] of [[CHART_TARGETS.across6, 6], [CHART_TARGETS.across8, 4]]) {
     assertClean(result, ct.id, TEXT_BOX, t);
     const { points } = ct.props.content;
     const columnWidth = TEXT_BOX.width / points.length;
@@ -398,7 +401,8 @@ test("chart display: the line without an image, 6 points of 12 code points and 8
         const left = TEXT_BOX.left + i * columnWidth;
         const lines = linesOf(frame, p.display);
         t.diagnostic(`${ct.id} ${frame.role} ${p.display}: ${JSON.stringify(lines)}`);
-        assert.equal(lines.join(""), p.display, `${ct.id} ${frame.role}`);
+        assert.deepEqual(lines, wrapLines(p.display, em), `${ct.id} ${frame.role} ${p.display} at ${em} em`);
+        if (ct === CHART_TARGETS.across6) assert.equal(lines.length, 2, `${ct.id} ${frame.role} ${p.display}: 2 lines`);
         for (const record of recordsOf(frame, p.display)) {
           const g = record.glyphBox;
           assert.ok(
@@ -409,7 +413,6 @@ test("chart display: the line without an image, 6 points of 12 code points and 8
       }
     }
   }
-  assert.equal(wrapLines(TWELVE[0].display, 6).length, 2, "at 6 points a 12-code-point display takes 2 lines");
 });
 
 test("chart display: report bars 100万元, 90万元 and 50万元 start at 0 on a 624 px track from x0 = 504", async () => {
