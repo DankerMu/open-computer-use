@@ -6,12 +6,13 @@ Started by run.sh on the evaluation host (Python 3.10, standard library only), w
 the stack and image variables exported and the provider key on stdin. It holds
 ${EVAL_ROOT}/eval.lock for the whole batch, so cleanup.sh cannot run meanwhile.
 Each attempt gets ${EVAL_ROOT}/runs/<phase>/<request>/r<repetition>-a<attempt>/
-with pending.json, transcript.json, the MP4 outputs and manifest.json (written
-last). A request's attachments are read once, with the plan, and each attempt
-uploads those bytes before its chat. Every chat id is appended to
-${EVAL_ROOT}/chats.txt before the driver waits on it. Every value of stack.env,
-the provider key and the session token are replaced by [REDACTED] before
-anything reaches a file, stdout or stderr.
+with pending.json, transcript.json, the MP4 outputs, the figures file beside
+each, and manifest.json (written last). A request's attachments are read once,
+with the plan, and each attempt uploads those bytes before its chat. Every chat
+id is appended to ${EVAL_ROOT}/chats.txt before the driver waits on it. Every
+value of stack.env, the provider key and the session token are replaced by
+[REDACTED] in all text the driver writes to a file, stdout or stderr. The
+collected MP4 and figures files are copied byte for byte, without redaction.
 """
 
 from __future__ import annotations
@@ -74,6 +75,8 @@ SIGNIN_RETRY_SECONDS = 3
 # EVAL_ROOT's filesystem, and thousands of entries must not make collection unbounded.
 MAX_MP4_BYTES = 4 * 1024 ** 3
 MAX_MP4_FILES = 20
+# A figures file is a short JSON list, so a larger one is a runaway write.
+MAX_FIGURES_BYTES = 4 * 1024 ** 2
 DATA_URI_LIMIT = 4096
 REASON_LIMIT = 200
 REDACTED = "[REDACTED]"
@@ -333,18 +336,40 @@ def shrink(value):
     return value
 
 
+def output_items(message: dict) -> list[dict]:
+    """The message output's items; anything malformed is left out."""
+    output = message.get("output")
+    return [item for item in output if isinstance(item, dict)] if isinstance(output, list) else []
+
+
+def joined_text(parts) -> str:
+    """The joined text of an item's parts; anything malformed is left out."""
+    parts = parts if isinstance(parts, list) else []
+    return "".join(part["text"] for part in parts
+                   if isinstance(part, dict) and isinstance(part.get("text"), str))
+
+
 def tool_calls(message: dict) -> list[tuple[str, str, str]]:
     """(name, status, result text) of every function_call in the message output."""
-    output = message.get("output")
-    output = output if isinstance(output, list) else []
-    results = {}
-    for item in output:
-        if isinstance(item, dict) and item.get("type") == "function_call_output":
-            parts = item.get("output") if isinstance(item.get("output"), list) else []
-            results[item.get("call_id")] = "".join(
-                part["text"] for part in parts if isinstance(part, dict) and isinstance(part.get("text"), str))
-    return [(str(item.get("name")), str(item.get("status")), results.get(item.get("call_id"), ""))
-            for item in output if isinstance(item, dict) and item.get("type") == "function_call"]
+    items = output_items(message)
+    # str: a malformed call_id may be unhashable.
+    results = {str(item.get("call_id")): joined_text(item.get("output"))
+               for item in items if item.get("type") == "function_call_output"}
+    return [(str(item.get("name")), str(item.get("status")), results.get(str(item.get("call_id")), ""))
+            for item in items if item.get("type") == "function_call"]
+
+
+def closing_text(message: dict) -> str:
+    """The text of the message items after the last tool call or result.
+
+    Not the message's content: WebUI builds that from every round of the tool loop."""
+    text = ""
+    for item in output_items(message):
+        if item.get("type") in ("function_call", "function_call_output"):
+            text = ""
+        elif item.get("type") == "message":
+            text += joined_text(item.get("content"))
+    return text
 
 
 def message_error(message: dict) -> str:
@@ -354,6 +379,26 @@ def message_error(message: dict) -> str:
     if isinstance(error, str):
         return error
     return json.dumps(error) if error else ""
+
+
+def finished(stopped: bool, message: dict) -> bool:
+    """The turn ended by itself; otherwise its last text may be a cut-off progress line."""
+    return not stopped and message.get("done") is True and not message_error(message)
+
+
+def ask_pending(calls) -> bool:
+    """Row 3: an ask_user call still waits for its answer."""
+    return any(name == "ask_user" and status == "pending" for name, status, _ in calls)
+
+
+def asked_user(stopped: bool, message: dict, mp4: list, skipped: list) -> bool:
+    """The manifest's asked_user: the turn ended with a question, and no MP4 was published.
+
+    After a skipped output the driver cannot tell whether one was published."""
+    if mp4 or skipped:
+        return False
+    text = closing_text(message)
+    return ask_pending(tool_calls(message)) or (finished(stopped, message) and ("？" in text or "?" in text))
 
 
 def infrastructure_fault(calls) -> str | None:
@@ -396,11 +441,11 @@ def classify(stopped: bool, message: dict | None, call_failure: str | None, vali
     calls = tool_calls(message or {})
     error = message_error(message or {})
     done = message is not None and message.get("done") is True
-    if not stopped and call_failure is None and done and not error and valid_mp4:
+    if call_failure is None and finished(stopped, message or {}) and valid_mp4:
         return "succeeded", None, None
     if stopped:
         return "failed", "model", "time limit"
-    if any(name == "ask_user" and status == "pending" for name, status, _ in calls):
+    if ask_pending(calls):
         return "failed", "model", "asked the user"
     if error.startswith("Tool-call limit reached"):
         return "failed", "model", "tool-call limit"
@@ -704,10 +749,13 @@ class Driver:
             "kind": request.get("kind"), "repetition": repetition, "attempt": attempt,
             "chat_id": None, "release": None, "webui_image_id": None, "models": None,
             "started_at": None, "elapsed_seconds": None, "outcome": "failed",
-            "failure_class": "infra", "failure_reason": None, "check": None, "counts": None,
-            "mp4": [], "skipped_outputs": [], "attachments": None,
+            "failure_class": "infra", "failure_reason": None, "check": None, "asked_user": None,
+            "counts": None, "mp4": [], "figures": [], "skipped_outputs": [], "attachments": None,
         }
         manifest.update(fields)
+        # The attempt's own phase decides: a run of any phase may complete it.
+        if manifest["phase"] not in REPORT_PHASES:
+            del manifest["asked_user"]
         if manifest["failure_reason"] is not None:
             manifest["failure_reason"] = self.redactor.text(manifest["failure_reason"])[:REASON_LIMIT]
         self.redactor.write_json(run_dir / "manifest.json", manifest)
@@ -818,17 +866,21 @@ class Driver:
                 return
             time.sleep(min(POLL_SECONDS, left))
 
-    def collect(self, chat_id: str, run_dir: Path) -> tuple[list, list]:
-        """The probed MP4 copies and the skipped outputs; a fault here never ends the batch."""
-        mp4, skipped = [], []
+    def collect(self, chat_id: str, run_dir: Path) -> tuple[list, list, list]:
+        """The probed MP4 copies, the figures copies and the skipped outputs.
+
+        A fault here never ends the batch."""
+        mp4, figures, skipped = [], [], []
         try:
-            self.gather(chat_id, run_dir, mp4, skipped)
+            self.gather(chat_id, run_dir, mp4, figures, skipped)
         except Exception as error:  # noqa: BLE001 - sandbox-made outputs must not end the batch
             skipped.append({"name": "outputs", "reason": f"collect failed: {type(error).__name__}"})
-        return mp4, skipped
+        return mp4, figures, skipped
 
-    def gather(self, chat_id: str, run_dir: Path, mp4: list, skipped: list):
-        """Copy and probe the regular .mp4 files directly in the chat's outputs."""
+    def gather(self, chat_id: str, run_dir: Path, mp4: list, figures: list, skipped: list):
+        """Copy and probe the regular .mp4 files directly in the chat's outputs.
+
+        Each kept MP4's figures file is copied too."""
         try:
             directory = os.open(self.root / "data" / chat_id / "outputs",
                                 os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -851,33 +903,52 @@ class Driver:
                 if shown != name:
                     skipped.append({"name": shown, "reason": "name is not UTF-8"})
                     continue
-                try:
-                    mode = os.stat(name, dir_fd=directory, follow_symlinks=False).st_mode
-                    if stat.S_ISLNK(mode):
-                        skipped.append({"name": name, "reason": "symlink"})
-                    elif not stat.S_ISREG(mode):
-                        skipped.append({"name": name, "reason": "not a regular file"})
-                    else:
-                        mp4.append(self.probe(run_dir, self.copy(directory, name, run_dir / name)))
-                except TooLarge:
-                    skipped.append({"name": name, "reason": "too large"})
-                except NoSpace:
-                    skipped.append({"name": name, "reason": "no space"})
-                except OSError as error:
-                    skipped.append({"name": name, "reason": f"unreadable: {error.strerror or error}"})
+                if self.take(directory, name, run_dir, skipped,
+                             lambda entry: mp4.append(self.probe(run_dir, entry))):
+                    self.take_figures(directory, name.removesuffix(".mp4") + ".figures.json", run_dir,
+                                      figures, skipped)
         finally:
             os.close(directory)
         if beyond:
             skipped.append({"name": "outputs", "reason": f"{beyond} more .mp4 entries"})
 
+    def take(self, directory: int, name: str, run_dir: Path, skipped: list, keep, *limit: int) -> bool:
+        """Copy a regular file and keep() its entry, or list it in skipped; True when it was kept."""
+        try:
+            mode = os.stat(name, dir_fd=directory, follow_symlinks=False).st_mode
+            if stat.S_ISLNK(mode):
+                reason = "symlink"
+            elif not stat.S_ISREG(mode):
+                reason = "not a regular file"
+            else:
+                keep(self.copy(directory, name, run_dir / name, *limit))
+                return True
+        except TooLarge:
+            reason = "too large"
+        except NoSpace:
+            reason = "no space"
+        except OSError as error:
+            reason = f"unreadable: {error.strerror or error}"
+        skipped.append({"name": name, "reason": reason})
+        return False
+
+    def take_figures(self, directory: int, name: str, run_dir: Path, figures: list, skipped: list):
+        """Copy the figures file of a kept MP4, if there is one; the driver never parses it."""
+        try:
+            # Listed again, because the first listing is older than the MP4's copy and probe.
+            if name in os.listdir(directory):
+                self.take(directory, name, run_dir, skipped, figures.append, MAX_FIGURES_BYTES)
+        except Exception as error:  # noqa: BLE001 - a figures fault must not lose the remaining MP4 files
+            skipped.append({"name": name, "reason": f"unreadable: {type(error).__name__}"})
+
     @staticmethod
-    def copy(directory: int, name: str, target: Path) -> dict:
+    def copy(directory: int, name: str, target: Path, limit: int = MAX_MP4_BYTES) -> dict:
         source = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
         try:
             info = os.fstat(source)
             if not stat.S_ISREG(info.st_mode):
                 raise OSError("not a regular file")
-            if info.st_size > MAX_MP4_BYTES:
+            if info.st_size > limit:
                 raise TooLarge
             space = os.statvfs(target.parent)
             if info.st_size > space.f_bavail * space.f_frsize:
@@ -967,14 +1038,18 @@ class Driver:
             failure = str(error)
             if chat_id is not None and not self.stopped:
                 self.abandon(chat_id)
-        mp4, skipped = self.collect(chat_id, run_dir) if chat_id else ([], [])
+        mp4, figures, skipped = self.collect(chat_id, run_dir) if chat_id else ([], [], [])
+        # Both stay null when the chat was not read.
+        check, asked = None, None
+        if message is not None:
+            check, asked = kit_check(message), asked_user(self.stopped, message, mp4, skipped)
         outcome, failure_class, reason = classify(self.stopped, message, failure,
                                                   any(entry["valid"] for entry in mp4), skipped)
         manifest = self.manifest(
             run_dir, request["id"], repetition, number, chat_id=chat_id, started_at=pending["started_at"],
             elapsed_seconds=round(time.monotonic() - started, 3), outcome=outcome,
             failure_class=failure_class, failure_reason=reason, counts=counts(message), mp4=mp4,
-            skipped_outputs=skipped, check=None if message is None else kit_check(message),
+            figures=figures, skipped_outputs=skipped, check=check, asked_user=asked,
             attachments=pending["attachments"], **self.context)
         line = f"eval: {run_dir.relative_to(self.root)} {outcome}"
         if failure_class:
