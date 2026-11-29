@@ -4,7 +4,10 @@
 
 This directory runs Open WebUI and Computer Use on a shared Docker host as one compose project, `ocu-eval`. It uses release images from a package, unmodified. It is evaluation tooling and is not part of any release.
 
-`requests.json` is the evaluation's request set. It is fixed before the baseline run, and changing it after the baseline voids the comparison.
+`requests.json` is the evaluation's request set, and `fixtures/` holds its attachments. They serve two comparisons:
+
+- Entries without `set`, `report-sales-q3` included, belong to the explainer comparison. Changing one voids that comparison.
+- Entries with `set` and the files under `fixtures/` belong to the report comparison. They are fixed before the first `report-before` run, and changing one after that voids the report comparison.
 
 ## What the stack is
 
