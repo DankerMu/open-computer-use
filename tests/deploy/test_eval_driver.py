@@ -249,6 +249,7 @@ class FakeWebUI(ThreadingHTTPServer):
         self.first_poll: dict | None = None
         self.list_status: int | None = None  # an HTTP status the chat-list GET answers with
         self.on_signin = lambda: None
+        self.json_posts: list[tuple] = []  # (path, Content-Type, raw body) of every POST but the uploads
         self.uploads: list[dict] = []  # every upload POST, answered 200 or not
         self.files: list[dict] = []  # the default answer of each upload that got one
         # By file name: an iterator of (HTTP status, payload) answers; once exhausted, the default one.
@@ -336,10 +337,6 @@ class FakeHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def body(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(length) or b"{}")
-
     def authorized(self) -> bool:
         header = self.headers.get("Authorization", "")
         if header.removeprefix("Bearer ") in self.server.tokens:
@@ -350,9 +347,16 @@ class FakeHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         server = self.server
         server.paths.append(("POST", self.path))
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        upload = self.path.split("?")[0] == "/api/v1/files/"
+        if not upload:
+            server.json_posts.append((self.path, self.headers.get("Content-Type"), raw))
+            if self.headers.get("Content-Type") != "application/json":
+                # FastAPI does not parse a body of another type as JSON.
+                return self.reply(422, {"detail": "the body is not JSON"})
+            body = json.loads(raw or b"{}")
         if self.path == "/api/v1/auths/signin":
-            form = self.body()
-            if form != {"email": ADMIN_EMAIL, "password": STACK["ADMIN_PASSWORD"]}:
+            if body != {"email": ADMIN_EMAIL, "password": STACK["ADMIN_PASSWORD"]}:
                 return self.reply(400, {"detail": "bad credentials"})
             server.on_signin()
             token = f"{SESSION_PREFIX}{len(server.tokens)}"
@@ -362,7 +366,6 @@ class FakeHandler(BaseHTTPRequestHandler):
         if not self.authorized():
             return None
         if self.path == "/api/chat/completions":
-            body = self.body()
             with server.lock:
                 server.posts.append(body)
                 chat_id, current = server.create_chat(body)
@@ -374,8 +377,7 @@ class FakeHandler(BaseHTTPRequestHandler):
             if current["post_status"]:
                 return self.reply(current["post_status"], {"detail": "failure"})
             return self.reply(200, {"status": True, "task_ids": ["task-1"], "chat_id": chat_id})
-        if self.path.split("?")[0] == "/api/v1/files/":
-            raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if upload:
             return self.reply(*server.record_upload(self.command, self.path, self.headers, raw))
         if self.path.startswith("/api/tasks/chat/") and self.path.endswith("/stop"):
             chat_id = self.path.split("/")[4]
@@ -966,6 +968,18 @@ class DriverFlowTests(DriverCase):
         self.assertEqual((manifest["outcome"], manifest["failure_class"], manifest["failure_reason"]),
                          ("failed", "model", "time limit"))
         self.assertGreaterEqual(manifest["elapsed_seconds"], 0.2)
+
+    def test_every_json_post_has_its_type_and_the_stop_call_sends_an_empty_object(self):
+        self.webui.scenarios = [scenario(until_stop=True)]
+        with mock.patch.object(DRIVER, "TIME_LIMIT_SECONDS", 0):
+            code, _, stderr = self.drive()
+        self.assertEqual([(path, content_type) for path, content_type, _ in self.webui.json_posts
+                          if not path.endswith("/stop")],
+                         [("/api/v1/auths/signin", "application/json"),
+                          ("/api/chat/completions", "application/json")])
+        self.assertEqual([(content_type, raw) for path, content_type, raw in self.webui.json_posts
+                          if path.endswith("/stop")], [("application/json", b"{}")])
+        self.assertEqual(code, 0, stderr)
 
     def test_infra_outcome_reruns_twice_and_stops(self):
         self.webui.scenarios = [scenario(message={"done": False, "output": []})]
@@ -1870,16 +1884,26 @@ class AttachmentTests(RequestFileCase):
     def test_an_invalid_attachments_list_is_refused(self):
         # Each name below that could be opened has a valid file, so only the name rule refuses it.
         for path in (self.tmp / "q3.csv", self.fixtures / "q3.csv\n", self.fixtures / "q3.pdf",
-                     self.fixtures / f"{'a' * 41}.csv"):
+                     self.fixtures / f"{'a' * 41}.csv", self.fixtures / f"q3-{'a' * 38}.csv",
+                     self.fixtures / "-q3.csv"):
             path.write_bytes(CSV_BYTES)
         cases = ("q3.csv", {"q3.csv": 1}, None, [], ["q3.csv", 3], ["q3.csv", ["q3.xlsx"]],
                  ["q3.csv", "q3.xlsx", "q3.csv"], ["../q3.csv"], ["q3.csv/../x"], ["q3.csv\n"], ["Q3.csv"],
-                 ["q3.pdf"], [f"{'a' * 41}.csv"])
+                 ["q3.pdf"], [f"{'a' * 41}.csv"], [f"q3-{'a' * 38}.csv"], ["-q3.csv"])
         for attachments in cases:
             with self.subTest(attachments=attachments):
                 self.use_requests(dict(REPORT_FILES, attachments=attachments))
                 self.assert_refused("request report-files has invalid attachments",
                                     request="report-files", phase="report-before")
+
+    def test_hyphenated_names_up_to_a_40_character_stem_are_uploaded(self):
+        names = ["q3-regions.xlsx", f"q3-{'a' * 37}.csv"]
+        for name in names:
+            (self.fixtures / name).write_bytes(CSV_BYTES)
+        self.use_requests(dict(REPORT_FILES, attachments=names))
+        self.run_report()
+        ids = self.uploaded_ids(*names)
+        self.assertEqual([item["id"] for item in self.webui.posts[0]["files"]], ids)
 
     def test_a_smoke_run_ignores_the_attachments_of_an_unselected_report_entry(self):
         self.use_requests(EXPLAINER_ONE, dict(REPORT_FILES, attachments=["missing.csv"]))
@@ -1931,6 +1955,8 @@ class AttachmentTests(RequestFileCase):
                            manifest["chat_id"]) for manifest in self.manifests()],
                          [("failed", "infra", reason.replace("<id>", file_id), None) for file_id in ids])
         self.assertEqual(len(ids), 3)
+        self.assertEqual([manifest["attachments"] for manifest in self.manifests()],
+                         [entries(file_id if self.webui.files else None, None) for file_id in ids])
         self.assertEqual([upload["name"] for upload in self.webui.uploads], ["q3.csv"] * 3 * uploads)
         self.assertEqual([made for made in self.file_calls() if made[0] == "GET"],
                          [status_call(file_id) for file_id in ids for _ in range(polls)])
@@ -1977,11 +2003,44 @@ class AttachmentTests(RequestFileCase):
         with mock.patch.object(DRIVER, "PROCESS_WAIT_SECONDS", 0, create=True):
             self.assert_infra_without_chat("attachment q3.csv was not processed within 0 s", polls=1)
 
-    def test_processing_is_polled_at_once_then_every_five_seconds_for_two_minutes(self):
-        clock, polls = [0.0], []
+    def use_fake_clock(self) -> list[float]:
+        """The driver's clock, which only its sleeps advance, with the real 5 s between status polls."""
+        clock = [0.0]
 
         def advance(seconds):
             clock[0] += seconds
+
+        fake_time = types.SimpleNamespace(time=time.time, monotonic=lambda: clock[0], sleep=advance)
+        for name, value in (("RETRY_SECONDS", 5), ("time", fake_time)):
+            patcher = mock.patch.object(DRIVER, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return clock
+
+    def take_100_seconds_per_file(self):
+        """Each file is pending at 0, 5, ..., 95 s and completed at 100 s."""
+        self.use_fake_clock()
+        self.webui.process_answers = {name: iter([(200, {"status": "pending"})] * 20)
+                                      for name in ("q3.csv", "q3.xlsx")}
+
+    def test_each_file_has_its_own_wait_and_the_elapsed_time_includes_both(self):
+        self.take_100_seconds_per_file()
+        self.run_report()
+        self.assertEqual([(manifest["outcome"], manifest["failure_reason"], manifest["elapsed_seconds"])
+                          for manifest in self.manifests()], [("succeeded", None, 200)])
+
+    def test_the_time_limit_includes_the_upload_time(self):
+        self.take_100_seconds_per_file()
+        # The chat would finish by the second poll, so only the 200 s of uploads can use up the limit.
+        self.webui.scenarios = [scenario(busy_polls=1)]
+        with mock.patch.object(DRIVER, "TIME_LIMIT_SECONDS", 150):
+            self.run_report()
+        self.assertEqual([(manifest["failure_class"], manifest["failure_reason"])
+                          for manifest in self.manifests()], [("model", "time limit")])
+        self.assertEqual(self.webui.stops, list(self.webui.chats))
+
+    def test_processing_is_polled_at_once_then_every_five_seconds_for_two_minutes(self):
+        clock, polls = self.use_fake_clock(), []
 
         def pending():
             while True:
@@ -1989,9 +2048,7 @@ class AttachmentTests(RequestFileCase):
                 yield 200, {"status": "pending"}
 
         self.webui.process_answers["q3.csv"] = pending()
-        fake_time = types.SimpleNamespace(time=time.time, monotonic=lambda: clock[0], sleep=advance)
-        with mock.patch.object(DRIVER, "RETRY_SECONDS", 5), mock.patch.object(DRIVER, "time", fake_time):
-            self.assert_infra_without_chat("attachment q3.csv was not processed within 120 s", polls=25)
+        self.assert_infra_without_chat("attachment q3.csv was not processed within 120 s", polls=25)
         self.assertEqual(polls, [start + 5 * poll for start in (0, 120, 240) for poll in range(25)])
         self.assertEqual([manifest["elapsed_seconds"] for manifest in self.manifests()], [120] * 3)
 
