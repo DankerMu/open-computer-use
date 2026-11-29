@@ -36,6 +36,7 @@ import urllib.error
 import uuid
 
 from test_eval_cleanup import FLOCK_SHIM
+from test_eval_requests import ATTACHMENT_SHA256, NEW_ENTRIES
 from support import (
     DEFAULT_RELEASE_IMAGES,
     ROOT,
@@ -626,8 +627,8 @@ class DriverEntryPointTests(DriverCase):
                                    for role in ROLES))
         self.write_private(self.tmp / ".ocu-eval-dmxapi.key", PLANTED_KEY + "\n")
 
-    def run_script(self, *args: str, **extra) -> subprocess.CompletedProcess:
-        argv = ["bash", str(RUN), "--package", str(self.package), "--phase", "smoke", *args]
+    def run_script(self, *args: str, phase: str = "smoke", **extra) -> subprocess.CompletedProcess:
+        argv = ["bash", str(RUN), "--package", str(self.package), "--phase", phase, *args]
         result = subprocess.run(argv, cwd=self.tmp, env=self.environment(**extra),
                                 capture_output=True, text=True, timeout=120, check=False)
         self.assert_no_leak(result.stdout + result.stderr)
@@ -761,19 +762,44 @@ class DriverEntryPointTests(DriverCase):
             os.killpg(driver.pid, signal.SIGTERM)
             driver.wait(timeout=30)
 
-    def test_whole_request_set_runs_in_file_order_with_its_repetitions(self):
+    def run_whole_phase(self, entries: list[dict], phase: str) -> list[tuple[str, int]]:
+        """Run the phase without --request, check that it runs these entries, and return their slots."""
         self.write_files()
-        result = self.run_script()
+        result = self.run_script(phase=phase)
         self.assertEqual(result.returncode, 0, result.stderr)
-        expected = [(request["id"], repetition) for request in REQUESTS
+        expected = [(request["id"], repetition) for request in entries
                     for repetition in range(1, request["repetitions"] + 1)]
         prompts = [body["user_message"]["content"] for body in self.webui.posts]
         self.assertEqual(prompts, [next(r["prompt"] for r in REQUESTS if r["id"] == rid)
                                    for rid, _ in expected])
         for request_id, repetition in expected:
-            self.assertTrue((self.eval_root / "runs" / "smoke" / request_id / f"r{repetition}-a1"
+            self.assertTrue((self.eval_root / "runs" / phase / request_id / f"r{repetition}-a1"
                              / "manifest.json").is_file(), (request_id, repetition))
         self.assertEqual(len(result.stdout.splitlines()), len(expected) + 1)
+        return expected
+
+    def test_whole_request_set_runs_in_file_order_with_its_repetitions(self):
+        slots = self.run_whole_phase([request for request in REQUESTS if "set" not in request], "smoke")
+        self.assertEqual(len(slots), 13)
+
+    def test_a_report_phase_runs_the_judged_requests_with_their_confirmed_attachments(self):
+        judged = [entry for entry in NEW_ENTRIES if entry["set"] == "report"]
+        slots = self.run_whole_phase(judged, "report-before")
+        self.assertEqual(len(slots), 10)
+        runs = self.eval_root / "runs"
+        self.assertEqual(sorted(str(path.relative_to(runs)) for path in runs.glob("*/*/*")),
+                         sorted(f"report-before/{request_id}/r{repetition}-a1"
+                                for request_id, repetition in slots))
+        attachments = {entry["id"]: [{"name": name, "sha256": ATTACHMENT_SHA256[name], "file_id": mock.ANY}
+                                     for name in entry.get("attachments", [])] for entry in judged}
+        for request_id, repetition in slots:
+            manifest = self.manifest(runs / "report-before" / request_id / f"r{repetition}-a1")
+            self.assertEqual(manifest["attachments"], attachments[request_id], (request_id, repetition))
+        # The bytes that reached WebUI, against the confirmed hashes and not the files the driver read.
+        self.assertEqual([(upload["name"], [hashlib.sha256(content).hexdigest() for _, content in upload["parts"]])
+                          for upload in self.webui.uploads],
+                         [(name, [ATTACHMENT_SHA256[name]])
+                          for name in ["production-h1.csv"] * 2 + ["q3-regions.xlsx"] * 2])
 
 
 class DriverFlowTests(DriverCase):
