@@ -211,7 +211,8 @@ def scenario(**overrides):
         "post_status": None,      # create the chat, then answer the POST with this HTTP status
         "forget": False,          # drop the chat right after creating it: later GETs do not find it
         # By name: the bytes, ("sparse", size), ("symlink", target), ("directory",) or ("fifo",).
-        # A ("symlink", target) in place of the dict makes the outputs directory itself a symlink.
+        # A ("symlink", target) in place of the dict makes the outputs directory itself a symlink;
+        # None leaves it out, as OCU does until it creates a sandbox or imports an upload.
         "outputs": {"video.mp4": MP4_BYTES},
     }
     base.update(overrides)
@@ -332,6 +333,8 @@ class FakeWebUI(ThreadingHTTPServer):
             "updated_at": now, "created_at": now,
         }
         self.state[chat_id] = {"busy": current["busy_polls"], "stopped": False, **current}
+        if current["outputs"] is None:
+            return chat_id, current
         outputs = self.eval_root / "data" / chat_id / "outputs"
         outputs.parent.mkdir(parents=True)
         if isinstance(current["outputs"], tuple):
@@ -2011,6 +2014,7 @@ class AttachmentTests(RequestFileCase):
         for manifest in manifests:
             self.assertIn("asked_user", manifest)
             self.assertEqual((manifest["chat_id"], manifest["check"], manifest["asked_user"]), (None, None, None))
+            self.assertEqual(manifest.get("figures"), [])
 
     def test_an_upload_answered_404_is_not_repeated(self):
         self.webui.upload_answers["q3.csv"] = repeat((404, {"detail": "Not Found"}))
@@ -2235,6 +2239,17 @@ class AskedUserTests(RequestFileCase):
     def test_another_pending_call_is_not_asked(self):
         self.assert_asked(False, turn(message_item("开始渲染。"), call("bash_tool", "b", status="pending")))
 
+    def test_a_question_without_an_outputs_directory_is_asked(self):
+        cases = {"text": (turn(reasoning_item("材料缺少周期"), message_item("请问是哪个季度？")), NO_MP4),
+                 "pending call": (turn(PENDING_ASK, done=False), ASKED)}
+        for name, (message, outcome) in cases.items():
+            with self.subTest(name):
+                manifests = self.attempts(message, outputs=None)
+                self.assertFalse((self.eval_root / "data").exists(), "the fake made an outputs directory")
+                self.assert_recorded(True, outcome, manifests)
+                self.assertEqual([(manifest["mp4"], manifest["figures"], manifest["skipped_outputs"])
+                                  for manifest in manifests], [([], [], [])])
+
     # An unfinished turn: each case breaks one of the three conditions.
     PARTIAL = [*TOOL_ROUND, message_item("数据对吗？我先检")]
 
@@ -2386,6 +2401,7 @@ class AskedUserTests(RequestFileCase):
         manifest = self.manifest(base / "r1-a1")
         self.assertEqual((manifest["phase"], manifest["failure_reason"], manifest["check"]),
                          (phase, "driver interrupted", None))
+        self.assertEqual(manifest.get("figures"), [])
         return manifest
 
     def test_a_baseline_run_completes_an_interrupted_report_attempt_in_place(self):
@@ -2422,10 +2438,10 @@ class FiguresTests(RequestFileCase):
         self.use_requests(*SELECTION_REQUESTS)
 
     def collected(self, outputs: dict, request: str = "report-main",
-                  phase: str = "report-before") -> list[tuple[dict, dict[str, bytes]]]:
+                  phase: str = "report-before", **overrides) -> list[tuple[dict, dict[str, bytes]]]:
         """Per attempt of this run: its manifest, and every output in its run directory with its bytes."""
         known = self.run_dirs(request, phase)
-        self.webui.scenarios = [scenario(outputs=outputs)]
+        self.webui.scenarios = [scenario(outputs=outputs, **overrides)]
         code, _, stderr = self.drive(request=request, phase=phase)
         self.assertEqual(code, 0, stderr)
         return [(self.manifest(run_dir),
@@ -2467,6 +2483,12 @@ class FiguresTests(RequestFileCase):
                                       [copied(name, content) for name, content in figures.items()], [])
                 self.assertEqual(copies, outputs)
 
+    def test_only_the_mp4_suffix_is_replaced_in_a_dotted_name(self):
+        outputs = {"b.v2.mp4": MP4_BYTES, "b.v2.figures.json": A_FIGURES, "b.figures.json": B_FIGURES}
+        (manifest, copies), = self.collected(outputs)
+        self.assert_collected(manifest, [probed("b.v2.mp4")], [copied("b.v2.figures.json", A_FIGURES)], [])
+        self.assertEqual(copies, {"b.v2.mp4": MP4_BYTES, "b.v2.figures.json": A_FIGURES})
+
     def test_an_mp4_name_too_long_for_a_figures_name_records_nothing(self):
         name = "v" * 251 + ".mp4"
         (manifest, copies), = self.collected({name: MP4_BYTES})
@@ -2480,12 +2502,13 @@ class FiguresTests(RequestFileCase):
         self.assertEqual(copies["a.figures.json"], content)
 
     # Skipped: the MP4 stays, and the next MP4 and its figures file are still collected.
-    def assert_skipped(self, content, reason: str, outcome: tuple = ("succeeded", None, None), attempts: int = 1):
+    def assert_skipped(self, content, reason: str, outcome: tuple = ("succeeded", None, None), attempts: int = 1,
+                       **overrides):
         valid = outcome[0] == "succeeded"
         if not valid:
             self.write_state("probes.json", {"a.mp4": INVALID_PROBE, "b.mp4": INVALID_PROBE})
         runs = self.collected({"a.mp4": MP4_BYTES, "a.figures.json": content,
-                               "b.mp4": MP4_BYTES, "b.figures.json": B_FIGURES})
+                               "b.mp4": MP4_BYTES, "b.figures.json": B_FIGURES}, **overrides)
         self.assertEqual([(manifest["outcome"], manifest["failure_class"], manifest["failure_reason"])
                           for manifest, _ in runs], [outcome] * attempts)
         for manifest, copies in runs:
@@ -2534,6 +2557,11 @@ class FiguresTests(RequestFileCase):
             self.assert_skipped(MP4_BYTES + b"!", "no space",
                                 ("failed", "infra", "disk: no space for a.figures.json"), attempts=3)
 
+    def test_the_time_limit_precedes_a_file_without_space_and_no_valid_mp4(self):
+        with self.without_space(), mock.patch.object(DRIVER, "TIME_LIMIT_SECONDS", 0):
+            self.assert_skipped(MP4_BYTES + b"!", "no space", ("failed", "model", "time limit"),
+                                until_stop=True)
+
     def test_a_read_error_mid_copy_is_skipped_without_a_partial_file(self):
         real_read, real_fstat = os.read, os.fstat
 
@@ -2559,6 +2587,55 @@ class FiguresTests(RequestFileCase):
         with mock.patch.object(DRIVER.Driver, "copy", staticmethod(copy)):
             self.assert_skipped(A_FIGURES, "unreadable: RuntimeError")
             self.assert_skipped(A_FIGURES, "unreadable: RuntimeError", NO_MP4)
+
+    # The lookup follows the MP4's probe and uses the directory opened before it.
+    def before_probing_a(self, action):
+        """Call action when the driver probes a.mp4, before the real probe."""
+        real_probe = DRIVER.Driver.probe
+
+        def probe(driver, run_dir, entry):
+            if entry["name"] == "a.mp4":
+                action()
+            return real_probe(driver, run_dir, entry)
+
+        return mock.patch.object(DRIVER.Driver, "probe", probe)
+
+    def test_a_figures_file_written_during_the_probe_comes_from_the_opened_directory(self):
+        moved, decoy = self.tmp / "moved", self.tmp / "decoy"
+        decoy.mkdir()
+        # Only a.figures.json: a lookup through the path would not find b.figures.json.
+        (decoy / "a.figures.json").write_bytes(b"decoy")
+        swapped = []
+
+        def swap():
+            outputs, = self.eval_root.glob("data/*/outputs")
+            (outputs / "a.figures.json").write_bytes(A_FIGURES)
+            outputs.rename(moved)
+            outputs.symlink_to(decoy)
+            swapped.append(outputs)
+
+        with self.before_probing_a(swap):
+            (manifest, copies), = self.collected({"a.mp4": MP4_BYTES, "b.mp4": MP4_BYTES,
+                                                  "b.figures.json": B_FIGURES})
+        outputs, = swapped
+        self.assertEqual(((outputs / "a.figures.json").read_bytes(), (moved / "a.figures.json").read_bytes()),
+                         (b"decoy", A_FIGURES), "the directories were not swapped")
+        self.assertEqual(copies, {"a.mp4": MP4_BYTES, "a.figures.json": A_FIGURES,
+                                  "b.mp4": MP4_BYTES, "b.figures.json": B_FIGURES})
+        self.assert_collected(manifest, [probed("a.mp4"), probed("b.mp4")],
+                              [copied("a.figures.json", A_FIGURES), copied("b.figures.json", B_FIGURES)], [])
+
+    def test_the_figures_file_of_an_mp4_whose_probe_failed_is_neither_collected_nor_listed(self):
+        fault = mock.Mock(side_effect=OSError(errno.EAGAIN, "Resource temporarily unavailable"))
+        with self.before_probing_a(fault):
+            (manifest, copies), = self.collected({"a.mp4": MP4_BYTES, "a.figures.json": A_FIGURES,
+                                                  "b.mp4": MP4_BYTES, "b.figures.json": B_FIGURES})
+        fault.assert_called_once_with()
+        self.assertNotIn("a.figures.json", copies)
+        self.assert_collected(
+            manifest, [probed("b.mp4")], [copied("b.figures.json", B_FIGURES)],
+            [{"name": "a.mp4", "reason": "unreadable: Resource temporarily unavailable"}])
+        self.assertEqual((copies["b.mp4"], copies["b.figures.json"]), (MP4_BYTES, B_FIGURES))
 
     # The MP4 decides whether its figures file is looked for.
     def test_the_figures_file_of_a_skipped_mp4_is_neither_collected_nor_listed(self):
