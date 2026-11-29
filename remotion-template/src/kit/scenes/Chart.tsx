@@ -11,7 +11,9 @@
 // dots landing as it reaches them, over a soft fill. Everything settles
 // within the kit's entrance.
 //
-// Every number is drawn as formatCount gives it, and every text, values and
+// An explainer point's value is drawn as formatCount gives it, and a report
+// point's (task 4.1) as its `display`, the data module's text, verbatim; the
+// value alone sets a bar's length and a dot's height. Every text, values and
 // labels included, is a Lines block outside the plot. The line and its dots
 // alone are svg geometry (a path and circles), the one construct a sloped
 // line needs; bars, tracks, the zero line and the baseline are plain blocks.
@@ -40,16 +42,28 @@ import type {SceneProps, Size, Theme} from './layout.tsx';
 
 const KIND = 'chart';
 // The schema's longest title, unit and label (LIMITS.content.chart), and the
-// longest formatted number every layout keeps on one line.
+// longest explainer value, a formatted number, that every layout keeps on
+// one line.
 const TITLE = 12;
 const UNIT = 4;
 const LABEL = 6;
 const VALUE = 8;
+// A report value's box: the 12 code points of the longest report figure,
+// which the bars and the line beside an image keep on one line; the line
+// without an image wraps it inside its column.
+const REPORT_VALUE = 12;
 
-type Point = {label: string; value: number};
+// A report chart's points all carry `display`; an explainer chart's carry
+// none. A mixed set is not a supported input.
+type Point = {label: string; value: number; display?: string};
 type Content = {type: 'bar' | 'line'; title: string; unit?: string; points: Point[]};
 // Sizes of one layout: the title row's, and the points' text.
 type Look = {title: Size; text: Size};
+
+// Whether `points` are a report chart's.
+const isReport = (points: Point[]) => points.every((point) => point.display !== undefined);
+// The text a point's value is drawn as.
+const shownOf = (point: Point) => point.display ?? formatCount(point.value);
 
 // The width of `text` in em, as text.ts measures it.
 const span = (text: string) => Array.from(text).reduce((sum, ch) => sum + charWidth(ch), 0);
@@ -110,7 +124,8 @@ const Bars = ({points, width, look, theme}: {points: Point[]; width: number; loo
 	const {brand, spacing} = theme;
 	const gap = spacing[2];
 	const label = boxWidth(LABEL, look.text, theme);
-	const shown = boxWidth(VALUE, look.text, theme);
+	const valueWidth = isReport(points) ? REPORT_VALUE : VALUE;
+	const shown = boxWidth(valueWidth, look.text, theme);
 	const track = width - label - shown - 2 * gap;
 	const thickness = look.text === 'body' ? spacing[3] : spacing[2];
 	const values = points.map((p) => p.value);
@@ -130,8 +145,8 @@ const Bars = ({points, width, look, theme}: {points: Point[]; width: number; loo
 						<Bar value={point.value} i={i} zero={zero} scale={scale} largest={i === first && top > 0} thickness={thickness} theme={theme} />
 					</div>
 					<Lines
-						text={formatCount(point.value)}
-						maxWidth={VALUE}
+						text={shownOf(point)}
+						maxWidth={valueWidth}
 						size={look.text}
 						weight="bold"
 						color={i === first && top > 0 ? brand.accent : brand.text}
@@ -215,10 +230,13 @@ const plotHeight = (beside: boolean, theme: Theme) => (beside ? theme.spacing[7]
 
 // Without an image: one column per point, its value in a row above the plot,
 // a faint guide dropping from that row to its dot, and its label in a row
-// under the plot in two lines of caption at most. A value's line holds the
-// 8 code points of any formatted number up to -9999.9万; its box may reach
-// past its column, centred on it, since a formatted number's glyphs stay
-// within the column (digits are narrower than the em text.ts counts them as).
+// under the plot in two lines of caption at most. An explainer value's line
+// holds the 8 code points of any formatted number up to -9999.9万; its box
+// may reach past its column, centred on it, since a formatted number's
+// glyphs stay within the column (digits are narrower than the em text.ts
+// counts them as). A report value's box is at most its column,
+// min(REPORT_VALUE, fit(column, caption)) em, so a longer display wraps
+// inside it and no two values overlap.
 const Across = ({points, width, theme}: {points: Point[]; width: number; theme: Theme}) => {
 	const {brand, spacing} = theme;
 	const columnWidth = width / points.length;
@@ -227,13 +245,14 @@ const Across = ({points, width, theme}: {points: Point[]; width: number; theme: 
 	const guide = spacing[0] / 4;
 	const at = plotPoints(points, width, plot);
 	const labelWidth = Math.min(LABEL, fit(columnWidth, 'caption', theme));
+	const valueWidth = isReport(points) ? Math.min(REPORT_VALUE, fit(columnWidth, 'caption', theme)) : VALUE;
 	const cell: React.CSSProperties = {width: columnWidth, flexShrink: 0, display: 'flex', justifyContent: 'center'};
 	return (
 		<div style={{display: 'flex', flexDirection: 'column', gap: spacing[1]}}>
 			<div style={{display: 'flex', alignItems: 'flex-end'}}>
 				{points.map((point, i) => (
 					<Enter key={i} kind={KIND} beat={beatOf(i)} theme={theme} style={cell}>
-						<Lines text={formatCount(point.value)} maxWidth={VALUE} size="caption" weight="bold" color={brand.text} align="center" theme={theme} />
+						<Lines text={shownOf(point)} maxWidth={valueWidth} size="caption" weight="bold" color={brand.text} align="center" theme={theme} />
 					</Enter>
 				))}
 			</div>
@@ -268,6 +287,7 @@ const Stacked = ({points, width, theme}: {points: Point[]; width: number; theme:
 	const {brand, spacing} = theme;
 	const plot = plotHeight(true, theme);
 	const dot = dotRadius(theme);
+	const valueWidth = isReport(points) ? REPORT_VALUE : VALUE;
 	return (
 		<div style={{display: 'flex', flexDirection: 'column', gap: spacing[2]}}>
 			<div style={{position: 'relative', width, height: plot + 2 * dot, flexShrink: 0}}>
@@ -277,7 +297,7 @@ const Stacked = ({points, width, theme}: {points: Point[]; width: number; theme:
 				{points.map((point, i) => (
 					<Enter key={i} kind={KIND} beat={beatOf(i)} theme={theme} style={{display: 'flex', alignItems: 'center', gap: spacing[2]}}>
 						<Lines text={point.label} maxWidth={LABEL} size="caption" color={brand.dim} theme={theme} />
-						<Lines text={formatCount(point.value)} maxWidth={VALUE} size="caption" weight="bold" color={brand.text} theme={theme} />
+						<Lines text={shownOf(point)} maxWidth={valueWidth} size="caption" weight="bold" color={brand.text} theme={theme} />
 					</Enter>
 				))}
 			</div>

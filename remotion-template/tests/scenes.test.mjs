@@ -323,6 +323,30 @@ test("chart: max is a bar chart whose values hold -99999999, another of magnitud
   }
 });
 
+// Task 4.1: KeyNumber and Chart accept a report `display`, but an explainer
+// script cannot reach it. Characterization: contentSchema refused these at
+// 9f727af too, as strict objects; this pins that it still does.
+test("an explainer key-number or chart content holding display is refused by contentSchema, and the same content without it is accepted", () => {
+  const keyNumber = sample("key-number", "wan").content;
+  const points = sample("chart", "min").content;
+  const pointsWith = { ...points, points: points.points.map((p, i) => (i === 0 ? { ...p, display: "36万元" } : p)) };
+  const allWith = { ...points, points: points.points.map((p) => ({ ...p, display: `${p.value}万元` })) };
+  assert.equal(contentSchema("key-number").safeParse(keyNumber).success, true, "key-number without display");
+  assert.equal(contentSchema("chart").safeParse(points).success, true, "chart without display");
+  for (const [kind, content] of [
+    ["key-number", { ...keyNumber, display: "12345元" }],
+    ["chart", pointsWith],
+    ["chart", allWith],
+  ]) {
+    const parsed = contentSchema(kind).safeParse(content);
+    assert.equal(parsed.success, false, `${kind}: ${JSON.stringify(content)} is accepted`);
+    assert.ok(
+      parsed.error.issues.some((issue) => issue.code === "unrecognized_keys" && issue.keys.includes("display")),
+      `${kind}: ${JSON.stringify(parsed.error.issues)} does not name display`,
+    );
+  }
+});
+
 test("image-callouts: every sample has sample.png and no callout near the centre; max holds the three corners, image the same labels inside, min one callout at (0, 0)", () => {
   const c = byKind("image-callouts");
   for (const s of c.samples) {
@@ -429,11 +453,14 @@ const PRESERVED_4_3 = {
   "Comparison.tsx": "681b6695fb01330574a71cda76949f1d90e7b5c991ca851289b1eabc51e7cf2c",
   "Timeline.tsx": "ced7b51c6e1b2a4c8e83656b4e8e779e32764e661521a60205683610a4cf9461",
 };
-// What batch 4.4's approval covers, at origin/main 5f702f2: the sha256 of
-// its three scene files and callout-zoom.ts.
+// What batch 4.4's approval covers: the sha256 of its three scene files and
+// callout-zoom.ts. ImageCallouts.tsx and callout-zoom.ts are the bytes at
+// origin/main 5f702f2. KeyNumber.tsx and Chart.tsx are task 4.1's bytes,
+// which add the report form of their props; their explainer frames are byte
+// equal to 5f702f2's (task 4.1's differential, recorded in its PR).
 const PRESERVED_4_4 = {
-  "KeyNumber.tsx": "5dddc6bb4bba4d94362987f5d547f9177c20689acc1e202ef1501242c5945003", // gitleaks:allow a file's sha256 pin, not a credential
-  "Chart.tsx": "39c40733899f2726f19c83c39fd23f1b3b3a01adeb856fc19875d3ae4010aac5",
+  "KeyNumber.tsx": "00a2445012709f56e6701f2fcfd33278bf5d7ae63b6391c539241fc982d0747c", // gitleaks:allow a file's sha256 pin, not a credential
+  "Chart.tsx": "f1e961266e90e6bfe3bb2a1c827fb3170a6538dca0d1a74b5d9b6f77d6961654",
   "ImageCallouts.tsx": "ca868b87d11dbf1635d817b3e583d1c9907b76305243eb597d09cc7d2cc3e8c1",
   "callout-zoom.ts": "f50de22b54ac1abb584d43ce71fb8051b0f9b154c578b38098e260555ccba79b",
 };
@@ -619,7 +646,7 @@ test("batch 4.3's scene files hash to their sha256 at 49d562f (a file removed in
   }
 });
 
-test("batch 4.4's scene files and callout-zoom.ts hash to their sha256 at 5f702f2", () => {
+test("batch 4.4's ImageCallouts.tsx and callout-zoom.ts hash to their sha256 at 5f702f2, and KeyNumber.tsx and Chart.tsx to task 4.1's, whose explainer frames equal 5f702f2's", () => {
   for (const [name, digest] of Object.entries(PRESERVED_4_4)) {
     assert.equal(sha256(readFileSync(join(SCENES, name))), digest, name);
   }

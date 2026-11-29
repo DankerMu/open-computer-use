@@ -7,11 +7,14 @@
 // the source above, no code: the number fades in while it counts up from 0
 // on the same spring, so the count and the fade land together; the unit
 // follows, an accent rule draws in and the label settles last, all within
-// the kit's entrance. The number is always drawn through formatCount, the
+// the kit's entrance. An explainer number is drawn through formatCount, the
 // kit's one home of 万 and 亿: while it counts, the value reached so far, cut
 // to as many decimals as the value has; from the entrance's end, exactly
 // formatCount(value). Its line keeps a fixed width, so the count never
-// reflows the scene. All three sit on one card, centred in TEXT_BOX
+// reflows the scene. A report number (task 4.1) is its `display`, the data
+// module's text with its unit inside it, drawn verbatim at every frame: it
+// does not count and has no unit line, and its card is wider so its 12 code
+// points keep one line. All of them sit on one card, centred in TEXT_BOX
 // without an image; beside one, in the left column at a smaller size.
 
 import React from 'react';
@@ -21,13 +24,17 @@ import {Enter, Grow, Lines, Picture, SceneText, column, fit, useEntrance} from '
 import type {SceneProps, Size} from './layout.tsx';
 
 const KIND = 'key-number';
-// The card's width without an image: the number's line at title size holds
-// the 8 code points every formatted value up to -9999.9万 needs.
+// The explainer card's width without an image: the number's line at title
+// size holds the 8 code points every formatted value up to -9999.9万 needs.
 const CARD = 1152;
+// The report card's width without an image: its inner 1344 px hold 12 code
+// points at title size. Beside an image both cards are the column's 1024,
+// whose inner 928 px hold 12 at heading size.
+const REPORT_CARD = 1536;
 // Enough decimals for any finite number to read back as itself.
 const MOST_DECIMALS = 20;
 
-type Content = {value: number; unit?: string; label: string};
+type Content = {value: number; unit?: string; label: string} | {display: string; label: string};
 
 // The decimals `value` has: the fewest that read back as the same number.
 function decimalsOf(value: number): number {
@@ -48,10 +55,12 @@ export const KeyNumber = ({content, image, theme}: SceneProps<Content>) => {
 	const beside = image !== null;
 	const align = beside ? 'left' : 'center';
 	const pad = beside ? {x: spacing[4], y: spacing[4]} : {x: spacing[6], y: spacing[5]};
-	const card = column(image, CARD);
+	const card = column(image, 'display' in content ? REPORT_CARD : CARD);
 	const inner = card - 2 * pad.x;
 	const size: Size = beside ? 'heading' : 'title';
 	const count = useEntrance(KIND, 0, theme);
+	const number = 'display' in content ? content.display : counted(content.value, count);
+	const unit = 'display' in content ? undefined : content.unit;
 	return (
 		<AbsoluteFill>
 			<SceneText image={image} width={card} align={align}>
@@ -74,7 +83,7 @@ export const KeyNumber = ({content, image, theme}: SceneProps<Content>) => {
 				>
 					<div style={{display: 'flex', flexDirection: 'column', alignItems: beside ? 'flex-start' : 'center'}}>
 						<Lines
-							text={counted(content.value, count)}
+							text={number}
 							maxWidth={fit(inner, size, theme)}
 							size={size}
 							weight="bold"
@@ -82,9 +91,9 @@ export const KeyNumber = ({content, image, theme}: SceneProps<Content>) => {
 							align={align}
 							theme={theme}
 						/>
-						{content.unit === undefined ? null : (
+						{unit === undefined ? null : (
 							<Enter kind={KIND} beat={1 / 2} theme={theme}>
-								<Lines text={content.unit} maxWidth={fit(inner, 'heading', theme)} size="heading" color={brand.dim} align={align} theme={theme} />
+								<Lines text={unit} maxWidth={fit(inner, 'heading', theme)} size="heading" color={brand.dim} align={align} theme={theme} />
 							</Enter>
 						)}
 					</div>
