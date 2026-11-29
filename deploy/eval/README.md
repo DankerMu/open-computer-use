@@ -146,7 +146,9 @@ EVAL_WEBUI_PORT=<port> setsid nohup "$EVAL_ROOT/src/deploy/eval/run.sh" \
 - A request entry may carry `set`, either `report` or `report-smoke`. Explainer phases own the entries without `set`, and report phases own the entries with `set`. The driver refuses to load `requests.json` when an entry has any other `set` value.
 - Without `--request`, an explainer phase runs every entry without `set`, and a report phase runs every `set: "report"` entry. It runs them in file order, each `repetitions` times. A `report-smoke` entry runs only when named. When that selection is empty, the driver refuses.
 - With `--request` and no `--repetition`, it runs repetition 1. A named entry with `set` is refused in an explainer phase. A named entry without `set` is refused in a report phase.
-- These request refusals come before the lock, the sign-in and any chat.
+- A request entry may carry `attachments`, a non-empty list of distinct file names under `deploy/eval/fixtures/`. A name is 1 to 40 lowercase ASCII letters, digits or hyphens, not starting with a hyphen, followed by `.csv` or `.xlsx`. Any other value is refused with `request <id> has invalid attachments`.
+- The driver checks the attachments of the selected requests only. Each must be a readable, non-empty regular file and not a symlink; otherwise the run is refused with `request <id>: attachment <name> is missing, empty or unreadable`. It reads each file once, at this point. The uploads and the recorded sha256 use those bytes, whatever happens to the file later.
+- These request refusals, including those for attachments, come before the lock, the sign-in and any chat.
 - It prints one line per attempt and always ends with `eval: done <exit status>`. It exits 0 when every attempt ended with a manifest, whatever the outcome.
 - It reads `stack.env`, `images.env` and the provider key file as `start.sh` does. The key reaches `driver.py` on stdin, never on a command line or in an environment. The driver runs with the host's `python3` (3.10 or newer, standard library only).
 
@@ -160,20 +162,33 @@ Before the first chat, the driver checks the stack and refuses with a reason:
 
 Before every attempt it applies the 15 GiB free-space floor. A refusal stops the batch with a non-zero exit.
 
-Each attempt creates one chat with the video switch and image generation on, waits up to 60 minutes, then stops the chat. Every value of `stack.env`, the provider key and the session token are replaced by `[REDACTED]` in every file and output line.
+Each attempt first uploads the request's attachments, if it has any. It then creates one chat with the video switch and image generation on, and stops that chat if it is still running 60 minutes after the attempt started. The 60 minutes and `elapsed_seconds` include the uploads. Every value of `stack.env`, the provider key and the session token are replaced by `[REDACTED]` in every file and output line.
+
+### Attachments
+
+Every attempt uploads its own files, one at a time in the request's order, as the evaluation admin:
+
+- Each file goes to `POST /api/v1/files/?process=true` with its type, `text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. This call is retried like any other WebUI call, so a lost answer can leave an unused file in WebUI. An HTTP 404, or an HTTP 200 whose JSON has no valid file id, is not retried and fails the attempt with `no file id`.
+- The driver writes the file id to `pending.json` before its next call. It then polls `GET /api/v1/files/<id>/process/status`, at once and then every 5 seconds, until the status is `completed` or `failed`. If it is neither after 120 seconds, the attempt fails with `attachment <name> was not processed within 120 s`. An HTTP 404, or an HTTP 200 whose JSON has no status string, fails the attempt at once with `no status`.
+- When the status is `failed`, the driver prints `eval: attachment <name>: WebUI could not process it` to stderr and still sends the file, as WebUI's client does.
+- The chat message carries the files in the form WebUI's client sends them, in both the request's `files` and `user_message.files`.
+
+Every failed attempt above is `infra` (row 7 below). It creates no chat, and its manifest has `chat_id` `null`.
+
+Uploaded files are not removed with their chats. They stay in WebUI until full cleanup removes its volume. The manifests record their ids. Ids are missing only when the upload answer was lost, or when the driver died before it wrote the id.
 
 ### Run directory and manifest
 
 Each attempt has its own directory, `${EVAL_ROOT}/runs/<phase>/<request id>/r<repetition>-a<attempt>/`, with the next free attempt number:
 
-- `pending.json`: the user message id and start time, written before the request is sent, then the chat id.
+- `pending.json`: the user message id, the start time and `attachments`, written before any upload and before the request is sent. Each `file_id` is filled in as soon as its upload returns, and the chat id is added once WebUI returns it.
 - `transcript.json`: the chat as WebUI returns it. Strings over 4096 characters that start with `data:` are replaced by `<data-uri sha256=… bytes=…>`.
 - The MP4 files: only regular files directly in the chat's `outputs/` directory, among the first 20 entries ending in `.mp4`. These are not copied and are listed in `skipped_outputs` with the reason: symlinks and other entries; entries that vanish or cannot be read; names that are not UTF-8; files over 4 GiB (`too large`); and files the run directory's filesystem cannot hold (`no space`). Entries past the twentieth get one summary entry. A failed copy leaves no partial file. A failure while collecting never stops the batch, and the MP4 files already recorded stay.
-- `manifest.json` (version 1), written last. Its fields: `phase`, `request_id`, `kind`, `repetition`, `attempt`, `chat_id`, and `release` (`ocu_source_sha`, `webui_source_sha`, `release_json_sha256`, and per role `reference` and `image_id`). Then `webui_image_id`, `models` (`chat`, `image`, `image_edit`, `speech`), `started_at` (UTC), `elapsed_seconds`, `outcome` (`succeeded` or `failed`), `failure_class` (`null`, `infra`, `kit` or `model`), `failure_reason` (at most 200 characters), and `check` (`passed`, `failed`, `none` or `null`, defined below the outcome table). Last come `counts` (`tool_calls`, `image_calls`, `speech_calls`), `mp4` (per file: `name`, `size`, `sha256`, `duration`, `video_codec`, `valid`) and `skipped_outputs`.
+- `manifest.json` (version 1), written last. Its fields: `phase`, `request_id`, `kind`, `repetition`, `attempt`, `chat_id`, and `release` (`ocu_source_sha`, `webui_source_sha`, `release_json_sha256`, and per role `reference` and `image_id`). Then `webui_image_id`, `models` (`chat`, `image`, `image_edit`, `speech`), `started_at` (UTC), `elapsed_seconds`, `outcome` (`succeeded` or `failed`), `failure_class` (`null`, `infra`, `kit` or `model`), `failure_reason` (at most 200 characters), and `check` (`passed`, `failed`, `none` or `null`, defined below the outcome table). Last come `counts` (`tool_calls`, `image_calls`, `speech_calls`), `mp4` (per file: `name`, `size`, `sha256`, `duration`, `video_codec`, `valid`), `skipped_outputs` and `attachments`. `attachments` has one entry per attachment, in the request's order: `name`, the `sha256` of the uploaded bytes, and WebUI's `file_id`, which is `null` when no upload of that file returned an id. It is `[]` for a request without attachments.
 
 An MP4 is valid when `ffprobe` from the workspace image, run offline, reports a video stream and a duration above 0.
 
-A directory without `manifest.json` was left by a driver that died. The next driver run, of any phase, marks it `failed`, `infra`, `driver interrupted` in place, with the phase of its own path. This is the only write a run makes under `runs/` outside its own phase directory, and it creates no attempt. It records the chat id from `pending.json`, or finds the chat by its user message id and adds it to the ledger. That manifest has `null` release, models, counts and elapsed time. It counts as an `infra` attempt.
+A directory without `manifest.json` was left by a driver that died. The next driver run, of any phase, marks it `failed`, `infra`, `driver interrupted` in place, with the phase of its own path. This is the only write a run makes under `runs/` outside its own phase directory, and it creates no attempt. It records the chat id from `pending.json`, or finds the chat by its user message id and adds it to the ledger. It copies `attachments` from `pending.json`, with the ids written so far, or records `null` when that file is unreadable or has no `attachments`. That manifest has `null` release, models, counts and elapsed time. It counts as an `infra` attempt.
 
 ### Outcomes and reruns
 
@@ -187,7 +202,7 @@ The first matching row wins:
 | 4 | the message error starts `Tool-call limit reached` | `model` | `tool-call limit` |
 | 5 | any other message error | `infra` | `model API: <error>` |
 | 6 | the task list emptied and the message is not `done` | `infra` | `task lost` |
-| 7 | a WebUI call failed after three retries, the chat is missing, or the POST was lost | `infra` | the call |
+| 7 | a WebUI call failed after three retries, an attachment upload gave no file id, its processing gave no status or did not end within 120 seconds, the chat is missing, or the POST was lost | `infra` | the call, or `attachment <name> was not processed within 120 s` |
 | 7a | no valid MP4, and an output could not be copied for lack of space, or collecting failed | `infra` | `disk: no space for <name>` or `driver: collect failed: <class>` |
 | 8 | no valid MP4, and a speech or image result shows an adapter failure, or a tool result starts with a tool-wrapper transport prefix | `infra` | `adapter: <tool>` or `orchestrator: <tool>` |
 | 8a | no valid MP4, and the last kit status line is a kit failure line | `kit` | that line |
@@ -199,7 +214,7 @@ The kit status lines are the lines starting `kit status: ` in the tool results o
 
 A failed run keeps its MP4 files. An `infra` outcome is rerun at most twice, each attempt in its own directory with its own manifest. The budget is read from disk, across batches. A request and repetition gets three attempts minus the `infra` attempts, interrupted ones included, that end its list of attempts. When none is left, it is skipped. One whose latest attempt is not `infra` starts fresh.
 
-The driver never sends the same request twice. When the answer to a sent request is lost, it finds the chat through the chat list. If the lookup finds none, the attempt is `infra` with reason `post lost`, or `POST /api/chat/completions: HTTP <status>` when WebUI answered with an error. If the lookup itself fails, the driver writes no manifest and stops the batch with a non-zero exit. The chat may exist outside the ledger, so the next run's recovery repeats the lookup from `pending.json`. The driver repeats the request only when the connection was refused before anything was sent. When it stops following a chat after a failed WebUI call, it asks WebUI once to stop that chat's task. The first sign-in of a batch is retried up to five times, 3 seconds apart, while WebUI refuses or resets the connection.
+The driver never sends the same chat request twice. When the answer to a sent request is lost, it finds the chat through the chat list. If the lookup finds none, the attempt is `infra` with reason `post lost`, or `POST /api/chat/completions: HTTP <status>` when WebUI answered with an error. If the lookup itself fails, the driver writes no manifest and stops the batch with a non-zero exit. The chat may exist outside the ledger, so the next run's recovery repeats the lookup from `pending.json`. The driver repeats the request only when the connection was refused before anything was sent. When it stops following a chat after a failed WebUI call, it asks WebUI once to stop that chat's task. The first sign-in of a batch is retried up to five times, 3 seconds apart, while WebUI refuses or resets the connection.
 
 ## Cleanup
 

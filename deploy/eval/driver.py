@@ -7,9 +7,11 @@ the stack and image variables exported and the provider key on stdin. It holds
 ${EVAL_ROOT}/eval.lock for the whole batch, so cleanup.sh cannot run meanwhile.
 Each attempt gets ${EVAL_ROOT}/runs/<phase>/<request>/r<repetition>-a<attempt>/
 with pending.json, transcript.json, the MP4 outputs and manifest.json (written
-last). Every chat id is appended to ${EVAL_ROOT}/chats.txt before the driver
-waits on it. Every value of stack.env, the provider key and the session token
-are replaced by [REDACTED] before anything reaches a file, stdout or stderr.
+last). A request's attachments are read once, with the plan, and each attempt
+uploads those bytes before its chat. Every chat id is appended to
+${EVAL_ROOT}/chats.txt before the driver waits on it. Every value of stack.env,
+the provider key and the session token are replaced by [REDACTED] before
+anything reaches a file, stdout or stderr.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ import uuid
 
 SOURCE = Path(__file__).resolve().parents[2]
 REQUESTS_PATH = SOURCE / "deploy" / "eval" / "requests.json"
+FIXTURES_PATH = SOURCE / "deploy" / "eval" / "fixtures"
 # Explainer phases own the entries without `set`; report phases own the entries with one.
 EXPLAINER_PHASES = ("baseline", "after", "smoke")
 REPORT_PHASES = ("report-before", "report-after")
@@ -59,6 +62,8 @@ STOP_WAIT_SECONDS = 120
 HTTP_TIMEOUT = 60
 # WebUI answers the completion at once and runs the tool loop as a background task.
 POST_TIMEOUT = 120
+# WebUI also answers an upload at once and processes the file as a background task.
+PROCESS_WAIT_SECONDS = 120
 DOCKER_TIMEOUT = 600
 MAX_ATTEMPTS = 3
 # start.sh returns once open-webui-init has exited; on the host the first sign-in right
@@ -86,6 +91,12 @@ CHECK_FAILURES = ("kit status: check failed", "kit status: check died")
 KIT_FAILURES = (*CHECK_FAILURES, "kit status: render failed", "kit status: render died")
 IMAGE_TOOLS = ("generate_image", "edit_image")
 SPEECH_TOOL = "generate_speech"
+UPLOAD_PATH = "/api/v1/files/?process=true"
+# An attachment name needs no quoting in a multipart header; its suffix picks the part's type.
+ATTACHMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,39}\.(csv|xlsx)")
+ATTACHMENT_TYPES = {".csv": "text/csv",
+                    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+# WebUI's file ids have the same form.
 CHAT_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 RUN_DIR = re.compile(r"r([1-9][0-9]*)-a([1-9][0-9]*)")
 REQUEST_ID = re.compile(r"[a-z0-9-]{3,40}")
@@ -99,7 +110,7 @@ class Refusal(Exception):
 
 
 class CallFailed(Exception):
-    """A WebUI call that failed after its retries; the text is the failure reason."""
+    """A WebUI step that failed, after its retries if it has any; the text is the failure reason."""
 
 
 class TooLarge(Exception):
@@ -161,12 +172,15 @@ class WebUI:
         self.token = ""
         self.name = ""
 
-    def exchange(self, method: str, path: str, body=None, timeout=HTTP_TIMEOUT):
-        """One request: (status, JSON payload or None). Transport faults raise."""
+    def exchange(self, method: str, path: str, body=None, timeout=HTTP_TIMEOUT,
+                 content_type="application/json"):
+        """One request: (status, JSON payload or None). Transport faults raise.
+
+        A bytes body is sent as it is; any other body is sent as JSON."""
         request = urllib.request.Request(self.base + path, method=method)
         if body is not None:
-            request.data = json.dumps(body).encode("utf-8")
-            request.add_header("Content-Type", "application/json")
+            request.data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+            request.add_header("Content-Type", content_type)
         if self.token:
             request.add_header("Authorization", f"Bearer {self.token}")
         try:
@@ -191,22 +205,27 @@ class WebUI:
         self.token = token
         self.name = payload.get("name") if isinstance(payload.get("name"), str) else ""
 
-    def call(self, method: str, path: str):
-        """Retried up to RETRIES times, signing in again once on 401; None for 404."""
+    def call(self, method: str, path: str, body=None, content_type="application/json"):
+        """Retried up to RETRIES times, signing in again once on 401; None for 404.
+
+        A POST without a body sends {}."""
+        if body is None and method == "POST":
+            body = {}
         detail = ""
         signed_in = False
         for attempt in range(RETRIES + 1):
             if attempt:
                 time.sleep(RETRY_SECONDS)
             try:
-                status, payload = self.exchange(method, path, {} if method == "POST" else None)
+                status, payload = self.exchange(method, path, body, content_type=content_type)
             except (OSError, http.client.HTTPException, ValueError) as error:
                 detail = describe(error)
                 continue
             if status == 200:
                 return payload
             if status == 404:
-                # WebUI 6b95a4995 answers an unknown chat with 401; this branch is defensive.
+                # The file calls give a 404 its own reason. WebUI 6b95a4995 answers an unknown
+                # chat with 401, so for chats this branch is defensive.
                 return None
             detail = f"HTTP {status}"
             if status == 401:
@@ -218,6 +237,34 @@ class WebUI:
 
     def get(self, path: str):
         return self.call("GET", path)
+
+    def upload(self, name: str, content: bytes, content_type: str) -> dict:
+        """WebUI's answer, given before it has processed the file; its id is a plain UUID."""
+        boundary = uuid.uuid4().hex
+        head = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+                f"Content-Type: {content_type}\r\n\r\n")
+        body = head.encode("ascii") + content + f"\r\n--{boundary}--\r\n".encode("ascii")
+        answer = self.call("POST", UPLOAD_PATH, body, f"multipart/form-data; boundary={boundary}")
+        file_id = answer.get("id") if isinstance(answer, dict) else None
+        if not isinstance(file_id, str) or not CHAT_ID.fullmatch(file_id):
+            raise CallFailed(f"POST {UPLOAD_PATH}: no file id")
+        return answer
+
+    def processed(self, name: str, file_id: str) -> str:
+        """Poll until WebUI has processed the file; its final status, completed or failed."""
+        path = f"/api/v1/files/{file_id}/process/status"
+        deadline = time.monotonic() + PROCESS_WAIT_SECONDS
+        while True:
+            answer = self.get(path)
+            status = answer.get("status") if isinstance(answer, dict) else None
+            if not isinstance(status, str):
+                raise CallFailed(f"GET {path}: no status")
+            if status in ("completed", "failed"):
+                return status
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise CallFailed(f"attachment {name} was not processed within {PROCESS_WAIT_SECONDS} s")
+            time.sleep(min(RETRY_SECONDS, left))
 
     def find_chat(self, user_message_id: str, since: int) -> str | None:
         """The chat updated since `since` whose history holds the user message."""
@@ -395,6 +442,24 @@ def take_lock(root: Path) -> int:
     return descriptor
 
 
+def read_attachment(name: str) -> bytes:
+    """The bytes of a non-empty regular file in FIXTURES_PATH; anything else raises OSError."""
+    # O_NONBLOCK: opening a FIFO must not wait for a writer.
+    source = os.open(FIXTURES_PATH / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(source)
+        if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
+            raise OSError("not a non-empty regular file")
+        # The finally below closes the descriptor, also when open() itself fails.
+        with open(source, "rb", closefd=False) as stream:
+            content = stream.read()
+    finally:
+        os.close(source)
+    if len(content) != info.st_size:
+        raise OSError("the file changed while it was read")
+    return content
+
+
 def utc(epoch: float) -> str:
     return datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).strftime(TIMESTAMP)
 
@@ -409,6 +474,7 @@ class Driver:
         self.webui = WebUI(os.environ["EVAL_WEBUI_PORT"], stack["ADMIN_EMAIL"], stack["ADMIN_PASSWORD"],
                            redactor)
         self.context: dict = {}
+        self.attachments: dict[str, bytes] = {}
         self.stopped = False
         payload = json.loads(REQUESTS_PATH.read_text(encoding="utf-8"))
         self.requests = {request["id"]: request for request in payload["requests"]}
@@ -427,6 +493,30 @@ class Driver:
         return result.returncode, result.stdout.strip()
 
     def plan(self) -> list[tuple[dict, int]]:
+        """The selected (request, repetition) pairs, once every attachment they name has been read."""
+        selected = self.select()
+        for request, _repetition in selected:
+            self.load_attachments(request)
+        return selected
+
+    def load_attachments(self, request: dict):
+        """Keep the bytes of the request's attachments; nothing reads the fixtures after the plan."""
+        if "attachments" not in request:
+            return
+        names = request["attachments"]
+        if not (isinstance(names, list) and names
+                and all(isinstance(name, str) and ATTACHMENT.fullmatch(name) for name in names)
+                and len(set(names)) == len(names)):
+            raise Refusal(f"request {request['id']} has invalid attachments")
+        for name in names:
+            if name not in self.attachments:
+                try:
+                    self.attachments[name] = read_attachment(name)
+                except OSError:
+                    raise Refusal(f"request {request['id']}: attachment {name} is missing, "
+                                  "empty or unreadable") from None
+
+    def select(self) -> list[tuple[dict, int]]:
         report = self.args.phase in REPORT_PHASES
         if self.args.request is None:
             if self.args.repetition is not None:
@@ -615,7 +705,7 @@ class Driver:
             "chat_id": None, "release": None, "webui_image_id": None, "models": None,
             "started_at": None, "elapsed_seconds": None, "outcome": "failed",
             "failure_class": "infra", "failure_reason": None, "check": None, "counts": None,
-            "mp4": [], "skipped_outputs": [],
+            "mp4": [], "skipped_outputs": [], "attachments": None,
         }
         manifest.update(fields)
         if manifest["failure_reason"] is not None:
@@ -646,16 +736,38 @@ class Driver:
                 self.append_ledger(chat_id)
                 ledger.append(chat_id)
             self.manifest(run_dir, run_dir.parent.name, int(match[1]), int(match[2]), chat_id=chat_id,
-                          started_at=pending.get("started_at"), failure_reason="driver interrupted")
+                          started_at=pending.get("started_at"), failure_reason="driver interrupted",
+                          attachments=pending.get("attachments"))
             self.redactor.say(f"eval: {run_dir.relative_to(self.root)} failed infra: driver interrupted")
 
-    def body(self, prompt: str, user_message_id: str, assistant_id: str, now: int) -> dict:
+    def attach(self, pending: dict, run_dir: Path) -> list[dict]:
+        """Upload each attachment of pending in order; the items WebUI's client would send."""
+        items = []
+        for entry in pending["attachments"]:
+            name = entry["name"]
+            content, content_type = self.attachments[name], ATTACHMENT_TYPES[Path(name).suffix]
+            answer = self.webui.upload(name, content, content_type)
+            # Recorded before any other call: recovery can only name an id that is on disk.
+            file_id = entry["file_id"] = answer["id"]
+            self.redactor.write_json(run_dir / "pending.json", pending)
+            status = self.webui.processed(name, file_id)
+            if status == "failed":
+                # The client also sends the file, after a warning.
+                self.redactor.say(f"eval: attachment {name}: WebUI could not process it", sys.stderr)
+            items.append({"type": "file", "file": {**answer, "data": {"status": status}}, "id": file_id,
+                          "url": file_id, "name": name, "status": "uploaded", "size": len(content),
+                          "error": "", "itemId": str(uuid.uuid4()), "content_type": content_type})
+        return items
+
+    def body(self, prompt: str, files: list[dict], user_message_id: str, assistant_id: str,
+             now: int) -> dict:
+        """The completion request; WebUI reads the files of the chat and of the user message separately."""
         local = datetime.datetime.fromtimestamp(now, SHANGHAI)
         return {
             "stream": True,
             "model": MODEL,
             "params": {},
-            "files": [],
+            "files": files,
             "filter_ids": [VIDEO_FILTER],
             "tool_ids": [],
             "tool_servers": [],
@@ -678,7 +790,8 @@ class Driver:
             "message_ids": [{"model_id": MODEL, "message_id": assistant_id, "modelIdx": 0}],
             "parent_id": None,
             "user_message": {"id": user_message_id, "parentId": None, "childrenIds": [assistant_id],
-                             "role": "user", "content": prompt, "timestamp": now, "models": [MODEL]},
+                             "role": "user", "content": prompt, "timestamp": now, "models": [MODEL],
+                             **({"files": files} if files else {})},
             "background_tasks": {"title_generation": True, "tags_generation": True,
                                  "follow_up_generation": True},
         }
@@ -829,13 +942,16 @@ class Driver:
         run_dir.mkdir(mode=0o700)
         now = int(time.time())
         user_message_id, assistant_id = str(uuid.uuid4()), str(uuid.uuid4())
-        pending = {"user_message_id": user_message_id, "started_at": utc(now)}
+        pending = {"user_message_id": user_message_id, "started_at": utc(now),
+                   "attachments": [{"name": name, "sha256": hashlib.sha256(self.attachments[name]).hexdigest(),
+                                    "file_id": None} for name in request.get("attachments", [])]}
         self.redactor.write_json(run_dir / "pending.json", pending)
-        body = self.body(request["prompt"], user_message_id, assistant_id, now)
         started = time.monotonic()
         chat_id, message, failure = None, None, None
         self.stopped = False
         try:
+            files = self.attach(pending, run_dir)
+            body = self.body(request["prompt"], files, user_message_id, assistant_id, now)
             chat_id = self.webui.submit(body, user_message_id, now)
             self.append_ledger(chat_id)
             pending["chat_id"] = chat_id
@@ -858,7 +974,8 @@ class Driver:
             run_dir, request["id"], repetition, number, chat_id=chat_id, started_at=pending["started_at"],
             elapsed_seconds=round(time.monotonic() - started, 3), outcome=outcome,
             failure_class=failure_class, failure_reason=reason, counts=counts(message), mp4=mp4,
-            skipped_outputs=skipped, check=None if message is None else kit_check(message), **self.context)
+            skipped_outputs=skipped, check=None if message is None else kit_check(message),
+            attachments=pending["attachments"], **self.context)
         line = f"eval: {run_dir.relative_to(self.root)} {outcome}"
         if failure_class:
             line += f" {failure_class}: " + re.sub(r"[\r\n]+", " ", manifest["failure_reason"])
