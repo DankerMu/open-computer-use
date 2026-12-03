@@ -11,6 +11,10 @@
 // (task 4.5): it is TRANSITION_FRAMES long, ends at the scene's end and
 // starts no earlier than the scene's last caption block ends. The renderer
 // reads the window from here, as each entry's exit, and never recomputes it.
+//
+// A report's scenes get report props (task 4.2): the one place a script
+// content becomes the props a report component draws, so the renderer, the
+// probe and the contact sheet show the same figures.
 
 import { escapeLine, fieldPath, playbackWhere } from "./script-schema.mjs";
 import { TRANSITION_FRAMES } from "./scene-timing.mjs";
@@ -179,15 +183,31 @@ function checkTransitions(pairs) {
   }
 }
 
-// script: as validateScript returns it. timeline: parsed from timeline.json.
-// Returns {index, where, kind, component, startFrame, durationInFrames,
-// exit, props} per scene. exit is the scene's transition window,
-// {startFrame, frames} with startFrame relative to the scene's start, or
-// null for the last scene. props holds the scene's content (absent for a
-// custom scene), its image name or null, and its timing with every frame
-// relative to the scene's start. Throws an Error naming where the two
-// disagree.
-export function explainerScenes(script, timeline) {
+// A report scene's props content (task 4.2), from its script content and
+// the items validateScript resolved: a key-number's {figure, label} becomes
+// {display, label}, the figure's display text as the data module gives it;
+// every other content passes unchanged. Throws, naming the scene, for a
+// figure the items lack.
+function reportContent(kind, content, items, where) {
+  if (kind !== "key-number") return content;
+  if (!Object.hasOwn(items, content.figure)) throw new Error(`${where}: content.figure ${content.figure} has no resolved data item`);
+  return { display: items[content.figure].display, label: content.label };
+}
+
+// script: as validateScript returns it (a report's playback copy).
+// timeline: parsed from timeline.json. items: a report's items as
+// validateScript resolves them; the renderer and the probe pass them, and a
+// report's contents then reach its components as report props
+// (reportContent). Callers that read only frames, images and timing leave
+// it out, and an explainer's is ignored. Returns {index, where, kind,
+// component, startFrame, durationInFrames, exit, props} per scene. exit is
+// the scene's transition window, {startFrame, frames} with startFrame
+// relative to the scene's start, or null for the last scene. props holds
+// the scene's content (absent for a custom scene), its image name or null,
+// and its timing with every frame relative to the scene's start. Throws an
+// Error naming where the two disagree.
+export function explainerScenes(script, timeline, items) {
+  const reportItems = script.preset === "report" && items !== undefined ? items : null;
   return checkAgreement(script, timeline).map(([scene, { scene: source, index, where }]) => {
     const start = scene.startFrame;
     const durationInFrames = scene.endFrame - start;
@@ -200,7 +220,8 @@ export function explainerScenes(script, timeline) {
     };
     const exit = scene.transitionOut === null ? null : { startFrame: scene.transitionOut.startFrame - start, frames: scene.transitionOut.frames };
     const custom = source.kind === "custom";
-    const props = custom ? { image: source.image ?? null, timing } : { content: source.content, image: source.image ?? null, timing };
+    const content = reportItems === null || custom ? source.content : reportContent(source.kind, source.content, reportItems, where);
+    const props = custom ? { image: source.image ?? null, timing } : { content, image: source.image ?? null, timing };
     return { index, where, kind: source.kind, component: custom ? source.component : null, startFrame: start, durationInFrames, exit, props };
   });
 }

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: FSL-1.1-Apache-2.0
 // Copyright (c) 2025 Open Computer Use Contributors
 //
-// Theme tokens of the kit: one theme, `light`, the explainer's pick
-// recorded in gallery/approvals.json (task 4.6). The kit's colours live only
-// here, in Onda's 12 `Brand` slots, so `brandToCssVars` re-skins the Onda
-// primitives from them. Fonts name only the family the workspace image
-// installs. Springs are Onda's own objects.
+// Theme tokens of the kit: `light`, the explainer's pick recorded in
+// gallery/approvals.json (task 4.6), and the report's two theme candidates
+// (task 4.2), `report-light` and `report-dark`, until the user picks one in
+// the report gallery. The kit's colours live only here, in Onda's 12 `Brand`
+// slots, so `brandToCssVars` re-skins the Onda primitives from them. Every
+// theme shares the canvas, safe area, type, spacing and motion below. Fonts
+// name only the family the workspace image installs. Springs are Onda's own
+// objects.
 
 import {SPRING_SMOOTH, SPRING_SNAPPY} from './onda/motion.ts';
 
@@ -51,6 +54,52 @@ export const themes = {
 		spacing,
 		motion,
 	},
+	// A business report on a cool paper ground: navy text and a corporate
+	// navy accent.
+	'report-light': {
+		canvas,
+		safeArea,
+		brand: {
+			bg: '#F3F5F8',
+			surface: '#FFFFFF',
+			surface2: '#E4E9F0',
+			border: '#CCD4DF',
+			borderLit: '#9AA7B8',
+			text: '#0F1E33',
+			dim: '#41506A',
+			faint: '#64718A',
+			accent: '#1A4E8C',
+			accentSoft: 'rgba(26, 78, 140, 0.1)',
+			fontDisplay: FONT,
+			fontBody: FONT,
+		},
+		type,
+		spacing,
+		motion,
+	},
+	// A business report on a deep navy ground: near-white text and an amber
+	// accent for its figures.
+	'report-dark': {
+		canvas,
+		safeArea,
+		brand: {
+			bg: '#0E1726',
+			surface: '#16233A',
+			surface2: '#1F2F4A',
+			border: '#2C3E5C',
+			borderLit: '#46597A',
+			text: '#F2F5FA',
+			dim: '#B7C2D3',
+			faint: '#8C9AB0',
+			accent: '#F2B544',
+			accentSoft: 'rgba(242, 181, 68, 0.16)',
+			fontDisplay: FONT,
+			fontBody: FONT,
+		},
+		type,
+		spacing,
+		motion,
+	},
 };
 
 // The one theme of the explainer, the user's pick recorded in
@@ -61,7 +110,8 @@ export const KIT_THEME = themes.light;
 type Theme = (typeof themes)[keyof typeof themes];
 
 // Each preset's pick, as gallery/approvals.json records it (the gate tests
-// bind the two). The report has none until task 4.2.
+// bind the two). The report has none until the user picks one of its theme
+// candidates (task 4.2, stage 2).
 const PICKS: Record<string, Theme> = {explainer: KIT_THEME};
 
 // The theme a preset renders and is checked with.

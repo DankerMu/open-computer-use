@@ -16,7 +16,7 @@ type Props = Record<string, unknown>;
 
 const [candidate] = candidates;
 const [sample] = candidate.samples;
-const Placeholder = (components as Record<string, React.ComponentType<Props>>)[candidate.id];
+const Placeholder = (components.explainer as Record<string, React.ComponentType<Props>>)[candidate.id];
 
 const Unframed = () => <Placeholder content={sample.content} image={sample.image} timing={sample.timing} theme={themes.light} />;
 

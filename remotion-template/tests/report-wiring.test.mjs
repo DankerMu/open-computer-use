@@ -272,11 +272,11 @@ test("kit voice reads the playback copy: the first chapter block is expanded, wi
 test("layout refuses a report kind without scene timing, and kit timeline turns that into a refusal", async (t) => {
   const playback = reportPlayback();
   const blocks = blockStems(playback).map((entry) => ({ ...entry, samples: REPORT_BLOCK_SAMPLES }));
-  assert.throws(() => layout(playback, blocks), { name: "RangeError", message: "no scene timing for kind cover" });
+  assert.throws(() => layout(playback, blocks), { name: "RangeError", message: "no scene timing for kind trend" });
   const root = reportProject(t);
   voiceFiles(root, blocks.map((entry) => entry.stem));
   const result = await kit(["timeline"], root, CANDIDATE_IO);
-  assert.deepEqual(result, { code: 1, out: "", err: "kit timeline: no scene timing for kind cover\n" });
+  assert.deepEqual(result, { code: 1, out: "", err: "kit timeline: no scene timing for kind trend\n" });
   assert.equal(existsSync(join(root, "timeline.json")), false);
   assert.equal(existsSync(join(root, "public", "narration.wav")), false);
 });

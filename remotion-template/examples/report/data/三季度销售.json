@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "source": {
+    "file": "三季度销售.csv",
+    "sheet": null,
+    "sha256": "4c43938f9502ddeb75daea69e75f74e71e428e537b7b8b4ab9a179d176dbe1f5"
+  },
+  "label_header": "地区",
+  "columns": [
+    "销售额",
+    "完成率"
+  ],
+  "rows": [
+    {
+      "label": "华东",
+      "cells": [
+        {
+          "value": 630,
+          "text": "630",
+          "unit": ""
+        },
+        {
+          "value": 96,
+          "text": "96",
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "label": "华南",
+      "cells": [
+        {
+          "value": 380,
+          "text": "380",
+          "unit": ""
+        },
+        {
+          "value": 91,
+          "text": "91",
+          "unit": "%"
+        }
+      ]
+    },
+    {
+      "label": "华北",
+      "cells": [
+        {
+          "value": 250,
+          "text": "250",
+          "unit": ""
+        },
+        {
+          "value": 85,
+          "text": "85",
+          "unit": "%"
+        }
+      ]
+    }
+  ]
+}

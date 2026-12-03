@@ -305,15 +305,16 @@ function unwrappableReason(scenes, message) {
 }
 
 // Writes src/custom/index.ts, then probes every scene through the kit's own
-// KitProbe at its entrance end, midpoint and pre-exit frames.
-export async function probeRule(root, script, timeline, { probe, theme }) {
+// KitProbe at its entrance end, midpoint and pre-exit frames, with the props
+// the renderer gives it (a report's items make them report props).
+export async function probeRule(root, script, timeline, { probe, theme, items }) {
   try {
     await writeCustomIndex(root, script);
   } catch (thrown) {
     if (thrown instanceof Refusal) return [`custom index: ${thrown.message}`];
     throw thrown;
   }
-  const scenes = explainerScenes(script, timeline);
+  const scenes = explainerScenes(script, timeline, items);
   const targets = scenes.map(({ where, kind, durationInFrames, exit, props }) => ({
     id: where,
     scene: kind,
@@ -370,7 +371,7 @@ async function snapshot(state) {
 // Renders the sheet to contact.next.png; a thrown error is the reason, and
 // leaves no next sheet.
 async function sheetRule(state) {
-  const tiles = sheetTiles(explainerScenes(state.script, state.timeline));
+  const tiles = sheetTiles(explainerScenes(state.script, state.timeline, state.items));
   const output = join(state.root, SHEET_NEXT);
   try {
     // The Explainer's input props, as kit render passes them.

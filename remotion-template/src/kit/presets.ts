@@ -15,8 +15,8 @@ export const DEFAULT_PRESET = 'explainer';
 
 export const PRESETS: Record<string, Preset> = {
 	explainer: {idPrefix: '', themeId: 'theme', requiredKinds: ['hook', 'summary', 'end-card'], themeCandidates: ['light']},
-	// No report kind and no report theme yet: task 4.2 adds the candidates.
-	report: {idPrefix: 'report:', themeId: 'report:theme', requiredKinds: ['cover', 'summary', 'end-card'], themeCandidates: []},
+	// The report's two theme candidates (task 4.2); its pick replaces them.
+	report: {idPrefix: 'report:', themeId: 'report:theme', requiredKinds: ['cover', 'summary', 'end-card'], themeCandidates: ['report-light', 'report-dark']},
 };
 
 // The approval id of a preset's kind: the id its page exports.

@@ -7,7 +7,9 @@
 // 24-character question (the schema's maximum), and `overflow`, another
 // 24-character question that the fixture component places at x = 1800. The
 // component tells the two apart by OVERFLOW_QUESTION, because a sample's
-// props are only {content, image, timing, theme}.
+// props are only {content, image, timing, theme}. Its catalogs give the
+// explainer the placeholder and the report nothing, the shape of
+// src/kit/gallery/catalog.ts's (task 4.2).
 
 import type {Candidate} from './catalog-rules.ts';
 
@@ -36,3 +38,5 @@ export const candidates: Candidate[] = [
 		],
 	},
 ];
+
+export const catalogs: Record<string, Candidate[]> = {explainer: candidates, report: []};

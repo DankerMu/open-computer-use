@@ -1056,5 +1056,5 @@ test("explainerInputProps: a report's parsed files and its tables, an explainer'
 
 test("timeline: a report kind without scene timing is the one reason, with no length reason", () => {
   const playback = reportPlayback();
-  assert.deepEqual(timelineRule(playback, text(reportTimeline(playback))), { reasons: ["no scene timing for kind cover"], timeline: null });
+  assert.deepEqual(timelineRule(playback, text(reportTimeline(playback))), { reasons: ["no scene timing for kind trend"], timeline: null });
 });

@@ -165,7 +165,7 @@ test("new creates the project from the template sources with a node_modules link
   assert.deepEqual(result, { code: 0, out: `${target}\n`, err: "" });
   assert.deepEqual(readdirSync(box.videos), ["water-cycle"]);
   const expected = readdirSync(box.template)
-    .filter((name) => !["node_modules", "tests", "out", "gallery"].includes(name))
+    .filter((name) => !["node_modules", "tests", "out", "gallery", "examples"].includes(name))
     .sort();
   assert.deepEqual(readdirSync(target).sort(), [...expected, "node_modules"].sort());
   for (const name of expected) assert.deepEqual(tree(join(target, name)), tree(join(box.template, name)), name);
@@ -195,6 +195,70 @@ test("new leaves out the gallery: the template has gallery/approvals.json, the p
   const target = join(box.videos, "no-gallery");
   assert.ok(existsSync(join(target, "script.json")));
   assert.equal(existsSync(join(target, "gallery")), false);
+});
+
+// --- new --preset (task 4.2) -------------------------------------------------
+
+// The template's files a project copies: all but node_modules, tests, out,
+// gallery and examples.
+const copiedNames = (template) =>
+  readdirSync(template)
+    .filter((name) => !["node_modules", "tests", "out", "gallery", "examples", ".kit"].includes(name))
+    .sort();
+
+test("new --preset report copies the template as without it, then writes the example's script.json and data/; examples/ is not copied", async (t) => {
+  const box = sandbox(t);
+  const example = join(box.template, "examples", "report");
+  assert.ok(lstatSync(join(example, "script.json")).isFile(), "the template has examples/report/script.json");
+  assert.ok(lstatSync(join(example, "data")).isDirectory(), "the template has examples/report/data/");
+  for (const [name, argv] of [["q3-report", ["new", "q3-report", "--preset", "report"]], ["first", ["new", "--preset", "report", "first"]]]) {
+    const result = await kit(argv, box.template, box);
+    const target = join(box.videos, name);
+    assert.deepEqual(result, { code: 0, out: `${target}\n`, err: "" }, argv.join(" "));
+    assert.deepEqual(readdirSync(target).sort(), [...copiedNames(box.template), "data", "node_modules"].sort(), name);
+    assert.equal(existsSync(join(target, "examples")), false, name);
+    assert.deepEqual(readFileSync(join(target, "script.json")), readFileSync(join(example, "script.json")), name);
+    assert.deepEqual(tree(join(target, "data")), tree(join(example, "data")), name);
+    for (const file of copiedNames(box.template).filter((file) => file !== "script.json")) {
+      assert.deepEqual(tree(join(target, file)), tree(join(box.template, file)), `${name}: ${file}`);
+    }
+    assert.equal(JSON.parse(readFileSync(join(target, "script.json"), "utf8")).preset, "report", name);
+  }
+});
+
+test("new --preset with any other value exits 2 with one stderr line naming it and report, and creates nothing", async (t) => {
+  const box = sandbox(t);
+  for (const [argv, value] of [
+    [["new", "demo", "--preset", "course"], "course"],
+    [["new", "--preset", "course", "demo"], "course"],
+    [["new", "demo", "--preset", "Report"], "Report"],
+    [["new", "demo", "--preset", ""], ""],
+  ]) {
+    const result = await kit(argv, box.template, box);
+    assert.deepEqual(result, { code: 2, out: "", err: `kit new: unknown preset ${JSON.stringify(value)}; use --preset report\n` }, argv.join(" "));
+  }
+  assert.equal(existsSync(box.videos), false);
+});
+
+// Characterization (green before task 4.2 too): no option gives the
+// template's example script and no data/.
+test("new without --preset gives today's explainer project: the template's script.json, no data/ and no examples/", async (t) => {
+  const box = sandbox(t);
+  const result = await kit(["new", "plain"], box.template, box);
+  assert.equal(result.code, 0, result.err);
+  const target = join(box.videos, "plain");
+  assert.deepEqual(readFileSync(join(target, "script.json")), readFileSync(join(box.template, "script.json")));
+  assert.equal(existsSync(join(target, "data")), false);
+  assert.equal(existsSync(join(target, "examples")), false);
+});
+
+test("new --preset explainer gives the same project as no option, byte for byte", async (t) => {
+  const box = sandbox(t);
+  const plain = await kit(["new", "plain"], box.template, box);
+  assert.equal(plain.code, 0, plain.err);
+  const named = await kit(["new", "named", "--preset", "explainer"], box.template, box);
+  assert.deepEqual(named, { code: 0, out: `${join(box.videos, "named")}\n`, err: "" });
+  assert.deepEqual(tree(join(box.videos, "named")), tree(join(box.videos, "plain")));
 });
 
 test("new accepts an existing empty target directory", async (t) => {

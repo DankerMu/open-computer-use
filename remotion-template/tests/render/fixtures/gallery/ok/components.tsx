@@ -6,7 +6,9 @@
 // renders a 200×100 box at (96, 54) in THEME.accent, which reads the brand's
 // CSS variable, so its pixels show whether KitFrame applied the theme; and
 // the question through wrapLines at body size, marked, with its top-left
-// corner at (96, 400), or at (1800, 400) for the overflow sample.
+// corner at (96, 400), or at (1800, 400) for the overflow sample. One map
+// per preset, as src/kit/gallery/components.tsx (task 4.2): the explainer's
+// holds the placeholder, the report's nothing.
 
 import React from 'react';
 import {THEME} from '../onda/tokens.ts';
@@ -39,4 +41,4 @@ const Placeholder = ({content, theme}: {content: {question: string}; theme: Them
 	</>
 );
 
-export const components = {placeholder: Placeholder};
+export const components = {explainer: {placeholder: Placeholder}, report: {}};

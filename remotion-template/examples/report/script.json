@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "preset": "report",
+  "title": "销售部第三季度工作汇报",
+  "music": "none",
+  "data": [
+    { "id": "sales", "label": "三季度销售额", "unit": "万元", "value": "1260", "quote": "三季度销售额1260万元" },
+    { "id": "sales_ly", "label": "去年同期销售额", "unit": "万元", "value": "1068", "quote": "去年同期销售额1068万元" },
+    { "id": "sales_growth", "label": "销售额同比增长", "unit": "%", "derive": { "op": "growth", "of": ["sales", "sales_ly"] } },
+    { "id": "east", "label": "华东销售额", "unit": "万元", "from": { "table": "三季度销售", "row": "华东", "column": "销售额" } },
+    { "id": "east_share", "label": "华东销售额占比", "unit": "%", "derive": { "op": "ratio", "of": ["east", "sales"] } },
+    { "id": "east_rate", "label": "华东计划完成率", "unit": "%", "from": { "table": "三季度销售", "row": "华东", "column": "完成率" } },
+    { "id": "collection", "label": "回款率", "unit": "%", "value": "93", "quote": "回款率93%" },
+    { "id": "collection_ly", "label": "去年同期回款率", "unit": "%", "value": "88", "quote": "去年同期回款率88%" },
+    { "id": "collection_pp", "label": "回款率提升", "unit": "个百分点", "derive": { "op": "pp-diff", "of": ["collection", "collection_ly"] } }
+  ],
+  "hook": {
+    "kind": "cover",
+    "narration": [["销售部第三季度工作汇报", "向大家汇报本季度的业绩"]],
+    "content": { "title": "销售部第三季度工作汇报", "subject": "销售部", "period": "2026年第三季度" }
+  },
+  "chapters": [
+    {
+      "name": "总体业绩",
+      "scenes": [
+        {
+          "kind": "key-number",
+          "narration": [["三季度销售额{sales}", "去年同期为{sales_ly}"]],
+          "content": { "figure": "sales", "label": "三季度销售额" }
+        },
+        {
+          "kind": "key-number",
+          "narration": [["销售额同比增长{sales_growth}", "增长势头良好"]],
+          "content": { "figure": "sales_growth", "label": "销售额同比增长" }
+        }
+      ]
+    },
+    {
+      "name": "区域表现",
+      "scenes": [
+        {
+          "kind": "key-number",
+          "narration": [["华东销售额{east}", "占全部销售额的{east_share}"], ["继续领跑各个区域"]],
+          "content": { "figure": "east", "label": "华东销售额" }
+        },
+        {
+          "kind": "key-number",
+          "narration": [["华东计划完成率{east_rate}", "完成情况较好"]],
+          "content": { "figure": "east_rate", "label": "华东计划完成率" }
+        }
+      ]
+    },
+    {
+      "name": "回款情况",
+      "scenes": [
+        {
+          "kind": "key-number",
+          "narration": [["回款率达到{collection}", "比去年同期提升{collection_pp}"]],
+          "content": { "figure": "collection", "label": "三季度回款率" }
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "kind": "summary",
+    "narration": [["回顾本季度的业绩", "销售额{sales}", "同比增长{sales_growth}"], ["回款率达到{collection}"]],
+    "content": { "points": ["销售额{sales}", "同比增长{sales_growth}", "华东销售额{east}", "回款率{collection}"] }
+  },
+  "endCard": {
+    "kind": "end-card",
+    "narration": [["感谢大家的聆听"]],
+    "content": { "title": "谢谢观看", "subtitle": "销售部第三季度工作汇报" }
+  }
+}

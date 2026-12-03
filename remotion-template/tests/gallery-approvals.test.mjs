@@ -284,12 +284,13 @@ test("unknown approval ids are refused in the existing form", (t) => {
   }
 });
 
-test("report:theme is refused under the production table, whose report theme candidates are empty", (t) => {
+test("report:theme is refused under a table whose report theme candidates are empty", (t) => {
   const root = tree(t, {
     exports: { [R]: reportExport({ theme: null }) },
     entries: (d) => [entry(d, { id: "report:theme", decision: "light", export: R, export_sha256: d[R] })],
   });
-  refused(root, `${APPROVALS}: entries[0].decision is invalid`);
+  const empty = { ...TABLE, report: { ...TABLE.report, themeCandidates: [] } };
+  assert.throws(() => loadApprovals(root, empty), { message: `kit gallery: approvals: ${APPROVALS}: entries[0].decision is invalid` });
 });
 
 test("an export's preset: explainer is implied, an unknown one is refused", (t) => {
