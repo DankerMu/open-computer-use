@@ -463,7 +463,7 @@ const reportById = new Map(REPORT_ITEMS.map((item) => [item.id, item]));
 
 const reportProbed = once("report probe", () => {
   assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "key-number", "summary", "end-card"]);
-  assert.equal(REPORT_THEMES.length, 2, `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
+  assert.deepEqual(REPORT_THEMES, ["report-light"], `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
   const targets = REPORT_ITEMS.map((item) => ({
     id: item.id,
     scene: "gallery-sample",

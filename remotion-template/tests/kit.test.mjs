@@ -28,9 +28,12 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadApprovals } from "../bin/gallery-approvals.mjs";
+import { readTables } from "../bin/kit-io.mjs";
 import { IMAGE_NAME, validateScript } from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
 import { run } from "../bin/kit.mjs";
+import { schemaScenes } from "./schema-scenes.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const HOOK_STEM = "s1-0-0-4a7b077a";
@@ -259,6 +262,29 @@ test("new --preset explainer gives the same project as no option, byte for byte"
   const named = await kit(["new", "named", "--preset", "explainer"], box.template, box);
   assert.deepEqual(named, { code: 0, out: `${join(box.videos, "named")}\n`, err: "" });
   assert.deepEqual(tree(join(box.videos, "named")), tree(join(box.videos, "plain")));
+});
+
+// The report example after the user's report approvals (task 4.2, stage 2):
+// it validates under the production kind set, with the tables `new` wrote,
+// and uses each approved report kind whose report.schema.json scene object
+// does not require image: cover, key-number, summary and end-card.
+test("new --preset report: the project's script.json validates unchanged with its data/ and uses every approved image-free report kind", async (t) => {
+  const box = sandbox(t);
+  const made = await kit(["new", "r", "--preset", "report"], box.template, box);
+  assert.equal(made.code, 0, made.err);
+  const target = join(box.videos, "r");
+  const text = readFileSync(join(target, "script.json"), "utf8");
+  assert.equal(text, readFileSync(join(box.template, "examples", "report", "script.json"), "utf8"));
+  const result = validateScript(text, (await readTables(target)).tables);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const script = JSON.parse(text);
+  const kinds = new Set([script.hook, ...script.chapters.flatMap((chapter) => chapter.scenes), script.summary, script.endCard].map(({ kind }) => kind));
+  const scenes = schemaScenes(JSON.parse(readFileSync(join(target, "report.schema.json"), "utf8")));
+  const withImage = new Set(scenes.filter(({ required }) => required.includes("image")).map(({ kind }) => kind));
+  const approved = [...loadApprovals(TEMPLATE).presets.report.decisions].filter(([, decision]) => decision === "approve").map(([kind]) => kind);
+  const imageFree = approved.filter((kind) => !withImage.has(kind));
+  assert.deepEqual(imageFree, ["cover", "key-number", "summary", "end-card"]);
+  assert.deepEqual([...kinds].sort(), [...imageFree].sort());
 });
 
 test("new accepts an existing empty target directory", async (t) => {

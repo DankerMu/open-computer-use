@@ -670,10 +670,12 @@ test("runChecks: an injected theme wins over the one the script's preset selects
 // themeFor's raw throw; an injected theme still wins.
 test("themeRule: a report without a picked theme gives the theme reason, an explainer KIT_THEME, an injected theme itself", async () => {
   const { themeRule } = await import("../bin/check-rules.mjs");
-  assert.deepEqual(themeRule({ preset: "report" }), {
+  // The report has its pick (task 4.2); a test pick table without it gives the reason.
+  assert.deepEqual(themeRule({ preset: "report" }, undefined, { explainer: KIT_THEME }), {
     reasons: ["script: preset has no approved theme for report (limit report:theme approval)"],
     theme: undefined,
   });
+  assert.equal(themeRule({ preset: "report" }).theme, themes["report-light"]);
   assert.deepEqual(themeRule({}), { reasons: [], theme: KIT_THEME });
   assert.equal(themeRule({}).theme, KIT_THEME);
   const injected = { ...themes.light, brand: { ...themes.light.brand } };
@@ -1003,6 +1005,11 @@ const REPORT_TEXT = text(reportScript());
 const REPORT_NOT_APPROVED =
   "script: preset report is not approved yet (limit approved report:cover, report:summary, report:end-card and one report body kind)";
 const NO_THEME = "script: preset has no approved theme for report (limit report:theme approval)";
+// Since the report approvals (task 4.2), a kind set without a body kind and
+// a pick table without the report's reach the not-approved and no-theme
+// branches.
+const UNUSABLE_KINDS = ["cover", "summary", "end-card"];
+const NO_REPORT_PICK = { explainer: KIT_THEME };
 
 // The report fixture as stub files, with tables() resolving to the
 // fixture's tables and their bytes, or running `tables`. Built in each test,
@@ -1013,25 +1020,25 @@ function reportStub(tables) {
   return { ...stubFiles(files), tables: tables ?? (async () => ({ tables: TABLES, bytes })) };
 }
 
-test("schemaRule: a report passes with its playback copy and items; under the production set it is not approved", () => {
+test("schemaRule: a report passes with its playback copy and items; under an unusable kind set it is not approved", () => {
   const result = schemaRule(REPORT_TEXT, TABLES, REPORT_CANDIDATES);
   assert.deepEqual(Object.keys(result), ["reasons", "script", "items"]);
   assert.deepEqual(result.reasons, []);
   assert.deepEqual(result.script, reportPlayback());
   assert.equal(result.script.chapters[0].scenes[0].narration[0][0], "销售额1260万元");
   assert.deepEqual(Object.keys(result.items), ["sales", "sales_ly", "sales_growth", "east"]);
-  assert.deepEqual(schemaRule(REPORT_TEXT), { reasons: [REPORT_NOT_APPROVED], script: null });
+  assert.deepEqual(schemaRule(REPORT_TEXT, TABLES, UNUSABLE_KINDS), { reasons: [REPORT_NOT_APPROVED], script: null });
   assert.deepEqual(Object.keys(schemaRule(text(script))), ["reasons", "script"]);
 });
 
 test("runChecks: a report's stage 1 reads the tables, validates with the kind set and runs themeRule", async (t) => {
   const log = [];
   const options = { reportKinds: REPORT_CANDIDATES, files: reportStub(), probe: neverProbe, log: (line) => log.push(line) };
-  assert.deepEqual(await runChecks(customRoot(t), options), { reasons: [NO_THEME], pass: null });
+  assert.deepEqual(await runChecks(customRoot(t), { ...options, picks: NO_REPORT_PICK }), { reasons: [NO_THEME], pass: null });
   assert.deepEqual(log, stageLines(1));
   const themed = await runChecks(customRoot(t), { ...options, files: { ...reportStub(), text: async (path) => (path === "script.json" ? REPORT_TEXT : null) }, theme: KIT_THEME });
   assert.deepEqual(themed.reasons, [`timeline.json: missing or not JSON${HINT}`]);
-  assert.deepEqual((await runChecks(customRoot(t), { ...options, reportKinds: undefined })).reasons, [REPORT_NOT_APPROVED]);
+  assert.deepEqual((await runChecks(customRoot(t), { ...options, reportKinds: UNUSABLE_KINDS })).reasons, [REPORT_NOT_APPROVED]);
 });
 
 test("runChecks: a table refusal is stage 1's one reason", async (t) => {

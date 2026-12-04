@@ -182,9 +182,10 @@ test("a preset other than report gives exactly the preset error, with the candid
   }
 });
 
-test("a report under the production set or an unusable set gives exactly the not-approved error", () => {
+test("a report under an unusable set gives exactly the not-approved error; the production set accepts it", () => {
   const text = JSON.stringify(minimalReport());
-  assert.deepEqual(validateScript(text), { ok: false, errors: [NOT_APPROVED] });
+  // The production set is the approved one since task 4.2.
+  assert.equal(validateScript(text).ok, true);
   for (const reportKinds of [["cover", "summary", "end-card"], REPORT_CANDIDATES.filter((kind) => kind !== "summary")]) {
     assert.deepEqual(validateScript(text, TABLES, { reportKinds }), { ok: false, errors: [NOT_APPROVED] }, reportKinds.join(" "));
   }

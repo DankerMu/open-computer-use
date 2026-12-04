@@ -1,0 +1,403 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "preset": {
+      "type": "string",
+      "const": "report"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24,
+      "pattern": "^\\P{Cc}*$"
+    },
+    "music": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "description": "\"none\", or the id of a track in the music library."
+    },
+    "data": {
+      "minItems": 1,
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+            "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+          },
+          "unit": {
+            "type": "string",
+            "pattern": "^(?![\\s.．+\\p{Pd}−±])[^\\p{N}\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$"
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^\\P{Cc}*$"
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "table": {
+                "type": "string",
+                "minLength": 1
+              },
+              "row": {
+                "type": "string",
+                "minLength": 1
+              },
+              "column": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "table",
+              "row",
+              "column"
+            ],
+            "additionalProperties": false
+          },
+          "derive": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "sum",
+                  "diff",
+                  "product",
+                  "ratio",
+                  "growth",
+                  "pp-diff"
+                ]
+              },
+              "of": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                }
+              }
+            },
+            "required": [
+              "op",
+              "of"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "unit"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "hook": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "cover"
+        },
+        "narration": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+              "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+            }
+          }
+        },
+        "content": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+              "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+            },
+            "subject": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+              "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+            },
+            "period": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+              "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+            }
+          },
+          "required": [
+            "title",
+            "subject",
+            "period"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "narration",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "chapters": {
+      "minItems": 2,
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 6,
+            "pattern": "^\\P{Cc}*$"
+          },
+          "scenes": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "key-number"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(png|jpg|jpeg|webp)$"
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "figure": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      },
+                      "required": [
+                        "figure",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "scenes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "summary"
+        },
+        "narration": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+              "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+            }
+          }
+        },
+        "image": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(png|jpg|jpeg|webp)$"
+        },
+        "content": {
+          "type": "object",
+          "properties": {
+            "points": {
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+              }
+            }
+          },
+          "required": [
+            "points"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "narration",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "endCard": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "end-card"
+        },
+        "narration": {
+          "minItems": 0,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+              "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+            }
+          }
+        },
+        "image": {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(png|jpg|jpeg|webp)$"
+        },
+        "content": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+              "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+            },
+            "subtitle": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+              "description": "At most 24 characters after every {<id>} expands; a figure only as a placeholder."
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "voice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "generate_speech voice; empty or absent means the server's default voice.",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9._-]*$"
+        },
+        "instructions": {
+          "description": "generate_speech instructions, the same for every block.",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^\\P{Cc}*$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "version",
+    "preset",
+    "title",
+    "music",
+    "data",
+    "hook",
+    "chapters",
+    "summary",
+    "endCard"
+  ],
+  "additionalProperties": false,
+  "description": "Report video script, version 1: data items, a cover hook, 2–5 chapters, a summary and an end card. JSON Schema cannot express these rules, and validateScript enforces them: each data item has exactly one source (value with quote, from or derive) and resolves; every figure field and series names data; a figure in a report string is written only as a {<id>} placeholder, and each length is measured after the placeholders expand; a report holds no custom scene."
+}

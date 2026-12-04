@@ -5,8 +5,8 @@
 // [--preset <name>]`, run from a project root. One run reviews one preset
 // of src/kit/presets.ts, the explainer by default (issue #962). It renders
 // every sample of that preset's catalog and the theme sample in each of the
-// preset's theme candidates (the explainer's: only the user's pick, task
-// 4.6), each as a clip and its three probe frames, probes every item with
+// preset's theme candidates (only the user's pick: the explainer's since
+// task 4.6, the report's since task 4.2), each as a clip and its three probe frames, probes every item with
 // bin/probe.mjs, and writes gallery.json and a static index.html, both
 // naming the preset, whose export button gives the user's decisions. The
 // catalog is checked against the preset's schema, and every render and

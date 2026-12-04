@@ -245,7 +245,7 @@ const seamProbed = once("report seam probe", () => {
   );
 });
 const coverProbed = once("cover probe", () => {
-  assert.equal(REPORT_THEMES.length, 2, `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
+  assert.deepEqual(REPORT_THEMES, ["report-light"], `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
   return probeKit(
     REPORT_THEMES.map((name) =>
       target(coverId(name), "cover", { content: COVER, image: null, timing: KEY_TIMING, theme: themes[name] }, { durationInFrames: KEY_TIMING.durationInFrames, entranceFrames: COVER_E }),

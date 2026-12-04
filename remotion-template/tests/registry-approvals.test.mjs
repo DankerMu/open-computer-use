@@ -32,16 +32,17 @@
 // The gate is per preset (issue #962): the tests loop over the preset table
 // of src/kit/presets.ts, one row of tests per preset. The explainer row holds
 // the assertions above over the explainer view of loadApprovals. The report
-// row, until its first approvals (task 4.2), asserts that nothing of the
-// report ships: no report entry in approvals.json, no report theme, an empty
-// REPORT_KINDS, no report.schema.json, and no report-only kind in the schema
-// or the JSON Schema. The registry already holds cover, the report gallery's
-// candidate (stage 1 of task 4.2).
+// row holds the report's approved set (task 4.2, stage 2): the user's
+// decisions approve cover, key-number, summary and end-card and pick
+// report-light. REPORT_KINDS, the registry's report kinds (those whose entry
+// resolves to the report map's component), report.schema.json's kinds and
+// examples/report/script.json's image-free kinds each equal the approved
+// set, and approvals that drop a kind make each surface name it as extra.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,8 +63,11 @@ const EXPORTS = join(TEMPLATE, "gallery", "exports");
 const JSON_SCHEMA = join(TEMPLATE, "script.schema.json");
 const REPORT_JSON_SCHEMA = join(TEMPLATE, "report.schema.json");
 const EXAMPLE = join(TEMPLATE, "script.json");
-const APPROVALS = join(TEMPLATE, "gallery", "approvals.json");
+const REPORT_EXAMPLE = join(TEMPLATE, "examples", "report", "script.json");
 const CUSTOM = "custom";
+
+// A registry entry's `components.<map>['<key>']` target.
+const TARGET = /^components\.([a-z]+)\['([a-z0-9-]+)'\]$/;
 
 // The entries of the `registry` literal in registry.ts, one per kind.
 function registryEntries() {
@@ -78,6 +82,8 @@ function registryEntries() {
 
 // The kind of a registry entry: its key, without quotes.
 const entryKind = (entry) => entry.slice(0, entry.indexOf(":")).trim().replace(/^'(.*)'$/, "$1");
+// Each registry entry's value, by its kind.
+const registryTargets = () => new Map(registryEntries().map((entry) => [entryKind(entry), entry.slice(entry.indexOf(":") + 1).trim()]));
 // The registry's explainer entries: every one but custom and those that read
 // the report map.
 const explainerEntries = () => registryEntries().filter((entry) => entry !== "custom: CustomScene" && !entry.includes("components.report["));
@@ -124,9 +130,9 @@ function skillKinds() {
   });
 }
 
-// The kinds whose latest decision in a preset's view is approve.
-const approvedOf = (preset) =>
-  [...loadApprovals(TEMPLATE).presets[preset].decisions].filter(([, decision]) => decision === "approve").map(([kind]) => kind);
+// The kinds whose latest decision in a preset's view at root is approve.
+const approvedOf = (preset, root = TEMPLATE) =>
+  [...loadApprovals(root).presets[preset].decisions].filter(([, decision]) => decision === "approve").map(([kind]) => kind);
 const approvedSet = () => approvedOf("explainer");
 
 // One line per kind a surface has but `expected` lacks (extra), and per kind
@@ -296,38 +302,93 @@ const EXPLAINER_ROW = [
   }],
 ];
 
-// The kinds of the report's table row that are not explainer kinds: today
-// `cover`. Task 4.2 registers them with the report branch.
-const reportOnlyKinds = () => PRESETS.report.requiredKinds.filter((kind) => !Object.hasOwn(LIMITS.content, kind));
+// The user's report decisions (gallery/exports/2026-12-04-report-batch-a.json):
+// the approved kinds in catalog order, and the theme pick.
+const REPORT_APPROVED = ["cover", "key-number", "summary", "end-card"];
+const REPORT_PICK = "report-light";
 
-// The report row before any report approval (task 4.2, stage 1). The
-// registry already holds cover, the candidate the report gallery renders;
-// nothing else of the report ships.
+// The registry's report kinds: each kind whose registry entry resolves,
+// through the map it names, to the report map's identifier for that kind.
+function registryReportKinds() {
+  const maps = componentMaps();
+  return [...registryTargets()]
+    .filter(([kind, entry]) => {
+      const target = TARGET.exec(entry);
+      return target !== null && Object.hasOwn(maps.report, kind) && maps[target[1]]?.[target[2]] === maps.report[kind];
+    })
+    .map(([kind]) => kind);
+}
+
+// The kinds of a script's scenes, in script order.
+const scriptKinds = (script) => [script.hook, ...script.chapters.flatMap((chapter) => chapter.scenes), script.summary, script.endCard].map(({ kind }) => kind);
+
+// The report's approved-set binding: the report kinds the approvals at root
+// approve against the kit's own surfaces, one line per kind a surface has
+// too many or lacks, or lists more than once. The example is held to the
+// approved kinds whose report.schema.json scene object does not require
+// image.
+async function reportBinding(root) {
+  const approved = approvedOf("report", root);
+  const { REPORT_KINDS } = await import("../bin/script-schema.mjs");
+  const scenes = schemaScenes(JSON.parse(readFileSync(REPORT_JSON_SCHEMA, "utf8")));
+  const withImage = new Set(scenes.filter(({ required }) => required.includes("image")).map(({ kind }) => kind));
+  const surfaces = [
+    ["the schema (REPORT_KINDS)", REPORT_KINDS],
+    ["the registry", registryReportKinds()],
+    ["the JSON Schema (report.schema.json)", scenes.map(({ kind }) => kind)],
+  ];
+  return [
+    ...surfaces.flatMap(([surface, kinds]) => [...differences(surface, kinds, approved), ...repeats(surface, kinds)]),
+    ...differences("examples/report/script.json", scriptKinds(JSON.parse(readFileSync(REPORT_EXAMPLE, "utf8"))), approved.filter((kind) => !withImage.has(kind))),
+  ];
+}
+
+// A temporary root holding one report export and the approvals entries
+// linking it: every kind of REPORT_APPROVED approved but `dropped`, which
+// is dropped, and the theme pick.
+function dropRoot(t, dropped) {
+  const root = mkdtempSync(join(tmpdir(), "report-drop-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "gallery", "exports"), { recursive: true });
+  const file = "gallery/exports/report-drop.json";
+  const decisions = REPORT_APPROVED.map((kind) => ({ id: `report:${kind}`, decision: kind === dropped ? "drop" : "approve" }));
+  const body = `${JSON.stringify({ version: 1, preset: "report", page: "ab".repeat(32), reviewer: "R", date: "2026-12-04", decisions, theme: REPORT_PICK }, null, 2)}\n`;
+  writeFileSync(join(root, file), body);
+  const link = { reviewer: "R", date: "2026-12-04", export: file, export_sha256: createHash("sha256").update(body).digest("hex") };
+  const entries = [...decisions.map((decision) => ({ ...decision, ...link })), { id: "report:theme", decision: REPORT_PICK, ...link }];
+  writeFileSync(join(root, "gallery", "approvals.json"), `${JSON.stringify({ version: 1, entries }, null, 2)}\n`);
+  return root;
+}
+
+// The report row after the user's report approvals (task 4.2, stage 2).
 const REPORT_ROW = [
-  ["approvals.json holds no report: entry and the report view approves no kind", () => {
-    const { entries } = JSON.parse(readFileSync(APPROVALS, "utf8"));
-    assert.deepEqual(entries.filter(({ id }) => id.startsWith("report:")).map(({ id }) => id), []);
-    assert.deepEqual(approvedOf("report"), []);
-    assert.deepEqual([...loadApprovals(TEMPLATE).presets.report.decisions], []);
+  ["the report view approves exactly cover, key-number, summary and end-card, the required kinds among them", () => {
+    assert.deepEqual(approvedOf("report"), REPORT_APPROVED);
+    const { decisions } = loadApprovals(TEMPLATE).presets.report;
+    assert.deepEqual(PRESETS.report.requiredKinds.filter((kind) => decisions.get(kind) !== "approve"), []);
   }],
-  ["no report theme is picked and themeFor(\"report\") throws", () => {
-    assert.equal(loadApprovals(TEMPLATE).presets.report.theme, null);
-    assert.throws(() => themeFor("report"), { message: "no approved theme for preset report" });
+  ["the theme pick: approvals.json picks report-light, the report's one theme candidate, themeFor(\"report\") is it, and themes holds light and it", () => {
+    assert.equal(loadApprovals(TEMPLATE).presets.report.theme, REPORT_PICK);
+    assert.deepEqual(PRESETS.report.themeCandidates, [REPORT_PICK]);
+    assert.equal(themeFor("report"), themes[REPORT_PICK]);
+    assert.deepEqual(Object.keys(themes), ["light", REPORT_PICK]);
   }],
-  ["REPORT_KINDS is empty and there is no report.schema.json", async () => {
-    const { REPORT_KINDS } = await import("../bin/script-schema.mjs");
-    assert.deepEqual(REPORT_KINDS, []);
-    assert.equal(existsSync(REPORT_JSON_SCHEMA), false);
+  ["the approved set: REPORT_KINDS, the registry's report kinds, report.schema.json's kinds and the example's kinds each equal A", async () => {
+    assert.deepEqual(await reportBinding(TEMPLATE), []);
   }],
-  ["no report-only kind in the schema or the JSON Schema, and the JSON Schema has no preset key", () => {
-    const only = reportOnlyKinds();
-    assert.deepEqual(only, ["cover"]);
-    const surfaces = [
-      ["the schema (LIMITS.content)", Object.keys(LIMITS.content)],
-      ["the JSON Schema", committedScenes().map(({ kind }) => kind)],
-    ];
-    assert.deepEqual(surfaces.flatMap(([surface, kinds]) => only.filter((kind) => kinds.includes(kind)).map((kind) => `${surface} has ${kind}`)), []);
-    assert.equal(readFileSync(JSON_SCHEMA, "utf8").includes('"preset"'), false);
+  ["a dropped kind: approvals that drop it make each of the four surfaces have it extra", async (t) => {
+    for (const kind of REPORT_APPROVED) {
+      assert.deepEqual(
+        await reportBinding(dropRoot(t, kind)),
+        [
+          `the schema (REPORT_KINDS) has extra ${kind}`,
+          `the registry has extra ${kind}`,
+          `the JSON Schema (report.schema.json) has extra ${kind}`,
+          `examples/report/script.json has extra ${kind}`,
+        ],
+        kind,
+      );
+    }
   }],
 ];
 
@@ -336,7 +397,7 @@ const ROWS = { explainer: EXPLAINER_ROW, report: REPORT_ROW };
 test("the preset table holds exactly the explainer and the report, as the fixture states them", () => {
   assert.deepEqual(PRESETS, {
     explainer: { idPrefix: "", themeId: "theme", requiredKinds: ["hook", "summary", "end-card"], themeCandidates: ["light"] },
-    report: { idPrefix: "report:", themeId: "report:theme", requiredKinds: ["cover", "summary", "end-card"], themeCandidates: ["report-light", "report-dark"] },
+    report: { idPrefix: "report:", themeId: "report:theme", requiredKinds: ["cover", "summary", "end-card"], themeCandidates: ["report-light"] },
   });
 });
 
@@ -378,9 +439,9 @@ test("registry import binding: every report candidate's registry entry resolves 
   const ids = catalogs.report.map(({ id }) => id);
   assert.deepEqual(ids, ["cover", "key-number", "summary", "end-card"]);
   assert.deepEqual(Object.keys(maps.report), ids);
-  const entries = new Map(registryEntries().map((entry) => [entryKind(entry), entry.slice(entry.indexOf(":") + 1).trim()]));
+  const entries = registryTargets();
   for (const { id, kind } of catalogs.report) {
-    const target = /^components\.([a-z]+)\['([a-z0-9-]+)'\]$/.exec(entries.get(kind) ?? "");
+    const target = TARGET.exec(entries.get(kind) ?? "");
     assert.ok(target, `the registry has no components.<preset>['<id>'] entry for ${kind}: ${entries.get(kind)}`);
     const [, map, key] = target;
     assert.ok(Object.hasOwn(maps, map) && Object.hasOwn(maps[map], key), `${kind}: components.${map}['${key}'] is not in components.tsx`);
