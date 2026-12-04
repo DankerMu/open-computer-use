@@ -137,7 +137,8 @@ function maximalReport() {
     title: han(24),
     music: "calm-piano-02",
     data: maximalData().map((item) => ({ ...item, label: han(12) })),
-    hook: { kind: "cover", narration: maxNarration(), image: IMAGE, content: { title: han(16), subject: han(12), period: han(12) } },
+    // A cover has no image layout, so its schema has no image (task 4.2).
+    hook: { kind: "cover", narration: maxNarration(), content: { title: han(16), subject: han(12), period: han(12) } },
     chapters: [BODY_KINDS.slice(0, 4), BODY_KINDS.slice(4, 8), BODY_KINDS.slice(8, 12), BODY_KINDS.slice(12)].map(chapter),
     summary: { kind: "summary", narration: maxNarration(), image: IMAGE, content: { points: Array(4).fill(han(16)) } },
     endCard: { kind: "end-card", narration: maxNarration(), image: IMAGE, content: { title: han(16), subtitle: han(24) } },
@@ -181,9 +182,10 @@ test("a preset other than report gives exactly the preset error, with the candid
   }
 });
 
-test("a report under the production set or an unusable set gives exactly the not-approved error", () => {
+test("a report under an unusable set gives exactly the not-approved error; the production set accepts it", () => {
   const text = JSON.stringify(minimalReport());
-  assert.deepEqual(validateScript(text), { ok: false, errors: [NOT_APPROVED] });
+  // The production set is the approved one since task 4.2.
+  assert.equal(validateScript(text).ok, true);
   for (const reportKinds of [["cover", "summary", "end-card"], REPORT_CANDIDATES.filter((kind) => kind !== "summary")]) {
     assert.deepEqual(validateScript(text, TABLES, { reportKinds }), { ok: false, errors: [NOT_APPROVED] }, reportKinds.join(" "));
   }
@@ -554,6 +556,16 @@ test("a placeholder naming no item and a sign before a figure are refused", () =
   assert.deepEqual(messagesOf(hookBlock("{foo}")), ["hook: narration[0][0] {foo} names no data item"]);
   const sign = report((r) => (r.summary.content.points[0] = "同比 - {sales_growth}"));
   assert.deepEqual(messagesOf(sign), ["summary: content.points[0] {sales_growth} touches the figure next to it; put words or punctuation between them"]);
+});
+
+// --- the cover (task 4.2) ---------------------------------------------------------
+
+test("a cover holds no image: an image on it is refused at the cover scene as an unknown key", () => {
+  const raw = report((r) => (r.hook.image = "photo.png"));
+  assert.deepEqual(check(raw).errors, [
+    { chapter: null, scene: "hook", field: "image", limit: "unknown key", message: "hook: image is not allowed (limit unknown key)" },
+  ]);
+  passes(report());
 });
 
 // --- key-number in a report --------------------------------------------------

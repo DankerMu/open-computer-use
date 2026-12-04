@@ -26,7 +26,9 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { BODY_KINDS, contentSchema, scriptJsonSchema } from "../bin/script-schema.mjs";
-import { candidates, validateCatalog } from "../src/kit/gallery/catalog.ts";
+import * as catalogModule from "../src/kit/gallery/catalog.ts";
+
+const { candidates, validateCatalog } = catalogModule;
 
 const TEMPLATE = fileURLToPath(new URL("..", import.meta.url));
 const GALLERY = join(TEMPLATE, "bin", "gallery.mjs");
@@ -183,6 +185,51 @@ test("rule 10: the timing durations, sentences, block texts and frames", () => {
   assert.equal(validateCatalog(withTiming((t) => (t.sentences[0].blocks[1].startFrame = 12))), undefined);
 });
 
+// --- the report catalog (task 4.2) ----------------------------------------------
+
+function rejectsIn(preset, list, message) {
+  assert.throws(() => validateCatalog(list, preset), (error) => {
+    assert.ok(error instanceof Error);
+    assert.equal(error.message, `kit gallery: ${message}`);
+    return true;
+  });
+}
+
+const REPORT_SAMPLES = [
+  ["cover", "cover", ["max", "min"]],
+  ["key-number", "key-number", ["max", "image", "min", "long"]],
+  ["summary", "summary", ["max", "image", "min"]],
+  ["end-card", "end-card", ["max", "image", "min"]],
+];
+
+test("the report catalog passes validateCatalog under the report props schema: cover, key-number, summary and end-card with their samples", () => {
+  const report = catalogModule.catalogs?.report;
+  assert.ok(Array.isArray(report), "catalog.ts exports no catalogs.report");
+  assert.deepEqual(
+    report.map(({ id, kind, samples }) => [id, kind, samples.map((s) => s.id)]),
+    REPORT_SAMPLES,
+  );
+  assert.equal(validateCatalog(report, "report"), undefined);
+  for (const c of report) {
+    for (const s of c.samples) assert.equal(s.image, s.id === "image" ? "sample.png" : null, `${c.id}/${s.id}`);
+  }
+  const long = report.find((c) => c.id === "key-number").samples.find((s) => s.id === "long");
+  assert.deepEqual(Object.keys(long.content).sort(), ["display", "label"]);
+  assert.equal(long.content.display, "-1234567.8万元");
+  assert.equal(Array.from(long.content.display).length, 12);
+});
+
+test("the report props schema refuses a 13-code-point display and an explainer key-number; the explainer schema refuses a cover", () => {
+  const keyNumber = (content) => [candidate({ id: "key-number", kind: "key-number", samples: [{ id: "long", content, image: null, timing: timing() }] })];
+  assert.equal(validateCatalog(keyNumber({ display: "-1234567.8万元", label: "年度净利润" }), "report"), undefined);
+  rejectsIn("report", keyNumber({ display: "-12345678.9万元", label: "年度净利润" }), "key-number/long: content: display: 12 characters");
+  rejectsIn("report", keyNumber({ value: 12345, label: "人数" }), "key-number/long: content: display: Invalid input: expected string, received undefined");
+  const cover = [candidate({ id: "cover", kind: "cover", samples: [{ id: "min", content: { title: "汇报", subject: "销售", period: "三季" }, image: null, timing: timing() }] })];
+  assert.equal(validateCatalog(cover, "report"), undefined);
+  rejectsIn("explainer", cover, "cover: kind is not a scene kind");
+  rejects(cover, "cover: kind is not a scene kind");
+});
+
 // --- contentSchema ------------------------------------------------------------
 
 function sceneContentSchemas() {
@@ -297,12 +344,28 @@ test("an unknown preset exits 2 naming it, in either option order, and creates n
   assert.deepEqual(readdirSync(parent), []);
 });
 
-test("--preset report exits 1, the report having no candidates, and creates neither --out nor a sibling", (t) => {
-  const parent = mkdtempSync(join(tmpdir(), "gallery-report-"));
-  t.after(() => rmSync(parent, { recursive: true, force: true }));
+// A copy of the template whose catalog.ts gives the report no candidates.
+function emptyReportProject(t) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "gallery-report-")));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const project = join(base, "project");
+  for (const part of ["bin", "src"]) cpSync(join(TEMPLATE, part), join(project, part), { recursive: true });
+  copyFileSync(join(TEMPLATE, "package.json"), join(project, "package.json"));
+  symlinkSync(realpathSync(join(TEMPLATE, "node_modules")), join(project, "node_modules"));
+  writeFileSync(
+    join(project, "src", "kit", "gallery", "catalog.ts"),
+    ["export {validateCatalog} from './catalog-rules.ts';", "export const candidates = [];", "export const catalogs = {explainer: candidates, report: []};", ""].join("\n"),
+  );
+  const parent = join(base, "runs");
+  mkdirSync(parent);
+  return { project, parent };
+}
+
+test("--preset report exits 1 when the report has no candidates, and creates neither --out nor a sibling", (t) => {
+  const { project, parent } = emptyReportProject(t);
   const out = join(parent, "gallery");
   for (const args of [["--out", out, "--preset", "report"], ["--preset", "report", "--out", out]]) {
-    const result = runGallery(args);
+    const result = spawnSync(process.execPath, ["bin/gallery.mjs", ...args], { cwd: project, encoding: "utf8" });
     assert.equal(result.status, 1, JSON.stringify(args));
     assert.deepEqual(result.stderr.split("\n").filter((line) => line.startsWith("kit gallery: ")), ["kit gallery: preset report has no candidates"]);
     assert.equal(result.stdout, "");

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: FSL-1.1-Apache-2.0
 // Copyright (c) 2025 Open Computer Use Contributors
 //
-// Theme tokens of the kit: one theme, `light`, the explainer's pick
-// recorded in gallery/approvals.json (task 4.6). The kit's colours live only
-// here, in Onda's 12 `Brand` slots, so `brandToCssVars` re-skins the Onda
-// primitives from them. Fonts name only the family the workspace image
-// installs. Springs are Onda's own objects.
+// Theme tokens of the kit: `light`, the explainer's pick recorded in
+// gallery/approvals.json (task 4.6), and `report-light`, the report's pick
+// recorded there (task 4.2). The kit's colours live only here, in Onda's 12
+// `Brand` slots, so `brandToCssVars` re-skins the Onda primitives from them.
+// Every theme shares the canvas, safe area, type, spacing and motion below.
+// Fonts name only the family the workspace image installs. Springs are
+// Onda's own objects.
 
 import {SPRING_SMOOTH, SPRING_SNAPPY} from './onda/motion.ts';
 
@@ -51,6 +53,29 @@ export const themes = {
 		spacing,
 		motion,
 	},
+	// A business report on a cool paper ground: navy text and a corporate
+	// navy accent.
+	'report-light': {
+		canvas,
+		safeArea,
+		brand: {
+			bg: '#F3F5F8',
+			surface: '#FFFFFF',
+			surface2: '#E4E9F0',
+			border: '#CCD4DF',
+			borderLit: '#9AA7B8',
+			text: '#0F1E33',
+			dim: '#41506A',
+			faint: '#64718A',
+			accent: '#1A4E8C',
+			accentSoft: 'rgba(26, 78, 140, 0.1)',
+			fontDisplay: FONT,
+			fontBody: FONT,
+		},
+		type,
+		spacing,
+		motion,
+	},
 };
 
 // The one theme of the explainer, the user's pick recorded in
@@ -61,11 +86,12 @@ export const KIT_THEME = themes.light;
 type Theme = (typeof themes)[keyof typeof themes];
 
 // Each preset's pick, as gallery/approvals.json records it (the gate tests
-// bind the two). The report has none until task 4.2.
-const PICKS: Record<string, Theme> = {explainer: KIT_THEME};
+// bind the two).
+const PICKS: Record<string, Theme> = {explainer: KIT_THEME, report: themes['report-light']};
 
-// The theme a preset renders and is checked with.
-export function themeFor(preset: string): Theme {
-	if (!Object.prototype.hasOwnProperty.call(PICKS, preset)) throw new Error(`no approved theme for preset ${preset}`);
-	return PICKS[preset];
+// The theme a preset renders and is checked with. picks replaces PICKS (a
+// test seam for a preset without a pick; production passes none).
+export function themeFor(preset: string, picks: Record<string, Theme> = PICKS): Theme {
+	if (!Object.prototype.hasOwnProperty.call(picks, preset)) throw new Error(`no approved theme for preset ${preset}`);
+	return picks[preset];
 }

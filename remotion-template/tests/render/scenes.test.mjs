@@ -18,7 +18,11 @@
 //     甲ABCD乙 (task 4.7);
 //   - settled: in light, each sample stilled at its entrance end and on its
 //     last frame;
-//   - gallery: gallery({out}) on the tracked catalog.
+//   - gallery: gallery({out}) on the tracked catalog;
+//   - report probe (task 4.2): one probe() over every sample of the report
+//     catalog (cover, key-number, summary and end-card) in each report theme
+//     candidate, through the gallery entry's KitProbe with preset report.
+// The explainer cases are unchanged.
 // Expected values come from the fixture: the caption band's top (930), the
 // boxes of src/kit/scenes/boxes.ts, the samples' text fields (a number as
 // formatCount of src/kit/text.ts gives it), 45 clips and 135 key frames, the
@@ -38,7 +42,8 @@ import { openBrowser, renderStill, selectComposition } from "@remotion/renderer"
 import { probe, probeFrames, violations } from "../../bin/probe.mjs";
 import { ENTRANCE_FRAMES } from "../../bin/scene-timing.mjs";
 import { contentSchema } from "../../bin/script-schema.mjs";
-import { candidates } from "../../src/kit/gallery/catalog.ts";
+import { candidates, catalogs } from "../../src/kit/gallery/catalog.ts";
+import { PRESETS } from "../../src/kit/presets.ts";
 import { captionBand } from "../../src/kit/render/captions.ts";
 import { IMAGE_BOX, TEXT_BOX } from "../../src/kit/scenes/boxes.ts";
 import { calloutZoom, project, scaleAt } from "../../src/kit/scenes/callout-zoom.ts";
@@ -434,6 +439,81 @@ test("gallery: in each image-callouts key frame (light), sample.png's centre sho
       assert.ok(near(shown), `${item.id} ${role} (frame ${frame}) at ${JSON.stringify(at)}: ${JSON.stringify(shown)} is not sample.png's ${JSON.stringify(expected)}`);
     }
   }
+});
+
+// --- the report catalog in the report themes (task 4.2) -------------------------
+
+const REPORT_THEMES = PRESETS.report.themeCandidates;
+const REPORT_ITEMS = REPORT_THEMES.flatMap((theme) =>
+  catalogs.report.flatMap((c) =>
+    c.samples.map((s) => ({
+      candidate: c.id,
+      kind: c.kind,
+      sample: s.id,
+      entranceFrames: c.entranceFrames,
+      durationInFrames: s.timing.durationInFrames,
+      content: s.content,
+      image: s.image,
+      theme,
+      id: `report--${itemId({ candidate: c.id, sample: s.id }, theme)}`,
+    })),
+  ),
+);
+const reportById = new Map(REPORT_ITEMS.map((item) => [item.id, item]));
+
+const reportProbed = once("report probe", () => {
+  assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "key-number", "summary", "end-card"]);
+  assert.deepEqual(REPORT_THEMES, ["report-light"], `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
+  const targets = REPORT_ITEMS.map((item) => ({
+    id: item.id,
+    scene: "gallery-sample",
+    props: { preset: "report", candidate: item.candidate, sample: item.sample, theme: item.theme },
+    durationInFrames: item.durationInFrames,
+    entranceFrames: item.entranceFrames,
+    exitFrame: item.durationInFrames,
+  }));
+  return probe({ entryPoint: ENTRY(), targets, publicDir: GALLERY_PUBLIC() });
+});
+
+test("report probe: every frame of every report sample keeps every probe rule in its own report theme", async () => {
+  const result = await reportProbed();
+  assert.equal(result.frames.length, REPORT_ITEMS.length * ROLES.length);
+  for (const theme of REPORT_THEMES) {
+    const own = violations(result, themes[theme]).filter((v) => reportById.get(v.target).theme === theme);
+    assert.deepEqual(own, [], theme);
+  }
+});
+
+test("report probe: every text ends at or above the caption band, and every marked text lies inside its sample's text box", async () => {
+  for (const frame of (await reportProbed()).frames) {
+    const item = reportById.get(frame.target);
+    const box = item.image === null ? TEXT_BOX : IMAGE_BOX.text;
+    assert.ok(frame.texts.length > 0, `${frame.target} ${frame.role}: no text`);
+    for (const record of frame.texts) {
+      const end = record.glyphBox.y + record.glyphBox.height;
+      assert.ok(end <= BAND_TOP, `${frame.target} ${frame.role} ${record.path} "${record.text}" ends at ${end}`);
+    }
+    for (const mark of frame.marked) {
+      const records = frame.texts.filter((record) => isInside(record.path, mark.path));
+      assert.ok(records.length > 0, `${frame.target} ${frame.role}: "${mark.input}" has no text record`);
+      for (const record of records) {
+        assert.ok(inside(record.glyphBox, box), `${frame.target} ${frame.role}: "${record.text}" at ${JSON.stringify(record.glyphBox)} is outside ${JSON.stringify(box)}`);
+      }
+    }
+  }
+});
+
+test("report probe: at the entrance end the marked inputs are exactly the sample's text fields, a key-number's display among them verbatim", async () => {
+  const entranceEnds = (await reportProbed()).frames.filter((frame) => frame.role === "entrance-end");
+  assert.equal(entranceEnds.length, REPORT_ITEMS.length);
+  for (const frame of entranceEnds) {
+    const item = reportById.get(frame.target);
+    assert.equal(frame.frame, item.entranceFrames, `${frame.target}: entrance-end frame`);
+    assert.deepEqual(frame.marked.map(({ input }) => input).sort(), stringsOf(item.content).sort(), frame.target);
+  }
+  const long = entranceEnds.filter((frame) => reportById.get(frame.target).sample === "long");
+  assert.equal(long.length, REPORT_THEMES.length);
+  for (const frame of long) assert.ok(frame.marked.some(({ input }) => input === "-1234567.8万元"), frame.target);
 });
 
 test("timings", (t) => {

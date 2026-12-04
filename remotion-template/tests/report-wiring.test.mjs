@@ -168,7 +168,8 @@ test("a writeAtomic partial under data/ is skipped", async (t) => {
 test("the check, voice, voice-import and timeline read a report's tables from disk, and refuse a broken one", async (t) => {
   const root = reportProject(t);
   const checked = (options = {}) => runChecks(root, { reportKinds: REPORT_CANDIDATES, probe: async () => assert.fail("the probe must not run"), ...options });
-  assert.deepEqual((await checked()).reasons, ["script: preset has no approved theme for report (limit report:theme approval)"]);
+  // The report has its pick (task 4.2); an empty pick table reaches the no-theme reason.
+  assert.deepEqual((await checked({ picks: {} })).reasons, ["script: preset has no approved theme for report (limit report:theme approval)"]);
   writeFileSync(join(root, "data", "x.json"), "{");
   const broken = `data/x.json: is not valid JSON; ${RERUN}`;
   assert.deepEqual((await checked()).reasons, [broken]);
@@ -272,11 +273,11 @@ test("kit voice reads the playback copy: the first chapter block is expanded, wi
 test("layout refuses a report kind without scene timing, and kit timeline turns that into a refusal", async (t) => {
   const playback = reportPlayback();
   const blocks = blockStems(playback).map((entry) => ({ ...entry, samples: REPORT_BLOCK_SAMPLES }));
-  assert.throws(() => layout(playback, blocks), { name: "RangeError", message: "no scene timing for kind cover" });
+  assert.throws(() => layout(playback, blocks), { name: "RangeError", message: "no scene timing for kind trend" });
   const root = reportProject(t);
   voiceFiles(root, blocks.map((entry) => entry.stem));
   const result = await kit(["timeline"], root, CANDIDATE_IO);
-  assert.deepEqual(result, { code: 1, out: "", err: "kit timeline: no scene timing for kind cover\n" });
+  assert.deepEqual(result, { code: 1, out: "", err: "kit timeline: no scene timing for kind trend\n" });
   assert.equal(existsSync(join(root, "timeline.json")), false);
   assert.equal(existsSync(join(root, "public", "narration.wav")), false);
 });
@@ -435,9 +436,19 @@ test("no production entry passes reportKinds, and nothing reads it from the envi
   }
 });
 
+// The theme pick seam (task 4.2): only tests pass picks to runChecks.
+test("no production entry passes picks, and nothing reads it from the environment", () => {
+  assert.ok(binSource("check.mjs").includes("await runChecks(root, { log })"));
+  assert.match(readFileSync(join(TEMPLATE, "src", "kit", "render", "Explainer.tsx"), "utf8"), /themeFor\(\(script\.preset as string \| undefined\) \?\? DEFAULT_PRESET\)/);
+  for (const name of readdirSync(join(TEMPLATE, "bin"))) {
+    for (const line of binSource(name).split("\n").filter((text) => text.includes("process.env"))) assert.equal(line.includes("picks"), false, `${name}: ${line}`);
+  }
+});
+
 test("script.json cannot set the kind set", async (t) => {
   const root = reportProject(t, reportScript((raw) => (raw.reportKinds = ["cover", "key-number", "summary", "end-card"])));
-  assert.deepEqual(await kit(["voice"], root), {
+  // A kind set without a body kind: the script's own set would be usable.
+  assert.deepEqual(await kit(["voice"], root, { reportKinds: ["cover", "summary", "end-card"] }), {
     code: 1,
     out: "",
     err: `kit voice: script.json is invalid\n  script: preset report is not approved yet (limit ${NOT_APPROVED_LIMIT})\n`,

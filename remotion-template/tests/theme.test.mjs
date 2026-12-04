@@ -101,7 +101,9 @@ test("themeFor: the explainer's is KIT_THEME, a preset without a pick throws, KI
   assert.equal(typeof kit.themeFor, "function");
   assert.equal(kit.themeFor("explainer"), kit.KIT_THEME);
   assert.equal(kit.KIT_THEME, themes.light);
-  assert.throws(() => kit.themeFor("report"), { message: "no approved theme for preset report" });
+  // The report has its pick (task 4.2); a test pick table without it throws.
+  assert.equal(kit.themeFor("report"), themes["report-light"]);
+  assert.throws(() => kit.themeFor("report", { explainer: kit.KIT_THEME }), { message: "no approved theme for preset report" });
   assert.throws(() => kit.themeFor("constructor"), { message: "no approved theme for preset constructor" });
 });
 

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "preset": "report",
+  "page": "2be8cced2b458ace5bb9057a3aa9bc91defb4f54499b703c6588c25e8186a1d7",
+  "reviewer": "danker",
+  "date": "2026-12-04",
+  "decisions": [
+    {
+      "id": "report:cover",
+      "decision": "approve"
+    },
+    {
+      "id": "report:key-number",
+      "decision": "approve"
+    },
+    {
+      "id": "report:summary",
+      "decision": "approve"
+    },
+    {
+      "id": "report:end-card",
+      "decision": "approve"
+    }
+  ],
+  "theme": "report-light"
+}

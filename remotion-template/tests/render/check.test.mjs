@@ -426,10 +426,11 @@ test("5.2 evidence 4: in one root, a pass, then the overflowing custom scene: th
 });
 
 // The kinds the tracked registry lists, read from its text: one
-// `'<kind>': components['<id>']` line each (task 4.2).
+// `'<kind>': components.<preset>['<id>']` line each (task 4.2, per preset
+// since issue #966).
 const trackedKinds = () =>
   new Set(
-    [...readFileSync(join(TEMPLATE, "src", "kit", "render", "registry.ts"), "utf8").matchAll(/^\s*'([a-z-]+)': components\['[a-z0-9-]+'\],?$/gm)].map(
+    [...readFileSync(join(TEMPLATE, "src", "kit", "render", "registry.ts"), "utf8").matchAll(/^\s*'([a-z-]+)': components\.[a-z]+\['[a-z0-9-]+'\],?$/gm)].map(
       (m) => m[1],
     ),
   );

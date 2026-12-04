@@ -328,6 +328,13 @@ test("an explainer page, named or by default, exports neither preset nor prefixe
   assert.deepEqual(JSON.parse(body).decisions.map(({ id }) => id), ["zeta-card", "alpha"]);
 });
 
+test("the title and heading name the page's preset: Report kit gallery for a report, Explainer kit gallery otherwise", () => {
+  const titled = (html) => [/<title>([^<]*)<\/title>/.exec(html)?.[1], /<h1>([^<]*)<\/h1>/.exec(html)?.[1]];
+  assert.deepEqual(titled(renderPage({ ...gallery(), preset: "report" }, PAGE_SHA)), ["Report kit gallery", "Report kit gallery"]);
+  assert.deepEqual(titled(renderPage({ ...gallery(), preset: "explainer" }, PAGE_SHA)), ["Explainer kit gallery", "Explainer kit gallery"]);
+  assert.deepEqual(titled(renderPage(gallery(), PAGE_SHA)), ["Explainer kit gallery", "Explainer kit gallery"]);
+});
+
 test("a report page export committed with report: entries loads as the report view", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "gallery-round-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

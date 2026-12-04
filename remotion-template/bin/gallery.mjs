@@ -5,11 +5,14 @@
 // [--preset <name>]`, run from a project root. One run reviews one preset
 // of src/kit/presets.ts, the explainer by default (issue #962). It renders
 // every sample of that preset's catalog and the theme sample in each of the
-// preset's theme candidates (the explainer's: only the user's pick, task
-// 4.6), each as a clip and its three probe frames, probes every item with
+// preset's theme candidates (only the user's pick: the explainer's since
+// task 4.6, the report's since task 4.2), each as a clip and its three probe frames, probes every item with
 // bin/probe.mjs, and writes gallery.json and a static index.html, both
-// naming the preset, whose export button gives the user's decisions. A
-// preset whose catalog is empty is refused before any work.
+// naming the preset, whose export button gives the user's decisions. The
+// catalog is checked against the preset's schema, and every render and
+// probe names the preset in its input props, so the bundle takes the
+// preset's catalog and components (issue #966). A preset whose catalog is
+// empty is refused before any work.
 //
 // An existing --out is refused before any work. Everything is written into
 // a temporary sibling of --out, renamed to --out only after every item
@@ -95,11 +98,11 @@ function itemsOf({ THEME_ID, THEME_SAMPLE }, themeNames, candidates) {
   );
 }
 
-async function renderItems(serveUrl, items, out) {
+async function renderItems(serveUrl, preset, items, out) {
   const browser = await openBrowser("chrome");
   try {
     for (const item of items) {
-      const inputProps = { candidate: item.candidate, sample: item.sample, theme: item.theme };
+      const inputProps = { preset, candidate: item.candidate, sample: item.sample, theme: item.theme };
       try {
         const composition = await selectComposition({ serveUrl, id: COMPOSITION, inputProps, puppeteerInstance: browser, logLevel: "error" });
         await renderMedia({
@@ -126,11 +129,11 @@ async function renderItems(serveUrl, items, out) {
 }
 
 // One probe over every item; each item's violations, judged in its own theme.
-async function probeItems(themeNames, themes, items, publicDir) {
+async function probeItems(preset, themeNames, themes, items, publicDir) {
   const targets = items.map((item) => ({
     id: item.id,
     scene: PROBE_SCENE,
-    props: { candidate: item.candidate, sample: item.sample, theme: item.theme },
+    props: { preset, candidate: item.candidate, sample: item.sample, theme: item.theme },
     durationInFrames: item.durationInFrames,
     entranceFrames: item.entranceFrames,
     exitFrame: item.durationInFrames,
@@ -156,8 +159,8 @@ async function build(kit, preset, candidates, out, work) {
     publicDir,
     symlinkPublicDir: true,
   });
-  await renderItems(serveUrl, items, out);
-  const found = await probeItems(themeNames, kit.theme.themes, items, publicDir);
+  await renderItems(serveUrl, preset, items, out);
+  const found = await probeItems(preset, themeNames, kit.theme.themes, items, publicDir);
   const data = {
     version: 1,
     preset,
@@ -186,7 +189,7 @@ export async function gallery({ out, preset = DEFAULT_PRESET } = {}) {
     // A fixture catalog copied over catalog.ts may export only the
     // explainer's `candidates`.
     const candidates = preset === DEFAULT_PRESET ? kit.catalog.candidates : (kit.catalog.catalogs?.[preset] ?? []);
-    kit.catalog.validateCatalog(candidates);
+    kit.catalog.validateCatalog(candidates, preset);
     if (candidates.length === 0) fail(`preset ${preset} has no candidates`);
     sibling = await mkdtemp(join(dirname(target), `.${basename(target)}-`));
     work = await mkdtemp(join(tmpdir(), "kit-gallery-"));

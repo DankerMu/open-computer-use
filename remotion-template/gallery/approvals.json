@@ -240,6 +240,46 @@
       "date": "2026-11-22",
       "export": "gallery/exports/2026-11-22-batch-4-4.json",
       "export_sha256": "13bf4abae9f3d6e8fdc474711585a9ab0ffaa62268dd65937463a62dd375b3cc"
+    },
+    {
+      "id": "report:cover",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-04",
+      "export": "gallery/exports/2026-12-04-report-batch-a.json",
+      "export_sha256": "f3aeef62c9258ddd3f71030cd889c578656c12a00065e1160309af2825936f78"
+    },
+    {
+      "id": "report:key-number",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-04",
+      "export": "gallery/exports/2026-12-04-report-batch-a.json",
+      "export_sha256": "f3aeef62c9258ddd3f71030cd889c578656c12a00065e1160309af2825936f78"
+    },
+    {
+      "id": "report:summary",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-04",
+      "export": "gallery/exports/2026-12-04-report-batch-a.json",
+      "export_sha256": "f3aeef62c9258ddd3f71030cd889c578656c12a00065e1160309af2825936f78"
+    },
+    {
+      "id": "report:end-card",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-04",
+      "export": "gallery/exports/2026-12-04-report-batch-a.json",
+      "export_sha256": "f3aeef62c9258ddd3f71030cd889c578656c12a00065e1160309af2825936f78"
+    },
+    {
+      "id": "report:theme",
+      "decision": "report-light",
+      "reviewer": "danker",
+      "date": "2026-12-04",
+      "export": "gallery/exports/2026-12-04-report-batch-a.json",
+      "export_sha256": "f3aeef62c9258ddd3f71030cd889c578656c12a00065e1160309af2825936f78"
     }
   ]
 }

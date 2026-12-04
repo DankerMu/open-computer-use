@@ -2,7 +2,8 @@
 // Copyright (c) 2025 Open Computer Use Contributors
 //
 // The explainer kit's one command. `node /opt/remotion-template/bin/kit.mjs
-// new <name>` creates a project; inside it, `node bin/kit.mjs <subcommand>`
+// new <name> [--preset report]` creates a project, with the report example
+// for --preset report; inside it, `node bin/kit.mjs <subcommand>`
 // runs every other step. stdout carries only data (a project path, speech
 // calls, an image name, a table summary); everything else goes to stderr,
 // prefixed with the subcommand. `check` and `render` start background jobs;
@@ -25,7 +26,15 @@ import { status } from "./status.mjs";
 import { timeline } from "./timeline.mjs";
 import { blockStems } from "./voice-stem.mjs";
 
-const NOT_COPIED = new Set(["node_modules", "tests", "out", "gallery", ".kit"]);
+const NOT_COPIED = new Set(["node_modules", "tests", "out", "gallery", ".kit", "examples"]);
+// The example `new --preset <preset>` writes over the template's: its
+// script.json and its data/ tables, under examples/<preset>/. No option, or
+// TEMPLATE_PRESET (src/kit/presets.ts's default; job.test.mjs keeps this
+// module's imports to node: built-ins and bin/), keeps the template's own
+// script.json.
+const EXAMPLES = "examples";
+const PRESET_EXAMPLES = ["report"];
+const TEMPLATE_PRESET = "explainer";
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
 const IMAGE_STEM = 60;
 const TABLE_NAME = 40;
@@ -86,8 +95,23 @@ async function copyTree(src, dest, top) {
   }
 }
 
+// Writes the preset's example into the project at dest: its script.json
+// over the template's, and its data/ tree.
+async function writeExample(root, preset, dest) {
+  const example = join(root, EXAMPLES, preset);
+  await rm(join(dest, "script.json"));
+  await copyFile(join(example, "script.json"), join(dest, "script.json"), constants.COPYFILE_EXCL);
+  await chmod(join(dest, "script.json"), 0o644);
+  await mkdir(join(dest, "data"), { mode: 0o755 });
+  await copyTree(join(example, "data"), join(dest, "data"), false);
+}
+
 async function newProject(ctx) {
   const [name] = ctx.args;
+  const { preset = TEMPLATE_PRESET } = ctx.options;
+  if (preset !== TEMPLATE_PRESET && !PRESET_EXAMPLES.includes(preset)) {
+    throw new Refusal(`unknown preset ${JSON.stringify(preset)}; use --preset ${PRESET_EXAMPLES.join(" or ")}`, 2);
+  }
   if (!PROJECT_NAME.test(name)) {
     throw new Refusal(`invalid name ${JSON.stringify(name)}: a-z or 0-9 first, then a-z, 0-9 or -, at most 40 characters`, 2);
   }
@@ -101,6 +125,7 @@ async function newProject(ctx) {
     // mkdtemp creates 0700; the project directory gets the subdirectories' mode.
     await chmod(temp, 0o755);
     await copyTree(ctx.root, temp, true);
+    if (preset !== TEMPLATE_PRESET) await writeExample(ctx.root, preset, temp);
     await symlink(join(ctx.root, "node_modules"), join(temp, "node_modules"));
     if (emptyDirectory) await rmdir(target);
     await rename(temp, target);
@@ -339,7 +364,7 @@ function parseOptions(args, names) {
 // options: the `--<name>` options a command takes; a command without it
 // takes positionals only.
 const COMMANDS = {
-  new: { usage: "node /opt/remotion-template/bin/kit.mjs new <name>", args: 1, fromTemplate: true, run: newProject },
+  new: { usage: "node /opt/remotion-template/bin/kit.mjs new <name> [--preset report]", args: 1, options: ["preset"], fromTemplate: true, run: newProject },
   voice: { usage: "node bin/kit.mjs voice", args: 0, fromTemplate: false, run: voice },
   "voice-import": { usage: "node bin/kit.mjs voice-import", args: 0, fromTemplate: false, run: voiceImport },
   image: { usage: 'node bin/kit.mjs image "<path>"', args: 1, fromTemplate: false, run: image },

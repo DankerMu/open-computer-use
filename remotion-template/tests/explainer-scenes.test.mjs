@@ -16,6 +16,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { explainerScenes } from "../bin/explainer-scenes.mjs";
+import { validateScript } from "../bin/script-schema.mjs";
+import { REPORT, TABLES, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
 import { fixtureScript, fixtureTimeline } from "./render/fixtures/explainer/fixture.mjs";
 import { coverage, transitionsScript, transitionsTimeline } from "./render/fixtures/transitions/fixture.mjs";
 
@@ -269,6 +271,36 @@ test("an extra scene is a count problem, not an unnamed error", () => {
   const timeline = fixtureTimeline(script);
   timeline.scenes.push({ ...structuredClone(timeline.scenes[5]), startFrame: 481, endFrame: 571 });
   assert.throws(() => explainerScenes(script, timeline), { message: `script: timeline.json has 7 scenes, script.json has 6${HINT}` });
+});
+
+// --- the report props seam (task 4.2) ------------------------------------------
+
+// The report fixture with its first key-number on an item displaying
+// 12345元, labelled 销售额; sales_ly moves to 元 so the growth stays in one unit.
+const REPORT_12345 = reportScript((raw) => {
+  raw.data[0] = { id: "sales", label: "销售额", unit: "元", value: "12345", quote: "销售额12345元" };
+  raw.data[1] = { id: "sales_ly", label: "去年同期销售额", unit: "元", value: "10000", quote: "去年同期10000元" };
+  raw.chapters[0].scenes[0].content.label = "销售额";
+});
+
+test("a report key-number's content is {display, label} from its data item; the report's other contents pass unchanged", () => {
+  const result = validateScript(JSON.stringify(REPORT_12345), TABLES, REPORT);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const { playback, items } = result;
+  const timeline = reportTimeline(playback);
+  const scenes = explainerScenes(playback, timeline, items);
+  assert.deepEqual(scenes[1].props.content, { display: "12345元", label: "销售额" });
+  assert.equal(scenes[1].kind, "key-number");
+  assert.deepEqual(scenes[3].props.content, { display: "630万元", label: "华东销售额" });
+  const playbackScenes = [playback.hook, ...playback.chapters.flatMap((chapter) => chapter.scenes), playback.summary, playback.endCard];
+  for (const i of [0, 2, 4, 5]) assert.deepEqual(scenes[i].props.content, playbackScenes[i].content, scenes[i].where);
+  // Without items (the callers that read only frames, images and timing) a
+  // report's contents pass unchanged; items without the figure are refused.
+  assert.deepEqual(explainerScenes(playback, timeline)[1].props.content, { figure: "sales", label: "销售额" });
+  const { sales, ...others } = items;
+  assert.throws(() => explainerScenes(playback, timeline, others), {
+    message: "chapter 1 业绩, scene 1 (key-number): content.figure sales has no resolved data item",
+  });
 });
 
 // --- the bundle boundary ------------------------------------------------------

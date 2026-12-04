@@ -417,7 +417,7 @@ test("the usage list keeps every existing line and gains data", async (t) => {
   assert.equal(
     none.err,
     [
-      "kit: usage: node /opt/remotion-template/bin/kit.mjs new <name>",
+      "kit: usage: node /opt/remotion-template/bin/kit.mjs new <name> [--preset report]",
       "kit: usage: node bin/kit.mjs voice",
       "kit: usage: node bin/kit.mjs voice-import",
       'kit: usage: node bin/kit.mjs image "<path>"',

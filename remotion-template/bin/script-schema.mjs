@@ -25,6 +25,7 @@ import { z } from "zod";
 import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
 import {
   DATA_LIMIT,
+  FIGURE_LIMIT,
   ITEM_ID,
   OF_LIMIT,
   OPS,
@@ -109,7 +110,7 @@ export const REPORT_CANDIDATES = [
   "summary",
   "end-card",
 ];
-export const REPORT_KINDS = [];
+export const REPORT_KINDS = ["cover", "key-number", "summary", "end-card"];
 const REPORT_BODY_KINDS = REPORT_CANDIDATES.filter((kind) => !REPORT_SLOT_KINDS.includes(kind));
 
 // The kinds whose every string is text; the report reuses them, with the
@@ -258,13 +259,11 @@ export function contentSchema(kind) {
   return z.strictObject(CONTENT[kind]);
 }
 
+// A cover (task 4.2) has no image layout, so its scene holds no image.
 function scene(kind, sceneNarration = narration, content = contentSchema(kind)) {
-  return z.strictObject({
-    kind: z.literal(kind),
-    narration: sceneNarration,
-    image: kind === "image-callouts" ? image : image.optional(),
-    content,
-  });
+  const shape = { kind: z.literal(kind), narration: sceneNarration, image: kind === "image-callouts" ? image : image.optional(), content };
+  if (kind === "cover") delete shape.image;
+  return z.strictObject(shape);
 }
 
 const customScene = z.strictObject({
@@ -429,6 +428,26 @@ const REPORT_CONTENT = {
   chart: { type: CONTENT.chart.type, title: reportText(RC.chart.title), points: series(RC.chart.points) },
   ...textContent(reportText),
 };
+
+// The props a report scene component receives (task 4.2), which the report
+// gallery's samples hold: a cover's three lines, a key-number's display (the
+// data module's number text with its unit, up to the figure limit every
+// figure-bearing scene fits) and label, and the explainer's summary and end
+// card. Lengths count code points.
+const REPORT_PROPS = {
+  cover: { title: chars(RC.cover.title), subject: chars(RC.cover.subject), period: chars(RC.cover.period) },
+  "key-number": { display: chars(FIGURE_LIMIT), label: chars(RC["key-number"].label) },
+  summary: CONTENT.summary,
+  "end-card": CONTENT["end-card"],
+};
+
+export const REPORT_PROPS_KINDS = Object.keys(REPORT_PROPS);
+
+// The props object of a report scene kind, as the report gallery checks it.
+export function reportPropsSchema(kind) {
+  if (!Object.hasOwn(REPORT_PROPS, kind)) throw new RangeError(`no report props schema for kind ${JSON.stringify(kind)}`);
+  return z.strictObject(REPORT_PROPS[kind]);
+}
 
 const reportSentence = list(reportText(LIMITS.block), LIMITS.blocks, "blocks");
 const reportScene = (kind, sceneNarration = list(reportSentence, LIMITS.sentences, "sentences")) =>

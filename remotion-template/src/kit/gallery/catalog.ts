@@ -34,6 +34,19 @@
 // tracks it; min one callout at the corner (0, 0), the zoom's focus. No
 // callout lies within 0.15 of the image's centre on both axes, so no marker
 // covers the centre patch.
+//
+// The report's catalog (task 4.2, batch A): cover, key-number, summary and
+// end-card, ids equal to kinds, each sample's content the props its
+// component receives (a key-number's display, not a figure id), which the
+// report props schema of catalog-rules.ts checks. Samples, on the same
+// timings:
+//   - max: every field at its report limit in Han text ending in a
+//     full-width closing mark, except a key-number's display, whose 12 code
+//     points are the figure limit as digits and a unit;
+//   - image: max with sample.png, for key-number, summary and end-card (a
+//     cover has no image layout);
+//   - min: the required fields only, two characters each;
+//   - long, for key-number: the 12-code-point display -1234567.8万元.
 
 import {ENTRANCE_FRAMES, MIN_SCENE_FRAMES} from '../../../bin/scene-timing.mjs';
 import type {Candidate, Sample, Timing} from './catalog-rules.ts';
@@ -253,7 +266,53 @@ export const candidates: Candidate[] = [
 	}),
 ];
 
+// A report candidate of `kind`: max, image (unless `image` is false), min,
+// then `extra`, built from the max timing.
+function reportCandidate(kind: string, file: string, max: Content, min: Content, {image = true, extra = [] as Array<[string, Content]>} = {}): Candidate {
+	return entry(kind, file, (timing) => [
+		{id: 'max', content: max, image: null, timing: timing.max},
+		...(image ? [{id: 'image', content: max, image: SAMPLE_IMAGE, timing: timing.max}] : []),
+		{id: 'min', content: min, image: null, timing: timing.min},
+		...extra.map(([id, content]) => ({id, content, image: null, timing: timing.max})),
+	]);
+}
+
+const reportCandidates: Candidate[] = [
+	reportCandidate(
+		'cover',
+		'Cover',
+		{title: '华东销售部二〇二六年三季度汇报。', subject: '华东大区销售与推广部门。', period: '二〇二六年七月至九月末。'},
+		{title: '汇报', subject: '销售', period: '三季'},
+		{image: false},
+	),
+	reportCandidate(
+		'key-number',
+		'KeyNumber',
+		{display: '1234567890万元', label: '三季度华东地区的销售额。'},
+		{display: '9元', label: '人数'},
+		{extra: [['long', {display: '-1234567.8万元', label: '年度净利润'}]]},
+	),
+	reportCandidate(
+		'summary',
+		'Summary',
+		{
+			points: [
+				'三季度销售额超额完成全年的计划。',
+				'华东地区回款率继续保持区域第一。',
+				'新客户数量比去年同期有明显增长。',
+				'下季度将重点推进华南市场的开拓。',
+			],
+		},
+		{points: ['回顾']},
+	),
+	reportCandidate(
+		'end-card',
+		'EndCard',
+		{title: '感谢各位同事在三季度的辛勤付出！', subtitle: '让我们在第四季度继续保持增长的势头再创新的佳绩。'},
+		{title: '谢谢'},
+	),
+];
+
 // Each preset's catalog, keyed as src/kit/presets.ts (issue #962). Catalog
-// ids stay bare kinds; a report page exports them as `report:<kind>`. The
-// report's candidates arrive with task 4.2.
-export const catalogs: Record<string, Candidate[]> = {explainer: candidates, report: []};
+// ids stay bare kinds; a report page exports them as `report:<kind>`.
+export const catalogs: Record<string, Candidate[]> = {explainer: candidates, report: reportCandidates};

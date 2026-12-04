@@ -39,6 +39,14 @@
 // value box of 12 em for a report and 8 em for an explainer (so the bar
 // track starts at 504 and is 624 or 816 px long), and the probe's 0.5 px
 // horizontal tolerance. Channel tolerance ±6, as scenes.test.mjs.
+//
+// Task 4.2 (stage 1) adds two red steps of its own, apart from the others:
+//   - report seam probe: the report fixture's key-number, its props built by
+//     explainerScenes from the script, its timeline and the items
+//     validateScript resolved (the item displays 12345元), at frames 0,
+//     ⌊E/2⌋ and E;
+//   - cover probe: Cover through the kit registry in each report theme
+//     candidate, at its entrance end and pre-exit frames.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -49,12 +57,16 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
+import { explainerScenes } from "../../bin/explainer-scenes.mjs";
 import { probe, violations } from "../../bin/probe.mjs";
 import { ENTRANCE_FRAMES } from "../../bin/scene-timing.mjs";
+import { validateScript } from "../../bin/script-schema.mjs";
 import { candidates } from "../../src/kit/gallery/catalog.ts";
+import { PRESETS } from "../../src/kit/presets.ts";
 import { IMAGE_BOX, TEXT_BOX } from "../../src/kit/scenes/boxes.ts";
 import { HANG, wrapLines } from "../../src/kit/text.ts";
 import { themes } from "../../src/kit/theme.ts";
+import { REPORT, TABLES, reportScript, reportTimeline } from "../fixtures/report/fixture.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("../..", import.meta.url));
 const THEME = themes.light;
@@ -155,6 +167,29 @@ const EXPLAINER_TARGETS = {
   axis: chartTarget("bars-axis-explainer", chart("bar", "三地对比", EXPLAINER_AXIS)),
 };
 
+// The report fixture with its first key-number on an item displaying
+// 12345元, labelled 销售额 (sales_ly in 元 keeps the growth in one unit),
+// and that scene as explainerScenes gives it.
+const REPORT_12345 = reportScript((raw) => {
+  raw.data[0] = { id: "sales", label: "销售额", unit: "元", value: "12345", quote: "销售额12345元" };
+  raw.data[1] = { id: "sales_ly", label: "去年同期销售额", unit: "元", value: "10000", quote: "去年同期10000元" };
+  raw.chapters[0].scenes[0].content.label = "销售额";
+});
+function seamScene() {
+  const result = validateScript(JSON.stringify(REPORT_12345), TABLES, REPORT);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const scene = explainerScenes(result.playback, reportTimeline(result.playback), result.items).find(({ kind }) => kind === "key-number");
+  assert.ok(scene, "the report fixture has no key-number");
+  return scene;
+}
+const SEAM_FRAMES = [...new Set([0, Math.floor(E / 2), E])];
+const seamId = (k) => `report-seam-${k}`;
+
+const COVER = { title: "销售部第三季度工作汇报", subject: "销售部", period: "2026年第三季度" };
+const COVER_E = ENTRANCE_FRAMES.cover;
+const coverId = (theme) => `cover-${theme}`;
+const REPORT_THEMES = PRESETS.report.themeCandidates;
+
 // --- steps ---------------------------------------------------------------------
 
 const timings = {};
@@ -201,6 +236,22 @@ const probeKit = (targets) => probe({ entryPoint: ENTRY(), targets, publicDir: G
 const keyProbed = once("key-number probe", () => probeKit(KEY_TARGETS));
 const chartProbed = once("chart probe", () => probeKit(Object.values(CHART_TARGETS)));
 const explainerProbed = once("explainer probe", () => probeKit(Object.values(EXPLAINER_TARGETS)));
+const seamProbed = once("report seam probe", () => {
+  const scene = seamScene();
+  return probeKit(
+    SEAM_FRAMES.map((k) =>
+      target(seamId(k), scene.kind, { ...scene.props, theme: THEME }, { durationInFrames: scene.durationInFrames, entranceFrames: k }),
+    ),
+  );
+});
+const coverProbed = once("cover probe", () => {
+  assert.deepEqual(REPORT_THEMES, ["report-light"], `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
+  return probeKit(
+    REPORT_THEMES.map((name) =>
+      target(coverId(name), "cover", { content: COVER, image: null, timing: KEY_TIMING, theme: themes[name] }, { durationInFrames: KEY_TIMING.durationInFrames, entranceFrames: COVER_E }),
+    ),
+  );
+});
 
 const kitBundle = once("kit bundle", () =>
   bundle({ entryPoint: ENTRY(), outDir: join(root, "bundles", "kit"), enableCaching: false, publicDir: GALLERY_PUBLIC(), symlinkPublicDir: true }),
@@ -421,6 +472,45 @@ test("chart display: report bars 100万元, 90万元 and 50万元 start at 0 on 
   const last = frameOf(result, CHART_TARGETS.axis.id, "pre-exit");
   assert.equal(last.frame, CHART_TARGETS.axis.durationInFrames - 1);
   assertBars(still, last, AXIS, TRACK.report);
+});
+
+// --- red (task 4.2): the report props seam and the cover -------------------------
+
+test("report seam: the fixture's key-number, through explainerScenes, marks the number text 12345元 at frames 0, ⌊E/2⌋ and E", async (t) => {
+  const scene = seamScene();
+  assert.deepEqual(scene.props.content, { display: "12345元", label: "销售额" });
+  const result = await seamProbed();
+  for (const k of SEAM_FRAMES) {
+    const frame = frameOf(result, seamId(k), "entrance-end");
+    assert.equal(frame.frame, k, `${seamId(k)}: entrance-end frame`);
+    t.diagnostic(`frame ${k}: ${JSON.stringify(frame.marked)}`);
+    assert.deepEqual(inputsOf(frame), ["12345元", "销售额"].sort(), `frame ${k}`);
+    const number = frame.marked.find((mark) => mark.input === "12345元");
+    assert.equal(number.rendered, "12345元", `frame ${k}: rendered`);
+  }
+});
+
+test("cover: in each report theme candidate it marks exactly its title, subject and period at its entrance end and pre-exit, inside TEXT_BOX, with no violation", async (t) => {
+  const result = await coverProbed();
+  for (const name of REPORT_THEMES) {
+    const id = coverId(name);
+    const frames = framesOf(result, id);
+    const found = violations({ ...result, frames }, themes[name]);
+    t.diagnostic(`${id} violations: ${JSON.stringify(found)}`);
+    assert.deepEqual(found, [], id);
+    for (const role of ["entrance-end", "pre-exit"]) {
+      const frame = frameOf(result, id, role);
+      assert.equal(frame.frame, role === "entrance-end" ? COVER_E : KEY_TIMING.durationInFrames - 1, `${id} ${role}`);
+      assert.deepEqual(inputsOf(frame), Object.values(COVER).sort(), `${id} ${role}`);
+      for (const mark of frame.marked) {
+        const records = frame.texts.filter((record) => isInside(record.path, mark.path));
+        assert.ok(records.length > 0, `${id} ${role}: "${mark.input}" has no text record`);
+        for (const record of records) {
+          assert.ok(inside(record.glyphBox, TEXT_BOX), `${id} ${role}: "${record.text}" at ${JSON.stringify(record.glyphBox)} is outside ${JSON.stringify(TEXT_BOX)}`);
+        }
+      }
+    }
+  }
 });
 
 // --- characterization (green at 9f727af too) -------------------------------------

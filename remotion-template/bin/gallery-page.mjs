@@ -14,7 +14,8 @@
 // controls use the bare candidate ids. A non-explainer page embeds its
 // preset and each candidate's approval id (src/kit/presets.ts), and its
 // export carries `preset` and those ids; an explainer page embeds and
-// exports neither, as before the gate became per preset.
+// exports neither, as before the gate became per preset. The title and the
+// heading name the preset: Explainer kit gallery or Report kit gallery.
 
 import { DEFAULT_PRESET, approvalId } from "../src/kit/presets.ts";
 
@@ -75,6 +76,7 @@ section.candidate, section.theme { border: 1px solid #ccc; border-radius: 6px; p
 `;
 
 const ROLES = ["entrance-end", "midpoint", "pre-exit"];
+const TITLES = { explainer: "Explainer kit gallery", report: "Report kit gallery" };
 const DECISIONS = ["approve", "redo", "drop"];
 const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
@@ -113,6 +115,8 @@ const itemsOf = (gallery, candidate) => gallery.items.filter((item) => item.cand
 export function renderPage(gallery, pageSha256) {
   const ids = gallery.candidates.map(({ id }) => id);
   const preset = gallery.preset ?? DEFAULT_PRESET;
+  if (!Object.hasOwn(TITLES, preset)) throw new Error(`kit gallery: unknown preset ${preset}`);
+  const title = TITLES[preset];
   const data =
     preset === DEFAULT_PRESET ? { ids, page: pageSha256 } : { ids, page: pageSha256, preset, exportIds: ids.map((id) => approvalId(preset, id)) };
   const parts = [
@@ -120,11 +124,11 @@ export function renderPage(gallery, pageSha256) {
     '<html lang="en">',
     "<head>",
     '<meta charset="utf-8">',
-    "<title>Explainer kit gallery</title>",
+    `<title>${title}</title>`,
     `<style>${STYLE}</style>`,
     "</head>",
     "<body>",
-    "<h1>Explainer kit gallery</h1>",
+    `<h1>${title}</h1>`,
     `<p>Preset <code>${esc(preset)}</code>.</p>`,
     `<p>Node ${esc(gallery.node)}. Page <code>${esc(pageSha256)}</code>.</p>`,
     "<p>Watch each sample in the kit's theme and read its probe result. Choose approve, redo or drop for every candidate," +

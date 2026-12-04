@@ -78,11 +78,12 @@ export function schemaRule(text, tables = {}, reportKinds = REPORT_KINDS) {
 }
 
 // The theme a validated script is checked with: the injected one, or its
-// preset's pick. A preset without a pick is a reason, not a throw.
-export function themeRule(script, theme) {
+// preset's pick in picks (themeFor's table when none is given). A preset
+// without a pick is a reason, not a throw.
+export function themeRule(script, theme, picks) {
   const preset = script.preset ?? DEFAULT_PRESET;
   try {
-    return { reasons: [], theme: theme ?? themeFor(preset) };
+    return { reasons: [], theme: theme ?? themeFor(preset, picks) };
   } catch {
     // themeFor's one throw: a preset without a theme pick in theme.ts.
     return { reasons: [`script: preset has no approved theme for ${preset} (limit ${PRESETS[preset].themeId} approval)`], theme: undefined };
@@ -305,15 +306,16 @@ function unwrappableReason(scenes, message) {
 }
 
 // Writes src/custom/index.ts, then probes every scene through the kit's own
-// KitProbe at its entrance end, midpoint and pre-exit frames.
-export async function probeRule(root, script, timeline, { probe, theme }) {
+// KitProbe at its entrance end, midpoint and pre-exit frames, with the props
+// the renderer gives it (a report's items make them report props).
+export async function probeRule(root, script, timeline, { probe, theme, items }) {
   try {
     await writeCustomIndex(root, script);
   } catch (thrown) {
     if (thrown instanceof Refusal) return [`custom index: ${thrown.message}`];
     throw thrown;
   }
-  const scenes = explainerScenes(script, timeline);
+  const scenes = explainerScenes(script, timeline, items);
   const targets = scenes.map(({ where, kind, durationInFrames, exit, props }) => ({
     id: where,
     scene: kind,
@@ -370,7 +372,7 @@ async function snapshot(state) {
 // Renders the sheet to contact.next.png; a thrown error is the reason, and
 // leaves no next sheet.
 async function sheetRule(state) {
-  const tiles = sheetTiles(explainerScenes(state.script, state.timeline));
+  const tiles = sheetTiles(explainerScenes(state.script, state.timeline, state.items));
   const output = join(state.root, SHEET_NEXT);
   try {
     // The Explainer's input props, as kit render passes them.
@@ -459,7 +461,7 @@ export const RULES = [
       state.script = script;
       state.items = items;
       if (script === null) return reasons;
-      const themed = themeRule(script, state.theme);
+      const themed = themeRule(script, state.theme, state.picks);
       state.theme = themed.theme;
       return [...reasons, ...themed.reasons];
     },
@@ -491,8 +493,8 @@ export const RULES = [
 // inject a stub). musicDir is the music library that the music stage and
 // both hashes read. theme, when given, replaces the one the script's preset
 // selects (themeFor), resolved once stage 1 parses the script. reportKinds
-// is the report kind set stage 1 validates with (a test seam; the worker
-// passes none). A system error from a read, the hash or the custom index
+// is the report kind set stage 1 validates with, and picks the theme picks
+// themeFor reads (test seams; the worker passes neither). A system error from a read, the hash or the custom index
 // propagates.
 export async function runChecks(
   root,
@@ -505,9 +507,10 @@ export async function runChecks(
     sheet = contactSheet,
     musicDir = MUSIC_DIR,
     reportKinds = REPORT_KINDS,
+    picks,
   } = {},
 ) {
-  const state = { root, probe, reveals, theme, files, sheet, musicDir, reportKinds, script: null, timeline: null, snapshot: null, tiles: null, pass: null };
+  const state = { root, probe, reveals, theme, files, sheet, musicDir, reportKinds, picks, script: null, timeline: null, snapshot: null, tiles: null, pass: null };
   const reasons = [];
   for (const [i, rule] of RULES.entries()) {
     if (rule.needsPass && reasons.length) break;

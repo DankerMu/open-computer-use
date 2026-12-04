@@ -28,9 +28,11 @@ export const LENGTH_WINDOW = { minFrames: 1800, maxFrames: 5400 };
 // number, chart and image with callouts (task 4.4) the values are their
 // components' own: the 15-frame entrance, 30 frames of rest and the 15-frame
 // exit make 60, and the end card's 90 is the tail. Custom stays a
-// conservative floor. The end card's stays at most the 90-frame tail.
+// conservative floor. The end card's stays at most the 90-frame tail. The
+// report's cover (task 4.2) takes the hook's, the slot it plays in.
 export const MIN_SCENE_FRAMES = {
   hook: 60,
+  cover: 60,
   question: 60,
   "concept-card": 60,
   "process-steps": 60,
@@ -51,10 +53,12 @@ export const MIN_SCENE_FRAMES = {
 // kit-wide 15, so theirs are their components' own; image with callouts
 // settles everything but its image panel, whose zoom runs across the whole
 // scene and is not a reveal. A custom
-// scene must settle within it. kit check's probe targets, its rest rule and
-// the scene components all read it.
+// scene must settle within it. The report's cover (task 4.2) takes the
+// hook's. kit check's probe targets, its rest rule and the scene components
+// all read it.
 export const ENTRANCE_FRAMES = {
   hook: 15,
+  cover: 15,
   question: 15,
   "concept-card": 15,
   "process-steps": 15,

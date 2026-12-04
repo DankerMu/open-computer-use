@@ -6,9 +6,20 @@
 // catalog.ts keeps the same rules. Imports only .mjs and .ts files: Node
 // (through type stripping) and the bundle both import it. validateCatalog
 // throws at the first rule that fails, in the fixture's order, as
-// `kit gallery: <where>: <problem>`.
+// `kit gallery: <where>: <problem>`. A catalog is a preset's (issue #966):
+// its kinds and each sample's content schema are the preset's, the
+// explainer's scene contents or the report's component props.
 
-import {BODY_KINDS, IMAGE_NAME, contentSchema, escapeLine, fieldPath} from '../../../bin/script-schema.mjs';
+import {
+	BODY_KINDS,
+	IMAGE_NAME,
+	REPORT_PROPS_KINDS,
+	contentSchema,
+	escapeLine,
+	fieldPath,
+	reportPropsSchema,
+} from '../../../bin/script-schema.mjs';
+import {DEFAULT_PRESET} from '../presets.ts';
 import {themes} from '../theme.ts';
 
 export type Block = {text: string; startFrame: number; endFrame: number};
@@ -34,7 +45,15 @@ export const THEME_NAMES = Object.keys(themes);
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ID_LENGTH = 40;
 const SAMPLE_ID_LENGTH = 20;
-const KINDS = new Set([...BODY_KINDS, 'hook', 'summary', 'end-card']);
+type ContentSchema = (kind: string) => {safeParse: (value: unknown) => unknown};
+// Each preset's kinds and the schema of a sample's content: the explainer's
+// scene contents, and the report's strict component props (a cover's three
+// lines, a key-number's display and label, the explainer's summary and end
+// card).
+const PRESET_SCHEMAS: Record<string, {kinds: Set<string>; schema: ContentSchema}> = {
+	explainer: {kinds: new Set([...BODY_KINDS, 'hook', 'summary', 'end-card']), schema: contentSchema},
+	report: {kinds: new Set(REPORT_PROPS_KINDS), schema: reportPropsSchema},
+};
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
 const SENTENCES = 4;
 const BLOCKS = 4;
@@ -58,8 +77,8 @@ const validId = (value: unknown, length: number): value is string =>
 // characters. The reserved `theme` is each caller's own case.
 export const isCandidateId = (value: unknown): value is string => validId(value, ID_LENGTH);
 
-function checkContent(where: string, kind: string, content: unknown) {
-	const parsed = contentSchema(kind).safeParse(content) as {success: boolean; error?: {issues: ZodIssue[]}};
+function checkContent(where: string, schema: ContentSchema, kind: string, content: unknown) {
+	const parsed = schema(kind).safeParse(content) as {success: boolean; error?: {issues: ZodIssue[]}};
 	if (parsed.success) return;
 	const [issue] = parsed.error!.issues;
 	const at = issue.path.length > 0 ? `${fieldPath(issue.path)}: ` : '';
@@ -102,14 +121,14 @@ function checkTiming(where: string, minFrames: number, timing: unknown) {
 	});
 }
 
-function checkSamples(id: string, kind: string, minFrames: number, samples: unknown[]) {
+function checkSamples(id: string, schema: ContentSchema, kind: string, minFrames: number, samples: unknown[]) {
 	const seen = new Set<string>();
 	for (const value of samples) {
 		const sample = asObject(value);
 		const where = `${id}/${label(sample.id)}`;
 		if (!validId(sample.id, SAMPLE_ID_LENGTH) || seen.has(sample.id)) fail(where, 'id is invalid or repeated');
 		seen.add(sample.id);
-		checkContent(where, kind, sample.content);
+		checkContent(where, schema, kind, sample.content);
 		if (sample.image !== null && !(typeof sample.image === 'string' && IMAGE_NAME.test(sample.image))) {
 			fail(where, 'image is invalid');
 		}
@@ -117,14 +136,18 @@ function checkSamples(id: string, kind: string, minFrames: number, samples: unkn
 	}
 }
 
-export function validateCatalog(candidates: unknown): void {
+// preset: a preset of src/kit/presets.ts with a catalog schema; the
+// explainer by default.
+export function validateCatalog(candidates: unknown, preset: string = DEFAULT_PRESET): void {
+	if (!Object.prototype.hasOwnProperty.call(PRESET_SCHEMAS, preset)) fail('catalog', `preset ${label(preset)} has no catalog schema`);
+	const {kinds, schema} = PRESET_SCHEMAS[preset];
 	if (!Array.isArray(candidates)) fail('catalog', 'is not an array');
 	const seen = new Set<string>();
 	for (const value of candidates) {
 		const {id, kind, source, minFrames, entranceFrames, samples} = asObject(value);
 		if (!isCandidateId(id) || id === THEME_ID || seen.has(id)) fail(label(id), 'id is invalid, reserved or repeated');
 		seen.add(id);
-		if (typeof kind !== 'string' || !KINDS.has(kind)) fail(id, 'kind is not a scene kind');
+		if (typeof kind !== 'string' || !kinds.has(kind)) fail(id, 'kind is not a scene kind');
 		if (typeof source !== 'string' || source.trim() === '' || LINE_BREAK.test(source)) {
 			fail(id, 'source must be one non-empty line');
 		}
@@ -132,6 +155,6 @@ export function validateCatalog(candidates: unknown): void {
 			fail(id, 'needs integers 0 ≤ entranceFrames < minFrames');
 		}
 		if (!Array.isArray(samples) || samples.length === 0) fail(id, 'has no samples');
-		checkSamples(id, kind, minFrames, samples);
+		checkSamples(id, schema, kind, minFrames, samples);
 	}
 }

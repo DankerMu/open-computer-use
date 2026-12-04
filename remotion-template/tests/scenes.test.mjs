@@ -420,7 +420,8 @@ test("the image layout's text column and panel do not overlap", () => {
 
 // --- source scan --------------------------------------------------------------
 
-const SCENE_FILES = KINDS.map((kind) => `${FILES[kind]}.tsx`);
+// The explainer kinds' scene files, and the report's cover (task 4.2).
+const SCENE_FILES = [...KINDS.map((kind) => `${FILES[kind]}.tsx`), "Cover.tsx"];
 // Batch 4.3's and 4.4's choreography sources, by scene file; CauseEffect
 // has none. Chart's header also names line-chart/LineChart.tsx in prose.
 const ONDA = "// Source: degueba/onda 3c814051269597b31fee1603bef7ccfb93d091b6 registry/components/";
@@ -525,8 +526,9 @@ function block(source, open) {
   throw new Error(`unbalanced braces from ${open}`);
 }
 
-test("src/kit/scenes holds the thirteen scene files, boxes.ts, callout-zoom.ts and layout.tsx, each with the FSL header", () => {
+test("src/kit/scenes holds the fourteen scene files, boxes.ts, callout-zoom.ts and layout.tsx, each with the FSL header", () => {
   const files = sources();
+  assert.equal(SCENE_FILES.length, 14);
   assert.deepEqual(Object.keys(files), [...SCENE_FILES, "boxes.ts", "callout-zoom.ts", "layout.tsx"].sort());
   for (const [name, source] of Object.entries(files)) {
     const [first, second] = source.split("\n");
