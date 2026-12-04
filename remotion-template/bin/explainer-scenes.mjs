@@ -16,6 +16,7 @@
 // content becomes the props a report component draws, so the renderer, the
 // probe and the contact sheet show the same figures.
 
+import { resolveProgress } from "./report-data.mjs";
 import { escapeLine, fieldPath, playbackWhere } from "./script-schema.mjs";
 import { TRANSITION_FRAMES } from "./scene-timing.mjs";
 
@@ -184,14 +185,57 @@ function checkTransitions(pairs) {
 }
 
 // A report scene's props content (task 4.2), from its script content and
-// the items validateScript resolved: a key-number's {figure, label} becomes
-// {display, label}, the figure's display text as the data module gives it;
-// every other content passes unchanged. Throws, naming the scene, for a
-// figure the items lack.
+// the items validateScript resolved, every figure the display text the data
+// module gives it:
+//   - key-number: {figure, label} becomes {display, label};
+//   - kpi-grid (task 4.3): each item becomes {label, display, compare?},
+//     the content's label, its figure's display, and the compare item's own
+//     label and display;
+//   - target-progress (task 4.3): {label, percent, actual, target}, percent
+//     resolveProgress's display and each side the item's label, display
+//     and value;
+//   - share (task 4.3): {title, whole: {display, value}, parts: [{label,
+//     display, value}]}, parts in the script's order.
+// Every other content passes unchanged. Throws, naming the scene and the
+// field, for an item the items lack.
 function reportContent(kind, content, items, where) {
-  if (kind !== "key-number") return content;
-  if (!Object.hasOwn(items, content.figure)) throw new Error(`${where}: content.figure ${content.figure} has no resolved data item`);
-  return { display: items[content.figure].display, label: content.label };
+  const item = (path, id) => {
+    if (!Object.hasOwn(items, id)) throw new Error(`${where}: ${fieldPath(["content", ...path])} ${id} has no resolved data item`);
+    return items[id];
+  };
+  const side = (key) => {
+    const { label, display, value } = item([key], content[key]);
+    return { label, display, value };
+  };
+  switch (kind) {
+    case "key-number":
+      return { display: item(["figure"], content.figure).display, label: content.label };
+    case "kpi-grid":
+      return {
+        items: content.items.map((entry, i) => {
+          const shown = { label: entry.label, display: item(["items", i, "figure"], entry.figure).display };
+          if (entry.compare === undefined) return shown;
+          const { label, display } = item(["items", i, "compare"], entry.compare);
+          return { ...shown, compare: { label, display } };
+        }),
+      };
+    case "target-progress": {
+      const [actual, target] = [side("actual"), side("target")];
+      const progress = resolveProgress(content.actual, content.target, items);
+      if (!progress.ok) throw new Error(`${where}: ${fieldPath(["content", ...progress.path])} ${progress.problem}`);
+      return { label: content.label, percent: progress.display, actual, target };
+    }
+    case "share": {
+      const { display, value } = item(["whole"], content.whole);
+      const parts = content.parts.map((id, i) => {
+        const part = item(["parts", i], id);
+        return { label: part.label, display: part.display, value: part.value };
+      });
+      return { title: content.title, whole: { display, value }, parts };
+    }
+    default:
+      return content;
+  }
 }
 
 // script: as validateScript returns it (a report's playback copy).

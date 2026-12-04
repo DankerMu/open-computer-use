@@ -128,8 +128,12 @@ const MAXIMAL_CONTENT = {
 };
 const BODY_KINDS = Object.keys(MAXIMAL_CONTENT);
 
+// The kinds without an image layout (tasks 4.2 and 4.3), whose schemas
+// have no image.
+const NO_IMAGE = ["kpi-grid", "target-progress", "share"];
+
 function maximalReport() {
-  const scene = (kind) => ({ kind, narration: maxNarration(), image: IMAGE, content: MAXIMAL_CONTENT[kind]() });
+  const scene = (kind) => ({ kind, narration: maxNarration(), ...(NO_IMAGE.includes(kind) ? {} : { image: IMAGE }), content: MAXIMAL_CONTENT[kind]() });
   const chapter = (kinds) => ({ name: han(6), scenes: kinds.map(scene) });
   return {
     version: 1,
@@ -607,6 +611,23 @@ test("a kpi-grid holds 2–4 items", () => {
   assert.deepEqual(sceneMessages("kpi-grid", { items: items(5) }), inFirst("kpi-grid", ["content.items has too many entries (limit 2–4 items)"]));
   assert.deepEqual(sceneMessages("kpi-grid", { items: items(1) }), inFirst("kpi-grid", ["content.items has too few entries (limit 2–4 items)"]));
   passes(withScene("kpi-grid", { items: items(2) }));
+});
+
+// --- batch B's kinds hold no image (task 4.3) -------------------------------------
+
+test("a kpi-grid, target-progress or share holds no image: an image on it is refused at its scene as an unknown key", () => {
+  const contents = {
+    "kpi-grid": { items: [{ figure: "sales", label: "销售额" }, { figure: "plan", label: "计划" }] },
+    "target-progress": { actual: "sales", target: "plan", label: "计划完成" },
+    share: { whole: "total", parts: ["sales", "sales_ly"], title: "两年构成" },
+  };
+  for (const kind of NO_IMAGE) {
+    passes(withScene(kind, contents[kind]));
+    const raw = withScene(kind, contents[kind], (r) => (r.chapters[0].scenes[0].image = "photo.png"));
+    assert.deepEqual(check(raw).errors, [
+      { chapter: "1 业绩", scene: 1, field: "image", limit: "unknown key", message: `chapter 1 业绩, scene 1 (${kind}): image is not allowed (limit unknown key)` },
+    ], kind);
+  }
 });
 
 test("a trend reads a table column", () => {

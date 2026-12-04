@@ -407,6 +407,9 @@ test("the gate has one row per preset of the table, and the catalog one list per
   assert.equal(catalogs.explainer, candidates);
   assert.deepEqual(catalogs.report.map(({ id, kind }) => [id, kind]), [
     ["cover", "cover"],
+    ["kpi-grid", "kpi-grid"],
+    ["target-progress", "target-progress"],
+    ["share", "share"],
     ["key-number", "key-number"],
     ["summary", "summary"],
     ["end-card", "end-card"],
@@ -437,10 +440,13 @@ test("registry import binding: every report candidate's registry entry resolves 
     candidates.map(({ id }) => [id, maps.explainer[id]]),
   );
   const ids = catalogs.report.map(({ id }) => id);
-  assert.deepEqual(ids, ["cover", "key-number", "summary", "end-card"]);
+  assert.deepEqual(ids, ["cover", "kpi-grid", "target-progress", "share", "key-number", "summary", "end-card"]);
   assert.deepEqual(Object.keys(maps.report), ids);
   const entries = registryTargets();
-  for (const { id, kind } of catalogs.report) {
+  // Only the kinds the registry names (task 4.3, stage 1): a candidate not
+  // yet approved has no entry, and the approved-set binding fails both an
+  // approved kind without one and an entry for an unapproved kind.
+  for (const { id, kind } of catalogs.report.filter(({ kind }) => entries.has(kind))) {
     const target = TARGET.exec(entries.get(kind) ?? "");
     assert.ok(target, `the registry has no components.<preset>['<id>'] entry for ${kind}: ${entries.get(kind)}`);
     const [, map, key] = target;

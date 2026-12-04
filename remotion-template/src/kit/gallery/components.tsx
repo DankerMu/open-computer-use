@@ -10,7 +10,9 @@
 // four and batch 4.4 the last three, in catalog order. The report's (task
 // 4.2, batch A): the cover, and the explainer's KeyNumber, Summary and
 // EndCard under the same identifiers as the explainer map's entries, which
-// the report gallery renders with report props.
+// the report gallery renders with report props; batch B (task 4.3) adds
+// KpiGrid, TargetProgress and Share. In REPORT_CANDIDATES order, as the
+// report catalog.
 
 import type React from 'react';
 import {CauseEffect} from '../scenes/CauseEffect.tsx';
@@ -23,9 +25,12 @@ import {EndCard} from '../scenes/EndCard.tsx';
 import {Hook} from '../scenes/Hook.tsx';
 import {ImageCallouts} from '../scenes/ImageCallouts.tsx';
 import {KeyNumber} from '../scenes/KeyNumber.tsx';
+import {KpiGrid} from '../scenes/KpiGrid.tsx';
 import {ProcessSteps} from '../scenes/ProcessSteps.tsx';
 import {Question} from '../scenes/Question.tsx';
+import {Share} from '../scenes/Share.tsx';
 import {Summary} from '../scenes/Summary.tsx';
+import {TargetProgress} from '../scenes/TargetProgress.tsx';
 import {Timeline} from '../scenes/Timeline.tsx';
 
 export const components: Record<string, Record<string, React.ComponentType<any>>> = {
@@ -46,6 +51,9 @@ export const components: Record<string, Record<string, React.ComponentType<any>>
 	},
 	report: {
 		cover: Cover,
+		'kpi-grid': KpiGrid,
+		'target-progress': TargetProgress,
+		share: Share,
 		'key-number': KeyNumber,
 		summary: Summary,
 		'end-card': EndCard,

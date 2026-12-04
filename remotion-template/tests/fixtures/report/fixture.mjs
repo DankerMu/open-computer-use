@@ -82,7 +82,34 @@ export function reportScript(edit = () => {}) {
   return raw;
 }
 
-const playbackScenes = (script) => [script.hook, ...script.chapters.flatMap((chapter) => chapter.scenes), script.summary, script.endCard];
+// Task 4.3's batch-B report (issue #967): the fixture with its trend
+// replaced by a kpi-grid and its second chapter by a target-progress and a
+// share, over four more items: an actual of 1064万元 and a target of
+// 1000万元, and the 华南 and 华北 table cells, which with 华东 are parts of
+// sales in its unit. It holds no kind without scene timing once batch B has
+// its timing, so kit check reaches its probe stage. edit(raw) changes it.
+export function batchBScript(edit = () => {}) {
+  return reportScript((raw) => {
+    raw.data.push(
+      valueItem("q3_done", "三季度完成额", "万元", "1064", "三季度完成额1064万元"),
+      valueItem("q3_plan", "三季度计划", "万元", "1000", "三季度计划1000万元"),
+      { id: "south", label: "华南销售额", unit: "万元", from: { table: "q3-销售", row: "华南", column: "销售额" } },
+      { id: "north", label: "华北销售额", unit: "万元", from: { table: "q3-销售", row: "华北", column: "销售额" } },
+    );
+    raw.chapters[0].scenes[1] = {
+      kind: "kpi-grid",
+      narration: [["核心指标"]],
+      content: { items: [{ figure: "sales", label: "销售额", compare: "sales_growth" }, { figure: "east", label: "华东" }] },
+    };
+    raw.chapters[1].scenes = [
+      { kind: "target-progress", narration: [["计划完成{q3_done}"]], content: { actual: "q3_done", target: "q3_plan", label: "三季度计划完成" } },
+      { kind: "share", narration: [["区域构成"]], content: { whole: "sales", parts: ["east", "south", "north"], title: "区域构成" } },
+    ];
+    edit(raw);
+  });
+}
+
+const playbackScenes = (script) =>[script.hook, ...script.chapters.flatMap((chapter) => chapter.scenes), script.summary, script.endCard];
 
 // timeline.json for a report's playback copy, as described above.
 export function reportTimeline(playback) {
