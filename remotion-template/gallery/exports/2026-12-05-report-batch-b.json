@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "preset": "report",
+  "page": "4c47ca6e37540484f1372a5873eb1a29a8775f7d690597668c3ff5e7ba90f1a4",
+  "reviewer": "danker",
+  "date": "2026-12-05",
+  "decisions": [
+    {
+      "id": "report:cover",
+      "decision": "approve"
+    },
+    {
+      "id": "report:kpi-grid",
+      "decision": "approve"
+    },
+    {
+      "id": "report:target-progress",
+      "decision": "approve"
+    },
+    {
+      "id": "report:share",
+      "decision": "approve"
+    },
+    {
+      "id": "report:key-number",
+      "decision": "approve"
+    },
+    {
+      "id": "report:summary",
+      "decision": "approve"
+    },
+    {
+      "id": "report:end-card",
+      "decision": "approve"
+    }
+  ],
+  "theme": "report-light"
+}

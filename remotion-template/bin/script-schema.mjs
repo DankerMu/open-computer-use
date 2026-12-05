@@ -110,7 +110,7 @@ export const REPORT_CANDIDATES = [
   "summary",
   "end-card",
 ];
-export const REPORT_KINDS = ["cover", "key-number", "summary", "end-card"];
+export const REPORT_KINDS = ["cover", "kpi-grid", "target-progress", "share", "key-number", "summary", "end-card"];
 const REPORT_BODY_KINDS = REPORT_CANDIDATES.filter((kind) => !REPORT_SLOT_KINDS.includes(kind));
 
 // The kinds whose every string is text; the report reuses them, with the
@@ -259,10 +259,12 @@ export function contentSchema(kind) {
   return z.strictObject(CONTENT[kind]);
 }
 
-// A cover (task 4.2) has no image layout, so its scene holds no image.
+// A cover (task 4.2), a kpi-grid, a target-progress and a share (task 4.3)
+// have no image layout, so their scenes hold no image.
+const NO_IMAGE_KINDS = ["cover", "kpi-grid", "target-progress", "share"];
 function scene(kind, sceneNarration = narration, content = contentSchema(kind)) {
   const shape = { kind: z.literal(kind), narration: sceneNarration, image: kind === "image-callouts" ? image : image.optional(), content };
-  if (kind === "cover") delete shape.image;
+  if (NO_IMAGE_KINDS.includes(kind)) delete shape.image;
   return z.strictObject(shape);
 }
 
@@ -433,9 +435,36 @@ const REPORT_CONTENT = {
 // gallery's samples hold: a cover's three lines, a key-number's display (the
 // data module's number text with its unit, up to the figure limit every
 // figure-bearing scene fits) and label, and the explainer's summary and end
-// card. Lengths count code points.
+// card. Batch B's (task 4.3): a kpi-grid's rows, each the content's label
+// with its figure's display and an optional compare item's own label and
+// display; a target-progress's label and resolveProgress's percent with
+// each side's item label, display and value; a share's title, its whole's
+// display and value, and each part's item label, display and value. Every
+// display and percent is up to the figure limit, every item label up to
+// the report's label limit, and every value a finite number (z.number()
+// refuses Infinity and NaN). Lengths count code points.
+const display = () => chars(FIGURE_LIMIT);
+const itemLabel = () => chars(R.label);
+const progressSide = z.strictObject({ label: itemLabel(), display: display(), value: z.number() });
 const REPORT_PROPS = {
   cover: { title: chars(RC.cover.title), subject: chars(RC.cover.subject), period: chars(RC.cover.period) },
+  "kpi-grid": {
+    items: list(
+      z.strictObject({
+        label: chars(RC["kpi-grid"].label),
+        display: display(),
+        compare: z.strictObject({ label: itemLabel(), display: display() }).optional(),
+      }),
+      RC["kpi-grid"].items,
+      "items",
+    ),
+  },
+  "target-progress": { label: chars(RC["target-progress"].label), percent: display(), actual: progressSide, target: progressSide },
+  share: {
+    title: chars(RC.share.title),
+    whole: z.strictObject({ display: display(), value: z.number() }),
+    parts: list(z.strictObject({ label: itemLabel(), display: display(), value: z.number() }), RC.share.parts, "parts"),
+  },
   "key-number": { display: chars(FIGURE_LIMIT), label: chars(RC["key-number"].label) },
   summary: CONTENT.summary,
   "end-card": CONTENT["end-card"],

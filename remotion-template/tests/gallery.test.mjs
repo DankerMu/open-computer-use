@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
+import { resolveProgress } from "../bin/report-data.mjs";
 import { BODY_KINDS, contentSchema, scriptJsonSchema } from "../bin/script-schema.mjs";
 import * as catalogModule from "../src/kit/gallery/catalog.ts";
 
@@ -197,12 +198,15 @@ function rejectsIn(preset, list, message) {
 
 const REPORT_SAMPLES = [
   ["cover", "cover", ["max", "min"]],
+  ["kpi-grid", "kpi-grid", ["max", "min"]],
+  ["target-progress", "target-progress", ["max", "min", "over", "zero", "negative"]],
+  ["share", "share", ["max", "min", "over-whole", "whole-zero", "whole-negative"]],
   ["key-number", "key-number", ["max", "image", "min", "long"]],
   ["summary", "summary", ["max", "image", "min"]],
   ["end-card", "end-card", ["max", "image", "min"]],
 ];
 
-test("the report catalog passes validateCatalog under the report props schema: cover, key-number, summary and end-card with their samples", () => {
+test("the report catalog passes validateCatalog under the report props schema: cover, kpi-grid, target-progress, share, key-number, summary and end-card with their samples", () => {
   const report = catalogModule.catalogs?.report;
   assert.ok(Array.isArray(report), "catalog.ts exports no catalogs.report");
   assert.deepEqual(
@@ -228,6 +232,101 @@ test("the report props schema refuses a 13-code-point display and an explainer k
   assert.equal(validateCatalog(cover, "report"), undefined);
   rejectsIn("explainer", cover, "cover: kind is not a scene kind");
   rejects(cover, "cover: kind is not a scene kind");
+});
+
+// --- batch B's samples (task 4.3) ---------------------------------------------------
+
+const points = (text) => Array.from(text).length;
+const HAN = /^\p{Script=Han}+$/u;
+const isHan = (text, n) => HAN.test(text) && points(text) === n;
+const reportSample = (id, sample) => catalogModule.catalogs.report.find((c) => c.id === id).samples.find((s) => s.id === sample).content;
+// A sample's percent as the data module shows it: resolveProgress over
+// items whose number text is each side's value as written.
+const progressOf = ({ actual, target }) =>
+  resolveProgress("actual", "target", { actual: { text: String(actual.value) }, target: { text: String(target.value) } }).display;
+
+test("batch B's samples hold the fixture's cases: kpi-grid max and min", () => {
+  const max = reportSample("kpi-grid", "max");
+  assert.equal(max.items.length, 4);
+  for (const item of max.items) {
+    assert.ok(isHan(item.label, 8), item.label);
+    assert.equal(points(item.display), 12, item.display);
+    assert.ok(isHan(item.compare.label, 12), item.compare.label);
+    assert.equal(points(item.compare.display), 12, item.compare.display);
+  }
+  assert.equal(max.items.filter((item) => item.compare.display.startsWith("-")).length, 1);
+  const min = reportSample("kpi-grid", "min");
+  assert.equal(min.items.length, 2);
+  for (const item of min.items) assert.deepEqual(Object.keys(item).sort(), ["display", "label"]);
+});
+
+test("batch B's samples hold the fixture's cases: target-progress max, min, over, zero and negative, each percent resolveProgress's", () => {
+  const ids = ["max", "min", "over", "zero", "negative"];
+  for (const id of ids) {
+    const content = reportSample("target-progress", id);
+    assert.equal(content.percent, progressOf(content), id);
+  }
+  const max = reportSample("target-progress", "max");
+  assert.ok(isHan(max.label, 12), max.label);
+  for (const side of [max.actual, max.target]) {
+    assert.ok(isHan(side.label, 12), side.label);
+    assert.equal(points(side.display), 12, side.display);
+  }
+  assert.equal(max.percent, "100.7%");
+  const over = reportSample("target-progress", "over");
+  assert.equal(over.percent, "106.4%");
+  assert.ok(over.actual.value > over.target.value);
+  const zero = reportSample("target-progress", "zero");
+  assert.equal(zero.actual.value, 0);
+  assert.equal(zero.percent, "0%");
+  const negative = reportSample("target-progress", "negative");
+  assert.ok(negative.actual.value < 0);
+  assert.ok(negative.percent.startsWith("-") && negative.percent !== "0%", negative.percent);
+});
+
+test("batch B's samples hold the fixture's cases: share max, min, over-whole, whole-zero and whole-negative", () => {
+  const max = reportSample("share", "max");
+  assert.ok(isHan(max.title, 12), max.title);
+  assert.equal(points(max.whole.display), 12, max.whole.display);
+  assert.equal(max.parts.length, 5);
+  for (const part of max.parts) {
+    assert.ok(isHan(part.label, 12), part.label);
+    assert.equal(points(part.display), 12, part.display);
+  }
+  assert.equal(reportSample("share", "min").parts.length, 2);
+  const over = reportSample("share", "over-whole");
+  assert.equal(over.parts.filter((part) => part.value > over.whole.value).length, 1);
+  assert.equal(reportSample("share", "whole-zero").whole.value, 0);
+  assert.equal(reportSample("share", "whole-negative").whole.value, -1);
+});
+
+test("batch B's samples: every text within a sample is distinct, so each marks once", () => {
+  const strings = (value) => (typeof value === "string" ? [value] : typeof value === "object" ? Object.values(value).flatMap(strings) : []);
+  for (const id of ["kpi-grid", "target-progress", "share"]) {
+    for (const s of catalogModule.catalogs.report.find((c) => c.id === id).samples) {
+      const texts = strings(s.content);
+      assert.equal(new Set(texts).size, texts.length, `${id}/${s.id}: ${JSON.stringify(texts)}`);
+    }
+  }
+});
+
+test("the report props schema refuses a 13-code-point display in each batch-B kind and a 9-character kpi-grid label", () => {
+  const one = (kind, content) => [candidate({ id: kind, kind, samples: [{ id: "max", content, image: null, timing: timing() }] })];
+  const kpi = (item) => ({ items: [item, { label: "回款", display: "8万元" }] });
+  const progress = (display) => ({
+    label: "销售计划完成",
+    percent: "106.4%",
+    actual: { label: "实际销售额", display, value: 1064 },
+    target: { label: "计划销售额", display: "1000万元", value: 1000 },
+  });
+  const share = (display) => ({ title: "回款构成", whole: { display: "100万元", value: 100 }, parts: [{ label: "华东回款", display, value: 70 }, { label: "华南回款", display: "30万元", value: 30 }] });
+  assert.equal(validateCatalog(one("kpi-grid", kpi({ label: "全年累计销售金额", display: "-1234567.8万元" })), "report"), undefined);
+  assert.equal(validateCatalog(one("target-progress", progress("-1234567.8万元")), "report"), undefined);
+  assert.equal(validateCatalog(one("share", share("-1234567.8万元")), "report"), undefined);
+  rejectsIn("report", one("kpi-grid", kpi({ label: "销售", display: "-12345678.9万元" })), "kpi-grid/max: content: items[0].display: 12 characters");
+  rejectsIn("report", one("kpi-grid", kpi({ label: "全年累计销售金额总", display: "9万元" })), "kpi-grid/max: content: items[0].label: 8 characters");
+  rejectsIn("report", one("target-progress", progress("-12345678.9万元")), "target-progress/max: content: actual.display: 12 characters");
+  rejectsIn("report", one("share", share("-12345678.9万元")), "share/max: content: parts[0].display: 12 characters");
 });
 
 // --- contentSchema ------------------------------------------------------------

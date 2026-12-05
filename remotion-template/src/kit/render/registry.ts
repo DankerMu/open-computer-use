@@ -3,12 +3,13 @@
 //
 // The scene component of each script kind: `custom`, each explainer catalog
 // candidate's kind taken by import from the gallery's explainer components,
-// in catalog order, and the report's cover from its report components (task
-// 4.2): the same function objects the gallery rendered and the user
-// approved. No copy and no wrapper. A kind the two presets share keeps one
-// entry, from the explainer map, which holds the same identifier as the
-// report map (tests/registry-approvals.test.mjs binds them). The renderer
-// refuses any other kind, naming the scene.
+// in catalog order, and the report's cover (task 4.2) and kpi-grid,
+// target-progress and share (task 4.3) from its report components: the same
+// function objects the gallery rendered and the user approved. No copy and
+// no wrapper. A kind the two presets share keeps one entry, from the
+// explainer map, which holds the same identifier as the report map
+// (tests/registry-approvals.test.mjs binds them). The renderer refuses any
+// other kind, naming the scene.
 
 import type React from 'react';
 import {components} from '../gallery/components.tsx';
@@ -32,4 +33,7 @@ export const registry: Registry = {
 	'chart': components.explainer['chart'],
 	'image-callouts': components.explainer['image-callouts'],
 	'cover': components.report['cover'],
+	'kpi-grid': components.report['kpi-grid'],
+	'target-progress': components.report['target-progress'],
+	'share': components.report['share'],
 };

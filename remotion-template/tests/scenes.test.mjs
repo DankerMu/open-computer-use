@@ -420,10 +420,12 @@ test("the image layout's text column and panel do not overlap", () => {
 
 // --- source scan --------------------------------------------------------------
 
-// The explainer kinds' scene files, and the report's cover (task 4.2).
-const SCENE_FILES = [...KINDS.map((kind) => `${FILES[kind]}.tsx`), "Cover.tsx"];
-// Batch 4.3's and 4.4's choreography sources, by scene file; CauseEffect
-// has none. Chart's header also names line-chart/LineChart.tsx in prose.
+// The explainer kinds' scene files, the report's cover (task 4.2) and its
+// batch-B scenes (task 4.3).
+const SCENE_FILES = [...KINDS.map((kind) => `${FILES[kind]}.tsx`), "Cover.tsx", "KpiGrid.tsx", "TargetProgress.tsx", "Share.tsx"];
+// Batch 4.3's and 4.4's choreography sources, by scene file, and the
+// report's cover and batch-B scenes; CauseEffect has none. Chart's header
+// also names line-chart/LineChart.tsx in prose.
 const ONDA = "// Source: degueba/onda 3c814051269597b31fee1603bef7ccfb93d091b6 registry/components/";
 const CHOREOGRAPHY = {
   "ProcessSteps.tsx": "progress-steps/ProgressSteps.tsx",
@@ -433,6 +435,10 @@ const CHOREOGRAPHY = {
   "KeyNumber.tsx": "count-up/CountUp.tsx",
   "Chart.tsx": "bar-chart/BarChart.tsx",
   "ImageCallouts.tsx": "ken-burns/KenBurns.tsx",
+  "Cover.tsx": "title-card/TitleCard.tsx",
+  "KpiGrid.tsx": "stat-card/StatCard.tsx",
+  "TargetProgress.tsx": "progress-bar/ProgressBar.tsx",
+  "Share.tsx": "bar-chart/BarChart.tsx",
 };
 const ONLY_CHOREOGRAPHY = "Only the choreography comes from the source above, no code";
 // What batch 4.2's approval covers, at origin/main 911e89a: the sha256 of
@@ -526,9 +532,9 @@ function block(source, open) {
   throw new Error(`unbalanced braces from ${open}`);
 }
 
-test("src/kit/scenes holds the fourteen scene files, boxes.ts, callout-zoom.ts and layout.tsx, each with the FSL header", () => {
+test("src/kit/scenes holds the seventeen scene files, boxes.ts, callout-zoom.ts and layout.tsx, each with the FSL header", () => {
   const files = sources();
-  assert.equal(SCENE_FILES.length, 14);
+  assert.equal(SCENE_FILES.length, 17);
   assert.deepEqual(Object.keys(files), [...SCENE_FILES, "boxes.ts", "callout-zoom.ts", "layout.tsx"].sort());
   for (const [name, source] of Object.entries(files)) {
     const [first, second] = source.split("\n");

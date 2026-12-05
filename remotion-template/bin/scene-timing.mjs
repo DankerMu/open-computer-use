@@ -29,10 +29,15 @@ export const LENGTH_WINDOW = { minFrames: 1800, maxFrames: 5400 };
 // components' own: the 15-frame entrance, 30 frames of rest and the 15-frame
 // exit make 60, and the end card's 90 is the tail. Custom stays a
 // conservative floor. The end card's stays at most the 90-frame tail. The
-// report's cover (task 4.2) takes the hook's, the slot it plays in.
+// report's cover (task 4.2) takes the hook's, the slot it plays in, and the
+// report's kpi-grid, target-progress and share (task 4.3) the text kinds'
+// 60, their components' own.
 export const MIN_SCENE_FRAMES = {
   hook: 60,
   cover: 60,
+  "kpi-grid": 60,
+  "target-progress": 60,
+  share: 60,
   question: 60,
   "concept-card": 60,
   "process-steps": 60,
@@ -54,11 +59,15 @@ export const MIN_SCENE_FRAMES = {
 // settles everything but its image panel, whose zoom runs across the whole
 // scene and is not a reveal. A custom
 // scene must settle within it. The report's cover (task 4.2) takes the
-// hook's. kit check's probe targets, its rest rule and the scene components
-// all read it.
+// hook's, and its kpi-grid, target-progress and share (task 4.3) settle
+// within the kit-wide 15. kit check's probe targets, its rest rule and the
+// scene components all read it.
 export const ENTRANCE_FRAMES = {
   hook: 15,
   cover: 15,
+  "kpi-grid": 15,
+  "target-progress": 15,
+  share: 15,
   question: 15,
   "concept-card": 15,
   "process-steps": 15,

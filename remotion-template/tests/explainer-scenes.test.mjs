@@ -16,8 +16,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { explainerScenes } from "../bin/explainer-scenes.mjs";
+import { resolveProgress } from "../bin/report-data.mjs";
 import { validateScript } from "../bin/script-schema.mjs";
-import { REPORT, TABLES, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
+import { REPORT, TABLES, batchBScript, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
 import { fixtureScript, fixtureTimeline } from "./render/fixtures/explainer/fixture.mjs";
 import { coverage, transitionsScript, transitionsTimeline } from "./render/fixtures/transitions/fixture.mjs";
 
@@ -303,6 +304,79 @@ test("a report key-number's content is {display, label} from its data item; the 
   });
 });
 
+// --- batch B's report props (task 4.3) ----------------------------------------
+
+const KPI = "chapter 1 业绩, scene 2 (kpi-grid)";
+const PROGRESS = "chapter 2 区域, scene 1 (target-progress)";
+const SHARE = "chapter 2 区域, scene 2 (share)";
+
+// The batch-B fixture's playback copy, timeline and items.
+function batchB() {
+  const result = validateScript(JSON.stringify(batchBScript()), TABLES, REPORT);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  return { playback: result.playback, timeline: reportTimeline(result.playback), items: result.items };
+}
+
+test("batch B's report contents become their component props: the content's labels, the items' own labels, displays and values", () => {
+  const { playback, timeline, items } = batchB();
+  const scenes = explainerScenes(playback, timeline, items);
+  const byWhere = Object.fromEntries(scenes.map((scene) => [scene.where, scene]));
+  // sales_growth = (1260 − 1068) ÷ 1068 × 100 = 17.98, shown at one decimal
+  // without a trailing .0.
+  assert.deepEqual(byWhere[KPI].props.content, {
+    items: [
+      { label: "销售额", display: "1260万元", compare: { label: "销售额同比增长", display: "18%" } },
+      { label: "华东", display: "630万元" },
+    ],
+  });
+  assert.deepEqual(byWhere[PROGRESS].props.content, {
+    label: "三季度计划完成",
+    percent: "106.4%",
+    actual: { label: "三季度完成额", display: "1064万元", value: 1064 },
+    target: { label: "三季度计划", display: "1000万元", value: 1000 },
+  });
+  assert.deepEqual(byWhere[SHARE].props.content, {
+    title: "区域构成",
+    whole: { display: "1260万元", value: 1260 },
+    parts: [
+      { label: "华东销售额", display: "630万元", value: 630 },
+      { label: "华南销售额", display: "250万元", value: 250 },
+      { label: "华北销售额", display: "180万元", value: 180 },
+    ],
+  });
+  // The key-number keeps its task 4.2 props.
+  assert.deepEqual(scenes[1].props.content, { display: "1260万元", label: "三季度销售额" });
+});
+
+test("a target-progress of 1064 against 1000 shows 106.4%, resolveProgress's own display", () => {
+  const { playback, timeline, items } = batchB();
+  const progress = resolveProgress("q3_done", "q3_plan", items);
+  assert.equal(progress.ok, true);
+  assert.equal(progress.display, "106.4%");
+  const scene = explainerScenes(playback, timeline, items).find(({ where }) => where === PROGRESS);
+  assert.equal(scene.props.content.percent, progress.display);
+});
+
+test("a batch-B item missing from the items is refused, naming the scene and the field", () => {
+  const { playback, timeline, items } = batchB();
+  const without = (all, id) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
+  for (const [id, message] of [
+    ["east", `${KPI}: content.items[1].figure east has no resolved data item`],
+    ["sales_growth", `${KPI}: content.items[0].compare sales_growth has no resolved data item`],
+    ["q3_done", `${PROGRESS}: content.actual q3_done has no resolved data item`],
+    ["q3_plan", `${PROGRESS}: content.target q3_plan has no resolved data item`],
+    ["south", `${SHARE}: content.parts[1] south has no resolved data item`],
+  ]) {
+    assert.throws(() => explainerScenes(playback, timeline, without(items, id)), { message }, id);
+  }
+  // A share whole that only the share names.
+  const result = validateScript(JSON.stringify(batchBScript((raw) => (raw.chapters[1].scenes[1].content.whole = "sales_ly"))), TABLES, REPORT);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.throws(() => explainerScenes(result.playback, reportTimeline(result.playback), without(result.items, "sales_ly")), {
+    message: `${SHARE}: content.whole sales_ly has no resolved data item`,
+  });
+});
+
 // --- the bundle boundary ------------------------------------------------------
 
 // The specifiers of every static import, re-export and dynamic import.
@@ -316,7 +390,7 @@ function specifiers(path) {
 }
 
 test("the modules the bundle imports from bin/ and captions.ts import no node: built-in", () => {
-  assert.deepEqual(specifiers("../bin/explainer-scenes.mjs"), ["./script-schema.mjs", "./scene-timing.mjs"]);
+  assert.deepEqual(specifiers("../bin/explainer-scenes.mjs"), ["./report-data.mjs", "./script-schema.mjs", "./scene-timing.mjs"]);
   assert.deepEqual(specifiers("../bin/scene-timing.mjs"), []);
   assert.deepEqual(specifiers("../bin/script-schema.mjs"), ["zod", "./escape-line.mjs", "./report-data.mjs"]);
   assert.deepEqual(specifiers("../bin/escape-line.mjs"), []);

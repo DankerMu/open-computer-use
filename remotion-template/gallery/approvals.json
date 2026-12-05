@@ -280,6 +280,62 @@
       "date": "2026-12-04",
       "export": "gallery/exports/2026-12-04-report-batch-a.json",
       "export_sha256": "f3aeef62c9258ddd3f71030cd889c578656c12a00065e1160309af2825936f78"
+    },
+    {
+      "id": "report:cover",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-05",
+      "export": "gallery/exports/2026-12-05-report-batch-b.json",
+      "export_sha256": "9f344ee70eb4bb88fd851e1cacceccb021188c624e1fe5e85e64e2f6ad978d19"
+    },
+    {
+      "id": "report:kpi-grid",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-05",
+      "export": "gallery/exports/2026-12-05-report-batch-b.json",
+      "export_sha256": "9f344ee70eb4bb88fd851e1cacceccb021188c624e1fe5e85e64e2f6ad978d19"
+    },
+    {
+      "id": "report:target-progress",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-05",
+      "export": "gallery/exports/2026-12-05-report-batch-b.json",
+      "export_sha256": "9f344ee70eb4bb88fd851e1cacceccb021188c624e1fe5e85e64e2f6ad978d19"
+    },
+    {
+      "id": "report:share",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-05",
+      "export": "gallery/exports/2026-12-05-report-batch-b.json",
+      "export_sha256": "9f344ee70eb4bb88fd851e1cacceccb021188c624e1fe5e85e64e2f6ad978d19"
+    },
+    {
+      "id": "report:key-number",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-05",
+      "export": "gallery/exports/2026-12-05-report-batch-b.json",
+      "export_sha256": "9f344ee70eb4bb88fd851e1cacceccb021188c624e1fe5e85e64e2f6ad978d19"
+    },
+    {
+      "id": "report:summary",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-05",
+      "export": "gallery/exports/2026-12-05-report-batch-b.json",
+      "export_sha256": "9f344ee70eb4bb88fd851e1cacceccb021188c624e1fe5e85e64e2f6ad978d19"
+    },
+    {
+      "id": "report:end-card",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-05",
+      "export": "gallery/exports/2026-12-05-report-batch-b.json",
+      "export_sha256": "9f344ee70eb4bb88fd851e1cacceccb021188c624e1fe5e85e64e2f6ad978d19"
     }
   ]
 }

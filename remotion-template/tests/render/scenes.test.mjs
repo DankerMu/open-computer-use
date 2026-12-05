@@ -20,8 +20,12 @@
 //     last frame;
 //   - gallery: gallery({out}) on the tracked catalog;
 //   - report probe (task 4.2): one probe() over every sample of the report
-//     catalog (cover, key-number, summary and end-card) in each report theme
-//     candidate, through the gallery entry's KitProbe with preset report.
+//     catalog (cover, key-number, summary and end-card, and batch B's
+//     kpi-grid, target-progress and share since task 4.3) in each report
+//     theme candidate, through the gallery entry's KitProbe with preset
+//     report;
+//   - report stills (task 4.3): batch B's edge samples in report-light,
+//     stilled on their last frame through the gallery entry.
 // The explainer cases are unchanged.
 // Expected values come from the fixture: the caption band's top (930), the
 // boxes of src/kit/scenes/boxes.ts, the samples' text fields (a number as
@@ -462,7 +466,7 @@ const REPORT_ITEMS = REPORT_THEMES.flatMap((theme) =>
 const reportById = new Map(REPORT_ITEMS.map((item) => [item.id, item]));
 
 const reportProbed = once("report probe", () => {
-  assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "key-number", "summary", "end-card"]);
+  assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "kpi-grid", "target-progress", "share", "key-number", "summary", "end-card"]);
   assert.deepEqual(REPORT_THEMES, ["report-light"], `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
   const targets = REPORT_ITEMS.map((item) => ({
     id: item.id,
@@ -514,6 +518,148 @@ test("report probe: at the entrance end the marked inputs are exactly the sample
   const long = entranceEnds.filter((frame) => reportById.get(frame.target).sample === "long");
   assert.equal(long.length, REPORT_THEMES.length);
   for (const frame of long) assert.ok(frame.marked.some(({ input }) => input === "-1234567.8万元"), frame.target);
+});
+
+// --- batch B (task 4.3) -------------------------------------------------------------
+
+// Batch B's candidates are not registered at stage 1, so they render and
+// probe through the gallery entry. Expected values come from the fixture:
+// the samples' fields, TEXT_BOX, the tracks (target-progress: TEXT_BOX's
+// full width; share: x 624 to 1296) and report-light's brand slots, within
+// ±6 per channel.
+const REPORT_LIGHT = "report-light";
+const reportItem = (candidate, sample) => reportById.get(`report--${itemId({ candidate, sample }, REPORT_LIGHT)}`);
+const recordsIn = (frame, input) => {
+  const marks = frame.marked.filter((mark) => mark.input === input);
+  assert.equal(marks.length, 1, `${frame.target} ${frame.role}: ${marks.length} marks for ${JSON.stringify(input)}`);
+  const records = frame.texts.filter((record) => isInside(record.path, marks[0].path));
+  assert.ok(records.length > 0, `${frame.target} ${frame.role}: ${JSON.stringify(input)} has no text record`);
+  return records;
+};
+const glyphOf = (frame, input) => {
+  const records = recordsIn(frame, input);
+  assert.equal(records.length, 1, `${frame.target} ${frame.role}: ${JSON.stringify(input)} has ${records.length} records`);
+  return records[0].glyphBox;
+};
+const preExit = async (item) => {
+  const frame = (await reportProbed()).frames.find((f) => f.target === item.id && f.role === "pre-exit");
+  assert.ok(frame, `${item.id}: no pre-exit frame`);
+  assert.equal(frame.frame, item.durationInFrames - 1, `${item.id}: pre-exit frame`);
+  return frame;
+};
+
+// Every display, label and percent of a sample, and the title of a share.
+const BATCH_B_TEXTS = {
+  "kpi-grid": (c) => c.items.flatMap((item) => [item.label, item.display, ...(item.compare ? [item.compare.label, item.compare.display] : [])]),
+  "target-progress": (c) => [c.label, c.percent, c.actual.label, c.actual.display, c.target.label, c.target.display],
+  share: (c) => [c.title, c.whole.display, ...c.parts.flatMap((part) => [part.label, part.display])],
+};
+
+test("batch B probe: at max each kind marks every display, label and percent verbatim on one line, inside TEXT_BOX, with no violation at its three probe frames", async (t) => {
+  const result = await reportProbed();
+  for (const kind of Object.keys(BATCH_B_TEXTS)) {
+    const item = reportItem(kind, "max");
+    assert.ok(item, `${kind}/max is not a report item`);
+    const frames = result.frames.filter((frame) => frame.target === item.id);
+    assert.equal(frames.length, ROLES.length, item.id);
+    const found = violations({ ...result, frames }, themes[REPORT_LIGHT]);
+    t.diagnostic(`${item.id} violations: ${JSON.stringify(found)}`);
+    assert.deepEqual(found, [], item.id);
+    const texts = BATCH_B_TEXTS[kind](item.content);
+    for (const frame of frames) {
+      assert.deepEqual(frame.marked.map(({ input }) => input).sort(), [...texts].sort(), `${item.id} ${frame.role}`);
+      for (const text of texts) {
+        const records = recordsIn(frame, text);
+        assert.deepEqual(records.flatMap((record) => record.lines), [text], `${item.id} ${frame.role}: ${text} on one line`);
+        for (const record of records) {
+          assert.ok(inside(record.glyphBox, TEXT_BOX), `${item.id} ${frame.role}: "${record.text}" at ${JSON.stringify(record.glyphBox)} is outside TEXT_BOX`);
+        }
+      }
+    }
+  }
+});
+
+const EDGES = [
+  ["target-progress", ["over", "zero", "negative"]],
+  ["share", ["over-whole", "whole-zero", "whole-negative"]],
+];
+
+const reportStills = once("report stills", async () => {
+  const serveUrl = await bundle({ entryPoint: ENTRY(), outDir: join(root, "bundles", "report-stills"), enableCaching: false, publicDir: GALLERY_PUBLIC(), symlinkPublicDir: true });
+  const out = join(root, "report-stills");
+  mkdirSync(out);
+  const browser = await openBrowser("chrome");
+  try {
+    const paths = {};
+    for (const [candidate, samples] of EDGES) {
+      for (const sample of samples) {
+        const item = reportItem(candidate, sample);
+        const inputProps = { preset: "report", candidate, sample, theme: REPORT_LIGHT };
+        const composition = await selectComposition({ serveUrl, id: "KitGallerySample", inputProps, puppeteerInstance: browser, logLevel: "error" });
+        const output = join(out, `${item.id}.png`);
+        await renderStill({ composition, serveUrl, output, frame: item.durationInFrames - 1, inputProps, puppeteerInstance: browser, logLevel: "error" });
+        paths[item.id] = output;
+      }
+    }
+    return paths;
+  } finally {
+    await browser.close({ silent: true });
+  }
+});
+
+const nearHex = (actual, hex) => [1, 3, 5].every((i, k) => Math.abs(parseInt(hex.slice(i, i + 2), 16) - actual[k]) <= CHANNEL_TOLERANCE);
+
+test("batch B stills: target-progress over, zero and negative mark their percent verbatim; on the track's y, over fills to x 1820 and zero and negative leave x 100 empty", async () => {
+  const { accent, surface2 } = themes[REPORT_LIGHT].brand;
+  const stillPaths = await reportStills();
+  for (const [sample, x, colour] of [["over", 1820, accent], ["zero", 100, surface2], ["negative", 100, surface2]]) {
+    const item = reportItem("target-progress", sample);
+    const frame = await preExit(item);
+    const { percent, actual } = item.content;
+    if (sample === "over") assert.equal(percent, "106.4%");
+    const mark = frame.marked.find((m) => m.input === percent);
+    assert.ok(mark, `${item.id}: ${percent} is not marked`);
+    assert.equal(mark.rendered, percent, `${item.id}: rendered`);
+    // The track's y: halfway between the percent's glyph bottom and the
+    // actual label's glyph top.
+    const above = glyphOf(frame, percent);
+    const below = glyphOf(frame, actual.label);
+    const y = Math.round((above.y + above.height + below.y) / 2);
+    const shown = pixel(stillPaths[item.id], x, y);
+    assert.ok(nearHex(shown, colour), `${item.id}: (${x}, ${y}) is ${JSON.stringify(shown)}, not ${colour}`);
+  }
+});
+
+test("batch B stills: share over-whole, whole-zero and whole-negative stay inside TEXT_BOX without violation; an over-whole part fills to its track's end, an empty whole fills nothing", async (t) => {
+  const { accent, surface2 } = themes[REPORT_LIGHT].brand;
+  const stillPaths = await reportStills();
+  const result = await reportProbed();
+  for (const sample of ["over-whole", "whole-zero", "whole-negative"]) {
+    const item = reportItem("share", sample);
+    const frames = result.frames.filter((frame) => frame.target === item.id);
+    const found = violations({ ...result, frames }, themes[REPORT_LIGHT]);
+    t.diagnostic(`${item.id} violations: ${JSON.stringify(found)}`);
+    assert.deepEqual(found, [], item.id);
+    for (const frame of frames) {
+      for (const record of frame.texts) {
+        assert.ok(inside(record.glyphBox, TEXT_BOX), `${item.id} ${frame.role}: "${record.text}" at ${JSON.stringify(record.glyphBox)} is outside TEXT_BOX`);
+      }
+    }
+    const last = await preExit(item);
+    const { whole, parts } = item.content;
+    for (const part of parts) {
+      const g = glyphOf(last, part.label);
+      const y = Math.round(g.y + g.height / 2);
+      const at = (x) => pixel(stillPaths[item.id], x, y);
+      if (sample === "over-whole") {
+        if (part.value <= whole.value) continue;
+        assert.ok(nearHex(at(1292), accent), `${item.id} ${part.label}: (1292, ${y}) is ${JSON.stringify(at(1292))}, not ${accent}`);
+        assert.ok(!nearHex(at(1300), accent), `${item.id} ${part.label}: (1300, ${y}) is ${JSON.stringify(at(1300))}, the accent`);
+      } else {
+        assert.ok(nearHex(at(628), surface2), `${item.id} ${part.label}: (628, ${y}) is ${JSON.stringify(at(628))}, not ${surface2}`);
+      }
+    }
+  }
 });
 
 test("timings", (t) => {

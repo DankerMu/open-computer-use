@@ -47,6 +47,19 @@
 //     cover has no image layout);
 //   - min: the required fields only, two characters each;
 //   - long, for key-number: the 12-code-point display -1234567.8万元.
+// Batch B (task 4.3) adds kpi-grid, target-progress and share after the
+// cover, in REPORT_CANDIDATES order, with no image sample (none has an
+// image layout). Their max samples hold every list at its maximum, every
+// label at its limit in Han characters and every display and percent at
+// the 12-code-point figure limit, except where the fixture fixes a value:
+//   - kpi-grid: max, 4 items, one compare display negative; min, 2 items
+//     without compare;
+//   - target-progress: max at 100.7%; min; over, 106.4% (1064 of 1000);
+//     zero, an actual of 0 (0%); negative, -53 of 1000 (-5.3%). Each
+//     percent is resolveProgress's display of its two values;
+//   - share: max, 5 parts; min, 2 parts; over-whole, one part above the
+//     whole; whole-zero, a whole of 0; whole-negative, a whole of -1.
+// Every text within a sample is distinct, so each marks once.
 
 import {ENTRANCE_FRAMES, MIN_SCENE_FRAMES} from '../../../bin/scene-timing.mjs';
 import type {Candidate, Sample, Timing} from './catalog-rules.ts';
@@ -284,6 +297,108 @@ const reportCandidates: Candidate[] = [
 		{title: '华东销售部二〇二六年三季度汇报。', subject: '华东大区销售与推广部门。', period: '二〇二六年七月至九月末。'},
 		{title: '汇报', subject: '销售', period: '三季'},
 		{image: false},
+	),
+	reportCandidate(
+		'kpi-grid',
+		'KpiGrid',
+		{
+			items: [
+				{label: '全年累计销售金额', display: '12345678.9万元', compare: {label: '全年累计销售金额同比增长', display: '-1234567.8万元'}},
+				{label: '新签合同金额总计', display: '98765432.1万元', compare: {label: '新签合同金额同比增长幅度', display: '1234567.89万元'}},
+				{label: '应收账款回收金额', display: '87654321.0万元', compare: {label: '应收账款回收金额同比变化', display: '2345678.91万元'}},
+				{label: '期末库存商品金额', display: '76543210.9万元', compare: {label: '期末库存商品金额同比变化', display: '3456789.12万元'}},
+			],
+		},
+		{items: [{label: '销售', display: '9万元'}, {label: '回款', display: '8万元'}]},
+		{image: false},
+	),
+	reportCandidate(
+		'target-progress',
+		'TargetProgress',
+		{
+			label: '华东大区全年销售计划完成',
+			percent: '100.7%',
+			actual: {label: '华东大区全年实际销售金额', display: '12432098.7万元', value: 12432098.7},
+			target: {label: '华东大区全年计划销售金额', display: '12345678.9万元', value: 12345678.9},
+		},
+		{label: '进度', percent: '90%', actual: {label: '实际', display: '9万元', value: 9}, target: {label: '计划', display: '10万元', value: 10}},
+		{
+			image: false,
+			extra: [
+				[
+					'over',
+					{
+						label: '销售计划完成',
+						percent: '106.4%',
+						actual: {label: '实际销售额', display: '1064万元', value: 1064},
+						target: {label: '计划销售额', display: '1000万元', value: 1000},
+					},
+				],
+				[
+					'zero',
+					{
+						label: '新品计划完成',
+						percent: '0%',
+						actual: {label: '新品销售额', display: '0万元', value: 0},
+						target: {label: '新品计划', display: '500万元', value: 500},
+					},
+				],
+				[
+					'negative',
+					{
+						label: '利润计划完成',
+						percent: '-5.3%',
+						actual: {label: '实际利润', display: '-53万元', value: -53},
+						target: {label: '计划利润', display: '1000万元', value: 1000},
+					},
+				],
+			],
+		},
+	),
+	reportCandidate(
+		'share',
+		'Share',
+		{
+			title: '各个大区全年销售金额构成',
+			whole: {display: '12604927.2万元', value: 12604927.2},
+			parts: [
+				{label: '华东大区全年累计销售金额', display: '4567891.23万元', value: 4567891.23},
+				{label: '华南大区全年累计销售金额', display: '3456789.12万元', value: 3456789.12},
+				{label: '华北大区全年累计销售金额', display: '2345678.91万元', value: 2345678.91},
+				{label: '华中大区全年累计销售金额', display: '1234567.89万元', value: 1234567.89},
+				{label: '西南大区全年累计销售金额', display: '1000000.00万元', value: 1000000},
+			],
+		},
+		{title: '构成', whole: {display: '10万元', value: 10}, parts: [{label: '甲区', display: '6万元', value: 6}, {label: '乙区', display: '4万元', value: 4}]},
+		{
+			image: false,
+			extra: [
+				[
+					'over-whole',
+					{
+						title: '回款构成',
+						whole: {display: '100万元', value: 100},
+						parts: [{label: '华东回款', display: '120万元', value: 120}, {label: '华南回款', display: '30万元', value: 30}],
+					},
+				],
+				[
+					'whole-zero',
+					{
+						title: '新品构成',
+						whole: {display: '0万元', value: 0},
+						parts: [{label: '新品甲', display: '5万元', value: 5}, {label: '新品乙', display: '3万元', value: 3}],
+					},
+				],
+				[
+					'whole-negative',
+					{
+						title: '利润构成',
+						whole: {display: '-1万元', value: -1},
+						parts: [{label: '利润甲', display: '2万元', value: 2}, {label: '利润乙', display: '-3万元', value: -3}],
+					},
+				],
+			],
+		},
 	),
 	reportCandidate(
 		'key-number',

@@ -34,7 +34,7 @@ import { BODY_KINDS, REPORT_CANDIDATES, validateScript } from "../bin/script-sch
 import { candidates } from "../src/kit/gallery/catalog.ts";
 import { TONE_SECONDS, checkFiles, checkScript, checkTimeline, maxScript, stubFiles, voiceBytes } from "./fixtures/check/fixture.mjs";
 import { fixtureTimeline } from "./render/fixtures/explainer/fixture.mjs";
-import { TABLES, reportFiles, reportPlayback, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
+import { TABLES, batchBScript, reportFiles, reportPlayback, reportScript, reportTimeline, writeFiles } from "./fixtures/report/fixture.mjs";
 
 const HINT = "; run node bin/kit.mjs timeline";
 const QUESTION = "chapter 1 现象, scene 1 (question)";
@@ -1064,4 +1064,58 @@ test("explainerInputProps: a report's parsed files and its tables, an explainer'
 test("timeline: a report kind without scene timing is the one reason, with no length reason", () => {
   const playback = reportPlayback();
   assert.deepEqual(timelineRule(playback, text(reportTimeline(playback))), { reasons: ["no scene timing for kind trend"], timeline: null });
+});
+
+// --- task 4.3: probe targets get report props (issue #967) -------------------------
+
+// The batch-B fixture (a key-number and one scene of each batch-B kind, no
+// trend) under the candidate kind set, the batch-B kinds being unapproved:
+// every scene is one probe target, and each target's content is the report
+// props explainerScenes builds, not the script's item ids. The files are
+// also written under the root, where the hash stage reads the tables again.
+test("runChecks: a report's probe targets carry report props, one target per scene", async (t) => {
+  const raw = batchBScript();
+  const files = reportFiles(raw);
+  const bytes = Object.fromEntries([...files].filter(([path]) => path.startsWith("data/")));
+  const root = customRoot(t);
+  writeFiles(root, files);
+  const { probe, calls } = stubProbe();
+  const { sheet } = stubSheet();
+  const { reasons } = await runChecks(root, {
+    reportKinds: REPORT_CANDIDATES,
+    probe,
+    sheet,
+    files: { ...stubFiles(files), tables: async () => ({ tables: TABLES, bytes }) },
+  });
+  assert.deepEqual(reasons, []);
+  assert.equal(calls.length, 1);
+  const { targets } = calls[0];
+  assert.deepEqual(
+    targets.map((target) => target.scene),
+    ["cover", "key-number", "kpi-grid", "target-progress", "share", "summary", "end-card"],
+  );
+  const contents = targets.map((target) => target.props.content);
+  assert.deepEqual(contents[1], { display: "1260万元", label: "三季度销售额" });
+  assert.deepEqual(contents[2], {
+    items: [
+      { label: "销售额", display: "1260万元", compare: { label: "销售额同比增长", display: "18%" } },
+      { label: "华东", display: "630万元" },
+    ],
+  });
+  assert.deepEqual(contents[3], {
+    label: "三季度计划完成",
+    percent: "106.4%",
+    actual: { label: "三季度完成额", display: "1064万元", value: 1064 },
+    target: { label: "三季度计划", display: "1000万元", value: 1000 },
+  });
+  assert.deepEqual(contents[4], {
+    title: "区域构成",
+    whole: { display: "1260万元", value: 1260 },
+    parts: [
+      { label: "华东销售额", display: "630万元", value: 630 },
+      { label: "华南销售额", display: "250万元", value: 250 },
+      { label: "华北销售额", display: "180万元", value: 180 },
+    ],
+  });
+  assert.deepEqual(contents[0], raw.hook.content);
 });
