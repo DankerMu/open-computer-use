@@ -32,8 +32,9 @@
 // The gate is per preset (issue #962): the tests loop over the preset table
 // of src/kit/presets.ts, one row of tests per preset. The explainer row holds
 // the assertions above over the explainer view of loadApprovals. The report
-// row holds the report's approved set (task 4.2, stage 2): the user's
-// decisions approve cover, key-number, summary and end-card and pick
+// row holds the report's approved set (task 4.2, stage 2; task 4.3, stage
+// 2): the user's decisions approve cover, key-number, summary and end-card
+// (batch A) and kpi-grid, target-progress and share (batch B), and pick
 // report-light. REPORT_KINDS, the registry's report kinds (those whose entry
 // resolves to the report map's component), report.schema.json's kinds and
 // examples/report/script.json's image-free kinds each equal the approved
@@ -216,13 +217,16 @@ function pickRoot(t, theme, pick) {
 
 // The explainer row: every assertion of tasks 4.2–4.6 and 7.2.
 const EXPLAINER_ROW = [
-  ["registry.ts imports components from the gallery and lists custom, each catalog kind as components.explainer[id] in catalog order, and cover as components.report['cover']", () => {
+  ["registry.ts imports components from the gallery and lists custom, each catalog kind as components.explainer[id] in catalog order, and cover, kpi-grid, target-progress and share as components.report[id]", () => {
     const source = readFileSync(REGISTRY, "utf8");
     assert.match(source, /^import \{components\} from '\.\.\/gallery\/components\.tsx';$/m);
     assert.deepEqual(registryEntries(), [
       "custom: CustomScene",
       ...candidates.map(({ id, kind }) => `'${kind}': components.explainer['${id}']`),
       "'cover': components.report['cover']",
+      "'kpi-grid': components.report['kpi-grid']",
+      "'target-progress': components.report['target-progress']",
+      "'share': components.report['share']",
     ]);
     assert.deepEqual(explainerEntries(), candidates.map(({ id, kind }) => `'${kind}': components.explainer['${id}']`));
   }],
@@ -302,9 +306,11 @@ const EXPLAINER_ROW = [
   }],
 ];
 
-// The user's report decisions (gallery/exports/2026-12-04-report-batch-a.json):
-// the approved kinds in catalog order, and the theme pick.
-const REPORT_APPROVED = ["cover", "key-number", "summary", "end-card"];
+// The user's report decisions (gallery/exports/2026-12-04-report-batch-a.json,
+// then gallery/exports/2026-12-05-report-batch-b.json): the approved kinds
+// in the approvals' insertion order, batch A's four then batch B's three,
+// and the theme pick.
+const REPORT_APPROVED = ["cover", "key-number", "summary", "end-card", "kpi-grid", "target-progress", "share"];
 const REPORT_PICK = "report-light";
 
 // The registry's report kinds: each kind whose registry entry resolves,
@@ -362,7 +368,7 @@ function dropRoot(t, dropped) {
 
 // The report row after the user's report approvals (task 4.2, stage 2).
 const REPORT_ROW = [
-  ["the report view approves exactly cover, key-number, summary and end-card, the required kinds among them", () => {
+  ["the report view approves exactly cover, key-number, summary, end-card, kpi-grid, target-progress and share, the required kinds among them", () => {
     assert.deepEqual(approvedOf("report"), REPORT_APPROVED);
     const { decisions } = loadApprovals(TEMPLATE).presets.report;
     assert.deepEqual(PRESETS.report.requiredKinds.filter((kind) => decisions.get(kind) !== "approve"), []);
@@ -372,6 +378,12 @@ const REPORT_ROW = [
     assert.deepEqual(PRESETS.report.themeCandidates, [REPORT_PICK]);
     assert.equal(themeFor("report"), themes[REPORT_PICK]);
     assert.deepEqual(Object.keys(themes), ["light", REPORT_PICK]);
+  }],
+  // A characterization test (task 4.3): green at the candidate commit too,
+  // where the newest report export is batch A's.
+  ["the newest export binds: loadApprovals gives each decision of the report's newest export", () => {
+    const { name, actual, expected } = newestBinding(TEMPLATE, "report");
+    assert.deepEqual(actual, expected, name);
   }],
   ["the approved set: REPORT_KINDS, the registry's report kinds, report.schema.json's kinds and the example's kinds each equal A", async () => {
     assert.deepEqual(await reportBinding(TEMPLATE), []);
@@ -443,10 +455,7 @@ test("registry import binding: every report candidate's registry entry resolves 
   assert.deepEqual(ids, ["cover", "kpi-grid", "target-progress", "share", "key-number", "summary", "end-card"]);
   assert.deepEqual(Object.keys(maps.report), ids);
   const entries = registryTargets();
-  // Only the kinds the registry names (task 4.3, stage 1): a candidate not
-  // yet approved has no entry, and the approved-set binding fails both an
-  // approved kind without one and an entry for an unapproved kind.
-  for (const { id, kind } of catalogs.report.filter(({ kind }) => entries.has(kind))) {
+  for (const { id, kind } of catalogs.report) {
     const target = TARGET.exec(entries.get(kind) ?? "");
     assert.ok(target, `the registry has no components.<preset>['<id>'] entry for ${kind}: ${entries.get(kind)}`);
     const [, map, key] = target;

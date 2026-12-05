@@ -7,7 +7,10 @@
     { "id": "sales", "label": "三季度销售额", "unit": "万元", "value": "1260", "quote": "三季度销售额1260万元" },
     { "id": "sales_ly", "label": "去年同期销售额", "unit": "万元", "value": "1068", "quote": "去年同期销售额1068万元" },
     { "id": "sales_growth", "label": "销售额同比增长", "unit": "%", "derive": { "op": "growth", "of": ["sales", "sales_ly"] } },
+    { "id": "sales_plan", "label": "三季度销售计划", "unit": "万元", "value": "1200", "quote": "三季度销售计划1200万元" },
     { "id": "east", "label": "华东销售额", "unit": "万元", "from": { "table": "三季度销售", "row": "华东", "column": "销售额" } },
+    { "id": "south", "label": "华南销售额", "unit": "万元", "from": { "table": "三季度销售", "row": "华南", "column": "销售额" } },
+    { "id": "north", "label": "华北销售额", "unit": "万元", "from": { "table": "三季度销售", "row": "华北", "column": "销售额" } },
     { "id": "east_share", "label": "华东销售额占比", "unit": "%", "derive": { "op": "ratio", "of": ["east", "sales"] } },
     { "id": "east_rate", "label": "华东计划完成率", "unit": "%", "from": { "table": "三季度销售", "row": "华东", "column": "完成率" } },
     { "id": "collection", "label": "回款率", "unit": "%", "value": "93", "quote": "回款率93%" },
@@ -32,12 +35,22 @@
           "kind": "key-number",
           "narration": [["销售额同比增长{sales_growth}", "增长势头良好"]],
           "content": { "figure": "sales_growth", "label": "销售额同比增长" }
+        },
+        {
+          "kind": "target-progress",
+          "narration": [["三季度销售计划{sales_plan}", "实际完成{sales}"], ["超额完成了计划"]],
+          "content": { "actual": "sales", "target": "sales_plan", "label": "三季度销售计划完成" }
         }
       ]
     },
     {
       "name": "区域表现",
       "scenes": [
+        {
+          "kind": "share",
+          "narration": [["华东销售额{east}", "华南销售额{south}"], ["华北销售额{north}", "三个区域合计{sales}"]],
+          "content": { "title": "区域销售构成", "whole": "sales", "parts": ["east", "south", "north"] }
+        },
         {
           "kind": "key-number",
           "narration": [["华东销售额{east}", "占全部销售额的{east_share}"], ["继续领跑各个区域"]],
@@ -57,6 +70,21 @@
           "kind": "key-number",
           "narration": [["回款率达到{collection}", "比去年同期提升{collection_pp}"]],
           "content": { "figure": "collection", "label": "三季度回款率" }
+        }
+      ]
+    },
+    {
+      "name": "核心指标",
+      "scenes": [
+        {
+          "kind": "kpi-grid",
+          "narration": [["销售额同比增长{sales_growth}", "回款率提升{collection_pp}"]],
+          "content": {
+            "items": [
+              { "figure": "sales", "label": "销售额", "compare": "sales_growth" },
+              { "figure": "collection", "label": "回款率", "compare": "collection_pp" }
+            ]
+          }
         }
       ]
     }
