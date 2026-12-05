@@ -33,6 +33,12 @@
 //     in order.
 // Without an image the chart fills TEXT_BOX; beside one it keeps the left
 // column at smaller sizes.
+// A report's trend, ranking and chart (task 4.4) render here too, without
+// an image. An optional `highlight`, a point index, picks the point drawn in
+// the accent: in bars its bar and value, every other bar muted with its
+// value in the text colour, whatever the values; in a line its value, the
+// others in the text colour. Without it the largest positive bar takes the
+// accent, and a line highlights no value.
 
 import React from 'react';
 import {AbsoluteFill} from 'remotion';
@@ -56,7 +62,7 @@ const REPORT_VALUE = 12;
 // A report chart's points all carry `display`; an explainer chart's carry
 // none. A mixed set is not a supported input.
 type Point = {label: string; value: number; display?: string};
-type Content = {type: 'bar' | 'line'; title: string; unit?: string; points: Point[]};
+type Content = {type: 'bar' | 'line'; title: string; unit?: string; points: Point[]; highlight?: number};
 // Sizes of one layout: the title row's, and the points' text.
 type Look = {title: Size; text: Size};
 
@@ -90,12 +96,12 @@ const beatOf = (i: number) => 1 / 2 + i / 2;
 
 // --- bars ------------------------------------------------------------------------
 
-const Bar = ({value, i, zero, scale, largest, thickness, theme}: {
+const Bar = ({value, i, zero, scale, lit, thickness, theme}: {
 	value: number;
 	i: number;
 	zero: number;
 	scale: number;
-	largest: boolean;
+	lit: boolean;
 	thickness: number;
 	theme: Theme;
 }) => {
@@ -112,7 +118,7 @@ const Bar = ({value, i, zero, scale, largest, thickness, theme}: {
 				width: length,
 				height: thickness,
 				borderRadius: thickness / 2,
-				backgroundColor: largest ? theme.brand.accent : theme.brand.dim,
+				backgroundColor: lit ? theme.brand.accent : theme.brand.dim,
 				transform: `scaleX(${progress})`,
 				transformOrigin: after ? 'left' : 'right',
 			}}
@@ -120,7 +126,7 @@ const Bar = ({value, i, zero, scale, largest, thickness, theme}: {
 	);
 };
 
-const Bars = ({points, width, look, theme}: {points: Point[]; width: number; look: Look; theme: Theme}) => {
+const Bars = ({points, highlight, width, look, theme}: {points: Point[]; highlight?: number; width: number; look: Look; theme: Theme}) => {
 	const {brand, spacing} = theme;
 	const gap = spacing[2];
 	const label = boxWidth(LABEL, look.text, theme);
@@ -136,20 +142,22 @@ const Bars = ({points, width, look, theme}: {points: Point[]; width: number; loo
 	const zero = neg * scale;
 	const top = Math.max(...values);
 	const first = values.indexOf(top);
+	// The point in the accent: `highlight`, else the largest positive bar.
+	const lit = (i: number) => (highlight === undefined ? i === first && top > 0 : i === highlight);
 	return (
 		<div style={{position: 'relative', display: 'flex', flexDirection: 'column', gap: spacing[1]}}>
 			{points.map((point, i) => (
 				<Enter key={i} kind={KIND} beat={beatOf(i)} theme={theme} style={{display: 'flex', alignItems: 'center', gap}}>
 					<Lines text={point.label} maxWidth={LABEL} size={look.text} color={brand.text} theme={theme} />
 					<div style={{position: 'relative', width: track, height: thickness, flexShrink: 0, borderRadius: thickness / 2, backgroundColor: brand.surface2}}>
-						<Bar value={point.value} i={i} zero={zero} scale={scale} largest={i === first && top > 0} thickness={thickness} theme={theme} />
+						<Bar value={point.value} i={i} zero={zero} scale={scale} lit={lit(i)} thickness={thickness} theme={theme} />
 					</div>
 					<Lines
 						text={shownOf(point)}
 						maxWidth={valueWidth}
 						size={look.text}
 						weight="bold"
-						color={i === first && top > 0 ? brand.accent : brand.text}
+						color={lit(i) ? brand.accent : brand.text}
 						theme={theme}
 					/>
 				</Enter>
@@ -237,7 +245,7 @@ const plotHeight = (beside: boolean, theme: Theme) => (beside ? theme.spacing[7]
 // counts them as). A report value's box is at most its column,
 // min(REPORT_VALUE, fit(column, caption)) em, so a longer display wraps
 // inside it and no two values overlap.
-const Across = ({points, width, theme}: {points: Point[]; width: number; theme: Theme}) => {
+const Across = ({points, highlight, width, theme}: {points: Point[]; highlight?: number; width: number; theme: Theme}) => {
 	const {brand, spacing} = theme;
 	const columnWidth = width / points.length;
 	const plot = plotHeight(false, theme);
@@ -252,7 +260,15 @@ const Across = ({points, width, theme}: {points: Point[]; width: number; theme: 
 			<div style={{display: 'flex', alignItems: 'flex-end'}}>
 				{points.map((point, i) => (
 					<Enter key={i} kind={KIND} beat={beatOf(i)} theme={theme} style={cell}>
-						<Lines text={shownOf(point)} maxWidth={valueWidth} size="caption" weight="bold" color={brand.text} align="center" theme={theme} />
+						<Lines
+							text={shownOf(point)}
+							maxWidth={valueWidth}
+							size="caption"
+							weight="bold"
+							color={i === highlight ? brand.accent : brand.text}
+							align="center"
+							theme={theme}
+						/>
 					</Enter>
 				))}
 			</div>
@@ -316,11 +332,11 @@ export const Chart = ({content, image, theme}: SceneProps<Content>) => {
 			<SceneText image={image} width={width} align="left" gap={spacing[3]}>
 				<TitleRow content={content} look={look} theme={theme} />
 				{bars ? (
-					<Bars points={content.points} width={width} look={look} theme={theme} />
+					<Bars points={content.points} highlight={content.highlight} width={width} look={look} theme={theme} />
 				) : beside ? (
 					<Stacked points={content.points} width={width} theme={theme} />
 				) : (
-					<Across points={content.points} width={width} theme={theme} />
+					<Across points={content.points} highlight={content.highlight} width={width} theme={theme} />
 				)}
 			</SceneText>
 			<Picture kind={KIND} beat={1} image={image} theme={theme} />

@@ -80,12 +80,23 @@ test("the constants are the fixture's numbers", () => {
   assert.deepEqual(LENGTH_WINDOW, { minFrames: 1800, maxFrames: 5400 });
 });
 
-test("MIN_SCENE_FRAMES has one floor per kind: 60, and 90 for the end card; the report's cover has the hook's, and batch B's kinds 60", () => {
-  const kinds = ["hook", "summary", "end-card", "custom", ...BODY_KINDS, "cover", "kpi-grid", "target-progress", "share"];
+test("MIN_SCENE_FRAMES has one floor per kind: 60, and 90 for the end card; the report's cover has the hook's, and batch B's and C's kinds 60", () => {
+  const kinds = ["hook", "summary", "end-card", "custom", ...BODY_KINDS, "cover", "kpi-grid", "target-progress", "share", "trend", "ranking"];
   assert.deepEqual(Object.keys(MIN_SCENE_FRAMES).sort(), [...kinds].sort());
   for (const kind of kinds) assert.equal(MIN_SCENE_FRAMES[kind], kind === "end-card" ? 90 : 60, kind);
   assert.equal(MIN_SCENE_FRAMES.cover, MIN_SCENE_FRAMES.hook);
   assert.equal(ENTRANCE_FRAMES.cover, ENTRANCE_FRAMES.hook);
+});
+
+// Task 4.4: trend and ranking render through Chart, which reads the
+// chart's entrance under its own kind, so their timing is the chart's.
+test("trend and ranking take the chart's timing, 60 and 15", () => {
+  for (const kind of ["trend", "ranking"]) {
+    assert.equal(MIN_SCENE_FRAMES[kind], 60, kind);
+    assert.equal(ENTRANCE_FRAMES[kind], 15, kind);
+    assert.equal(MIN_SCENE_FRAMES[kind], MIN_SCENE_FRAMES.chart, kind);
+    assert.equal(ENTRANCE_FRAMES[kind], ENTRANCE_FRAMES.chart, kind);
+  }
 });
 
 test("a 3-chapter script lays out at the hand-computed frames", () => {
@@ -257,14 +268,14 @@ test("revealsOf: one key reveal over the entrance by default, else the declared 
 test("layout refuses the first scene, in playback order, whose kind has no scene timing, before it places anything", async () => {
   const timing = await import("../bin/scene-timing.mjs");
   const s = script(false);
-  s.hook.kind = "trend";
-  s.chapters[0].scenes[1].kind = "ranking";
+  s.hook.kind = "table";
+  s.chapters[0].scenes[1].kind = "pie";
   const blocks = blockStems(s).map((entry) => ({ ...entry, samples: SAMPLES[entry.text] }));
   assert.throws(
     () => layout(s, blocks),
     (thrown) => {
       assert.equal(thrown.name, "RangeError");
-      assert.equal(thrown.message, "no scene timing for kind trend");
+      assert.equal(thrown.message, "no scene timing for kind table");
       assert.ok(thrown instanceof RangeError);
       assert.equal(typeof timing.NoSceneTiming, "function");
       assert.ok(thrown instanceof timing.NoSceneTiming);
@@ -272,7 +283,7 @@ test("layout refuses the first scene, in playback order, whose kind has no scene
     },
   );
   s.hook.kind = "hook";
-  assert.throws(() => layout(s, blocks), { name: "RangeError", message: "no scene timing for kind ranking" });
+  assert.throws(() => layout(s, blocks), { name: "RangeError", message: "no scene timing for kind pie" });
   // An inherited key is no timing.
   s.chapters[0].scenes[1].kind = "toString";
   assert.throws(() => layout(s, blocks), { name: "RangeError", message: "no scene timing for kind toString" });

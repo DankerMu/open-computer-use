@@ -178,7 +178,7 @@ const REPORT_12345 = reportScript((raw) => {
 function seamScene() {
   const result = validateScript(JSON.stringify(REPORT_12345), TABLES, REPORT);
   assert.equal(result.ok, true, JSON.stringify(result.errors));
-  const scene = explainerScenes(result.playback, reportTimeline(result.playback), result.items).find(({ kind }) => kind === "key-number");
+  const scene = explainerScenes(result.playback, reportTimeline(result.playback), result.items, TABLES).find(({ kind }) => kind === "key-number");
   assert.ok(scene, "the report fixture has no key-number");
   return scene;
 }

@@ -25,7 +25,9 @@
 //     theme candidate, through the gallery entry's KitProbe with preset
 //     report;
 //   - report stills (task 4.3): batch B's edge samples in report-light,
-//     stilled on their last frame through the gallery entry.
+//     stilled on their last frame through the gallery entry;
+//   - batch C stills (task 4.4): trend, ranking and chart samples in
+//     report-light, stilled on their last frame through the gallery entry.
 // The explainer cases are unchanged.
 // Expected values come from the fixture: the caption band's top (930), the
 // boxes of src/kit/scenes/boxes.ts, the samples' text fields (a number as
@@ -466,7 +468,7 @@ const REPORT_ITEMS = REPORT_THEMES.flatMap((theme) =>
 const reportById = new Map(REPORT_ITEMS.map((item) => [item.id, item]));
 
 const reportProbed = once("report probe", () => {
-  assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "kpi-grid", "target-progress", "share", "key-number", "summary", "end-card"]);
+  assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "key-number", "chart", "summary", "end-card"]);
   assert.deepEqual(REPORT_THEMES, ["report-light"], `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
   const targets = REPORT_ITEMS.map((item) => ({
     id: item.id,
@@ -513,7 +515,10 @@ test("report probe: at the entrance end the marked inputs are exactly the sample
   for (const frame of entranceEnds) {
     const item = reportById.get(frame.target);
     assert.equal(frame.frame, item.entranceFrames, `${frame.target}: entrance-end frame`);
-    assert.deepEqual(frame.marked.map(({ input }) => input).sort(), stringsOf(item.content).sort(), frame.target);
+    // Chart never draws a trend's, ranking's or chart's type (task 4.4).
+    const { type, ...drawn } = item.content;
+    const fields = CHART_KINDS.includes(item.kind) ? drawn : item.content;
+    assert.deepEqual(frame.marked.map(({ input }) => input).sort(), stringsOf(fields).sort(), frame.target);
   }
   const long = entranceEnds.filter((frame) => reportById.get(frame.target).sample === "long");
   assert.equal(long.length, REPORT_THEMES.length);
@@ -657,6 +662,180 @@ test("batch B stills: share over-whole, whole-zero and whole-negative stay insid
         assert.ok(!nearHex(at(1300), accent), `${item.id} ${part.label}: (1300, ${y}) is ${JSON.stringify(at(1300))}, the accent`);
       } else {
         assert.ok(nearHex(at(628), surface2), `${item.id} ${part.label}: (628, ${y}) is ${JSON.stringify(at(628))}, not ${surface2}`);
+      }
+    }
+  }
+});
+
+// --- batch C (task 4.4) -------------------------------------------------------------
+
+// trend, ranking and the report chart render through Chart and, unregistered
+// at stage 1, through the gallery entry. Expected values come from the
+// fixture: the samples' fields, TEXT_BOX, the report bar layout without an
+// image (label box (6 + 2) × 48 = 384, gap 24, value box (12 + 2) × 48 =
+// 672, so the track runs from x 504 to x 1128) and report-light's brand
+// slots, within ±6 per channel.
+const CHART_KINDS = ["trend", "ranking", "chart"];
+const TRACK = { start: 504, end: 1128 };
+const BATCH_C_MAX = [
+  ["trend", "bar-max"],
+  ["trend", "line-max"],
+  ["trend", "line-6"],
+  ["ranking", "max"],
+  ["chart", "bar-max"],
+  ["chart", "line-max"],
+];
+const chartTexts = (c) => [c.title, ...c.points.flatMap((point) => [point.label, point.display])];
+
+test("batch C probe: at max each kind marks every label, display and title verbatim on one line, inside TEXT_BOX, with no violation at its three probe frames", async (t) => {
+  assert.equal(TEXT_BOX.left + (6 + 2) * 48 + 24, TRACK.start);
+  assert.equal(TEXT_BOX.left + TEXT_BOX.width - (12 + 2) * 48 - 24, TRACK.end);
+  const result = await reportProbed();
+  for (const [kind, sample] of BATCH_C_MAX) {
+    const item = reportItem(kind, sample);
+    assert.ok(item, `${kind}/${sample} is not a report item`);
+    const frames = result.frames.filter((frame) => frame.target === item.id);
+    assert.equal(frames.length, ROLES.length, item.id);
+    const found = violations({ ...result, frames }, themes[REPORT_LIGHT]);
+    t.diagnostic(`${item.id} violations: ${JSON.stringify(found)}`);
+    assert.deepEqual(found, [], item.id);
+    const texts = chartTexts(item.content);
+    for (const frame of frames) {
+      assert.deepEqual(frame.marked.map(({ input }) => input).sort(), [...texts].sort(), `${item.id} ${frame.role}`);
+      for (const text of texts) {
+        const records = recordsIn(frame, text);
+        assert.deepEqual(records.flatMap((record) => record.lines), [text], `${item.id} ${frame.role}: ${text} on one line`);
+        for (const record of records) {
+          assert.ok(inside(record.glyphBox, TEXT_BOX), `${item.id} ${frame.role}: "${record.text}" at ${JSON.stringify(record.glyphBox)} is outside TEXT_BOX`);
+        }
+      }
+    }
+  }
+});
+
+const BATCH_C_STILLS = [
+  ["trend", "bar-near"],
+  ["trend", "line-max"],
+  ["ranking", "near"],
+  ["chart", "near"],
+  ["chart", "line-max"],
+];
+
+const batchCStills = once("batch C stills", async () => {
+  const serveUrl = await bundle({ entryPoint: ENTRY(), outDir: join(root, "bundles", "batch-c-stills"), enableCaching: false, publicDir: GALLERY_PUBLIC(), symlinkPublicDir: true });
+  const out = join(root, "batch-c-stills");
+  mkdirSync(out);
+  const browser = await openBrowser("chrome");
+  try {
+    const paths = {};
+    for (const [candidate, sample] of BATCH_C_STILLS) {
+      const item = reportItem(candidate, sample);
+      const inputProps = { preset: "report", candidate, sample, theme: REPORT_LIGHT };
+      const composition = await selectComposition({ serveUrl, id: "KitGallerySample", inputProps, puppeteerInstance: browser, logLevel: "error" });
+      const output = join(out, `${item.id}.png`);
+      await renderStill({ composition, serveUrl, output, frame: item.durationInFrames - 1, inputProps, puppeteerInstance: browser, logLevel: "error" });
+      paths[item.id] = output;
+    }
+    return paths;
+  } finally {
+    await browser.close({ silent: true });
+  }
+});
+
+// The pixel at x on the row of `point`'s label: the centre of its glyph box.
+async function onRow(item, point, x) {
+  const frame = await preExit(item);
+  const g = glyphOf(frame, point.label);
+  return pixel((await batchCStills())[item.id], x, Math.round(g.y + g.height / 2));
+}
+
+// The colour of a glyph box's strokes in a still, its edges rounded
+// outwards: the count of its stroke pixels within ±6 of `hex`, each with
+// its four neighbours also within ±6 of it, and its darkest pixel. The
+// shell antialiases text by subpixel, so a brand.text glyph's edge pixels
+// can land within ±6 of brand.accent, which lies between the text and the
+// ground on every channel; a stroke's interior cannot.
+function strokes(path, box, hex) {
+  const [x, y] = [Math.floor(box.x), Math.floor(box.y)];
+  const [w, h] = [Math.ceil(box.x + box.width) - x, Math.ceil(box.y + box.height) - y];
+  const bytes = rgb(path, `${w}:${h}:${x}:${y}`);
+  assert.equal(bytes.length, w * h * 3, JSON.stringify(box));
+  const at = (i, j) => [bytes[3 * (j * w + i)], bytes[3 * (j * w + i) + 1], bytes[3 * (j * w + i) + 2]];
+  let interior = 0;
+  let darkest = at(0, 0);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const p = at(i, j);
+      if (p[0] + p[1] + p[2] < darkest[0] + darkest[1] + darkest[2]) darkest = p;
+      const inside = i > 0 && j > 0 && i < w - 1 && j < h - 1;
+      if (inside && [p, at(i - 1, j), at(i + 1, j), at(i, j - 1), at(i, j + 1)].every((q) => nearHex(q, hex))) interior++;
+    }
+  }
+  return { interior, darkest };
+}
+
+test("batch C stills: bars start at 0, so in ranking near, chart near and trend bar-near the 980 bar is drawn at x 1100 and ends before the track does", async () => {
+  const { dim, surface2 } = themes[REPORT_LIGHT].brand;
+  for (const [candidate, sample] of [["ranking", "near"], ["chart", "near"], ["trend", "bar-near"]]) {
+    const item = reportItem(candidate, sample);
+    const point = item.content.points.find((p) => p.value === 980);
+    assert.ok(point, `${item.id}: no 980 point`);
+    // 980 of 1000 is 611.5 px of the 624-px track: it ends at x 1115.5.
+    const drawn = await onRow(item, point, 1100);
+    assert.ok(nearHex(drawn, dim), `${item.id} ${point.label}: (1100) is ${JSON.stringify(drawn)}, not ${dim}`);
+    const beyond = await onRow(item, point, 1122);
+    assert.ok(nearHex(beyond, surface2), `${item.id} ${point.label}: (1122) is ${JSON.stringify(beyond)}, not ${surface2}`);
+  }
+});
+
+test("batch C stills: a trend highlights its latest point, in bars the 990 bar over the 1000 one and in a line the last value over the largest", async () => {
+  const { accent, dim, text } = themes[REPORT_LIGHT].brand;
+  const near = reportItem("trend", "bar-near");
+  const [latest, largest] = [near.content.points.at(-1), near.content.points.find((p) => p.value === 1000)];
+  assert.equal(latest.value, 990);
+  const lit = await onRow(near, latest, 1100);
+  assert.ok(nearHex(lit, accent), `${near.id} ${latest.label}: (1100) is ${JSON.stringify(lit)}, not ${accent}`);
+  const muted = await onRow(near, largest, 1100);
+  assert.ok(nearHex(muted, dim), `${near.id} ${largest.label}: (1100) is ${JSON.stringify(muted)}, not ${dim}`);
+  const stillPaths = await batchCStills();
+  const valueStrokes = async (item, point) => strokes(stillPaths[item.id], glyphOf(await preExit(item), point.display), accent);
+  const line = reportItem("trend", "line-max");
+  const top = line.content.points.reduce((a, b) => (b.value > a.value ? b : a));
+  assert.notEqual(top, line.content.points.at(-1));
+  const last = await valueStrokes(line, line.content.points.at(-1));
+  assert.ok(last.interior > 0 && nearHex(last.darkest, accent), `${line.id}: the last value is not in the accent: ${JSON.stringify(last)}`);
+  const most = await valueStrokes(line, top);
+  assert.ok(most.interior === 0 && nearHex(most.darkest, text), `${line.id}: the largest value is not in the text colour: ${JSON.stringify(most)}`);
+  // Without a highlight a line highlights no value.
+  const chart = reportItem("chart", "line-max");
+  for (const point of chart.content.points) {
+    const shown = await valueStrokes(chart, point);
+    assert.ok(shown.interior === 0 && nearHex(shown.darkest, text), `${chart.id} ${point.display}: ${JSON.stringify(shown)}`);
+  }
+});
+
+test("batch C probe: a ranking's displays run top to bottom in descending value order", async () => {
+  const item = reportItem("ranking", "max");
+  const frame = await preExit(item);
+  const byValue = [...item.content.points].sort((a, b) => b.value - a.value);
+  const tops = byValue.map((point) => glyphOf(frame, point.display).y);
+  for (let i = 1; i < tops.length; i++) {
+    assert.ok(tops[i] > tops[i - 1], `${item.id}: ${byValue[i].display} at y ${tops[i]} is not below ${byValue[i - 1].display} at ${tops[i - 1]}`);
+  }
+});
+
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test("batch C probe: in trend and chart line-max no two value glyph boxes overlap, and no two label glyph boxes do", async () => {
+  const result = await reportProbed();
+  for (const candidate of ["trend", "chart"]) {
+    const item = reportItem(candidate, "line-max");
+    for (const frame of result.frames.filter((f) => f.target === item.id)) {
+      for (const field of ["display", "label"]) {
+        const boxes = item.content.points.map((point) => glyphOf(frame, point[field]));
+        boxes.forEach((a, i) =>
+          boxes.slice(i + 1).forEach((b, j) => assert.ok(!overlaps(a, b), `${item.id} ${frame.role}: ${field} ${i} and ${i + 1 + j} overlap: ${JSON.stringify([a, b])}`)),
+        );
       }
     }
   }

@@ -11,8 +11,9 @@
 // 4.2, batch A): the cover, and the explainer's KeyNumber, Summary and
 // EndCard under the same identifiers as the explainer map's entries, which
 // the report gallery renders with report props; batch B (task 4.3) adds
-// KpiGrid, TargetProgress and Share. In REPORT_CANDIDATES order, as the
-// report catalog.
+// KpiGrid, TargetProgress and Share, and batch C (task 4.4) the explainer's
+// Chart under three keys, trend, ranking and chart. In REPORT_CANDIDATES
+// order, as the report catalog.
 
 import type React from 'react';
 import {CauseEffect} from '../scenes/CauseEffect.tsx';
@@ -54,7 +55,10 @@ export const components: Record<string, Record<string, React.ComponentType<any>>
 		'kpi-grid': KpiGrid,
 		'target-progress': TargetProgress,
 		share: Share,
+		trend: Chart,
+		ranking: Chart,
 		'key-number': KeyNumber,
+		chart: Chart,
 		summary: Summary,
 		'end-card': EndCard,
 	},
