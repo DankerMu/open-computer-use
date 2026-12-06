@@ -40,6 +40,11 @@
           "kind": "target-progress",
           "narration": [["三季度销售计划{sales_plan}", "实际完成{sales}"], ["超额完成了计划"]],
           "content": { "actual": "sales", "target": "sales_plan", "label": "三季度销售计划完成" }
+        },
+        {
+          "kind": "trend",
+          "narration": [["三个月的销售额逐月上升", "九月份达到本季度最高"]],
+          "content": { "type": "line", "series": { "table": "月度销售", "column": "销售额" }, "title": "月度销售额（万元）" }
         }
       ]
     },
@@ -60,6 +65,21 @@
           "kind": "key-number",
           "narration": [["华东计划完成率{east_rate}", "完成情况较好"]],
           "content": { "figure": "east_rate", "label": "华东计划完成率" }
+        }
+      ]
+    },
+    {
+      "name": "区域对比",
+      "scenes": [
+        {
+          "kind": "ranking",
+          "narration": [["华东销售额{east}位列第一", "华南和华北紧随其后"]],
+          "content": { "series": ["north", "east", "south"], "title": "区域销售额排名" }
+        },
+        {
+          "kind": "chart",
+          "narration": [["华东计划完成率{east_rate}", "三个区域都完成得较好"]],
+          "content": { "type": "bar", "title": "各区域计划完成率", "points": { "table": "三季度销售", "column": "完成率" } }
         }
       ]
     },

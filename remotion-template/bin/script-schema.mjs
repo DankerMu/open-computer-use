@@ -111,7 +111,7 @@ export const REPORT_CANDIDATES = [
   "summary",
   "end-card",
 ];
-export const REPORT_KINDS = ["cover", "kpi-grid", "target-progress", "share", "key-number", "summary", "end-card"];
+export const REPORT_KINDS = ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "key-number", "chart", "summary", "end-card"];
 const REPORT_BODY_KINDS = REPORT_CANDIDATES.filter((kind) => !REPORT_SLOT_KINDS.includes(kind));
 
 // The kinds whose every string is text; the report reuses them, with the

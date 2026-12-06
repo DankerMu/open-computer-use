@@ -47,10 +47,17 @@
 //     ⌊E/2⌋ and E;
 //   - cover probe: Cover through the kit registry in each report theme
 //     candidate, at its entrance end and pre-exit frames.
+//
+// Task 4.4 (stage 2) adds a red probe and still of its own: the report
+// fixture's trend, a line over {table: "monthly", column: "销售额"}, its
+// props built by explainerScenes from the script, its timeline, items and
+// tables, rendered through the kit registry (not the gallery entry) in the
+// report's theme (themeFor("report")). Its pre-exit probe frame and its
+// still are the same last frame. The pixel helpers come from
+// tests/render/pixels.mjs, shared with tests/render/scenes.test.mjs.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,13 +72,13 @@ import { candidates } from "../../src/kit/gallery/catalog.ts";
 import { PRESETS } from "../../src/kit/presets.ts";
 import { IMAGE_BOX, TEXT_BOX } from "../../src/kit/scenes/boxes.ts";
 import { HANG, wrapLines } from "../../src/kit/text.ts";
-import { themes } from "../../src/kit/theme.ts";
+import { themeFor, themes } from "../../src/kit/theme.ts";
 import { REPORT, TABLES, reportScript, reportTimeline } from "../fixtures/report/fixture.mjs";
+import { nearHex as near, rgb, strokes } from "./pixels.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("../..", import.meta.url));
 const THEME = themes.light;
 const TOLERANCE = { x: 0.5, y: 1 };
-const CHANNEL_TOLERANCE = 6;
 const IMAGE = "sample.png";
 const E = ENTRANCE_FRAMES["key-number"];
 const CHART_E = ENTRANCE_FRAMES.chart;
@@ -190,6 +197,19 @@ const COVER_E = ENTRANCE_FRAMES.cover;
 const coverId = (theme) => `cover-${theme}`;
 const REPORT_THEMES = PRESETS.report.themeCandidates;
 
+// The report fixture's trend, a line over the monthly table's 销售额
+// column, as explainerScenes gives it, and its probe target in the
+// report's theme through the kit registry.
+const REPORT_THEME = themeFor("report");
+const TREND = { title: "月度走势", labels: ["7月", "8月", "9月"], displays: ["400", "420", "440"] };
+function trendTarget() {
+  const result = validateScript(JSON.stringify(reportScript()), TABLES, REPORT);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const scene = explainerScenes(result.playback, reportTimeline(result.playback), result.items, TABLES).find(({ kind }) => kind === "trend");
+  assert.ok(scene, "the report fixture has no trend");
+  return target("report-trend-monthly", scene.kind, { ...scene.props, theme: REPORT_THEME }, { durationInFrames: scene.durationInFrames, entranceFrames: ENTRANCE_FRAMES.trend });
+}
+
 // --- steps ---------------------------------------------------------------------
 
 const timings = {};
@@ -253,6 +273,8 @@ const coverProbed = once("cover probe", () => {
   );
 });
 
+const trendProbed = once("trend probe", () => probeKit([trendTarget()]));
+
 const kitBundle = once("kit bundle", () =>
   bundle({ entryPoint: ENTRY(), outDir: join(root, "bundles", "kit"), enableCaching: false, publicDir: GALLERY_PUBLIC(), symlinkPublicDir: true }),
 );
@@ -276,6 +298,7 @@ async function lastFrame(t) {
 
 const reportStill = once("report still", () => lastFrame(CHART_TARGETS.axis));
 const explainerStill = once("explainer still", () => lastFrame(EXPLAINER_TARGETS.axis));
+const trendStill = once("trend still", () => lastFrame(trendTarget()));
 
 // --- probe helpers -------------------------------------------------------------
 
@@ -327,13 +350,7 @@ function assertClean(result, id, box, t) {
 
 // --- pixel helpers ---------------------------------------------------------------
 
-const rgb = (path, crop) =>
-  execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-i", path, "-vf", `crop=${crop}`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], {
-    maxBuffer: 64 * 1024 * 1024,
-  });
 const pixel = (path, x, y) => [...rgb(path, `1:1:${x}:${y}`)];
-const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const near = (actual, hex) => channels(hex).every((channel, i) => Math.abs(channel - actual[i]) <= CHANNEL_TOLERANCE);
 
 // The bar checks of the fixture on a still of three bars (100, 90 and 50 of
 // a largest 100) whose track starts at X0 and is `track` px long: each row's
@@ -511,6 +528,33 @@ test("cover: in each report theme candidate it marks exactly its title, subject 
       }
     }
   }
+});
+
+// --- red (task 4.4, stage 2): a trend from a table column, through the registry ---
+
+test("report trend: the fixture's line over {table: monthly, column: 销售额}, through the registry, marks 7月, 8月, 9月, 400, 420 and 440 verbatim, and 440 is drawn in brand.accent", async (t) => {
+  const trend = trendTarget();
+  assert.equal(trend.scene, "trend");
+  assert.deepEqual(trend.props.content, {
+    type: "line",
+    title: TREND.title,
+    points: TREND.labels.map((label, i) => ({ label, display: TREND.displays[i], value: Number(TREND.displays[i]) })),
+    highlight: 2,
+  });
+  const result = await trendProbed();
+  for (const frame of framesOf(result, trend.id)) {
+    assert.deepEqual(inputsOf(frame), [TREND.title, ...TREND.labels, ...TREND.displays].sort(), `${trend.id} ${frame.role}`);
+    for (const text of [...TREND.labels, ...TREND.displays]) {
+      const mark = frame.marked.find((m) => m.input === text);
+      assert.equal(mark.rendered, text, `${trend.id} ${frame.role}: ${text} rendered`);
+    }
+  }
+  const last = frameOf(result, trend.id, "pre-exit");
+  assert.equal(last.frame, trend.durationInFrames - 1);
+  const [record] = recordsOf(last, "440");
+  const shown = strokes(await trendStill(), record.glyphBox, REPORT_THEME.brand.accent);
+  t.diagnostic(`440 strokes: ${JSON.stringify(shown)}`);
+  assert.ok(shown.interior > 0 && near(shown.darkest, REPORT_THEME.brand.accent), `${trend.id}: 440 is not in ${REPORT_THEME.brand.accent}: ${JSON.stringify(shown)}`);
 });
 
 // --- characterization (green at 9f727af too) -------------------------------------
