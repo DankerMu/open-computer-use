@@ -80,6 +80,11 @@
           "kind": "chart",
           "narration": [["华东计划完成率{east_rate}", "三个区域都完成得较好"]],
           "content": { "type": "bar", "title": "各区域计划完成率", "points": { "table": "三季度销售", "column": "完成率" } }
+        },
+        {
+          "kind": "table",
+          "narration": [["三个区域的销售额和完成率", "华东两项指标都领先"]],
+          "content": { "table": "三季度销售", "columns": ["销售额", "完成率"], "rows": ["华东", "华南", "华北"], "title": "区域明细（销售额万元）" }
         }
       ]
     },
