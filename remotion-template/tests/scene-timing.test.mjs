@@ -10,7 +10,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BODY_KINDS, VIDEO, validateScript } from "../bin/script-schema.mjs";
+import { BODY_KINDS, REPORT_CANDIDATES, VIDEO, validateScript } from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
 import {
   ENTRANCE_FRAMES,
@@ -80,12 +80,23 @@ test("the constants are the fixture's numbers", () => {
   assert.deepEqual(LENGTH_WINDOW, { minFrames: 1800, maxFrames: 5400 });
 });
 
-test("MIN_SCENE_FRAMES has one floor per kind: 60, and 90 for the end card; the report's cover has the hook's, and batch B's and C's kinds 60", () => {
-  const kinds = ["hook", "summary", "end-card", "custom", ...BODY_KINDS, "cover", "kpi-grid", "target-progress", "share", "trend", "ranking"];
+test("MIN_SCENE_FRAMES has one floor per kind: 60, and 90 for the end card; the report's cover has the hook's, and batch B's, C's and D's kinds (table) 60", () => {
+  const kinds = ["hook", "summary", "end-card", "custom", ...BODY_KINDS, "cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "table"];
   assert.deepEqual(Object.keys(MIN_SCENE_FRAMES).sort(), [...kinds].sort());
   for (const kind of kinds) assert.equal(MIN_SCENE_FRAMES[kind], kind === "end-card" ? 90 : 60, kind);
   assert.equal(MIN_SCENE_FRAMES.cover, MIN_SCENE_FRAMES.hook);
   assert.equal(ENTRANCE_FRAMES.cover, ENTRANCE_FRAMES.hook);
+});
+
+// Task 4.5: table takes the text kinds' 60 and the kit-wide 15, and with it
+// every report candidate has scene timing.
+test("table takes 60 and 15, and every REPORT_CANDIDATES kind has both MIN_SCENE_FRAMES and ENTRANCE_FRAMES", () => {
+  assert.equal(MIN_SCENE_FRAMES.table, 60);
+  assert.equal(ENTRANCE_FRAMES.table, 15);
+  for (const kind of REPORT_CANDIDATES) {
+    assert.ok(Object.hasOwn(MIN_SCENE_FRAMES, kind), `${kind} has no MIN_SCENE_FRAMES`);
+    assert.ok(Object.hasOwn(ENTRANCE_FRAMES, kind), `${kind} has no ENTRANCE_FRAMES`);
+  }
 });
 
 // Task 4.4: trend and ranking render through Chart, which reads the
@@ -268,14 +279,14 @@ test("revealsOf: one key reveal over the entrance by default, else the declared 
 test("layout refuses the first scene, in playback order, whose kind has no scene timing, before it places anything", async () => {
   const timing = await import("../bin/scene-timing.mjs");
   const s = script(false);
-  s.hook.kind = "table";
+  s.hook.kind = "donut";
   s.chapters[0].scenes[1].kind = "pie";
   const blocks = blockStems(s).map((entry) => ({ ...entry, samples: SAMPLES[entry.text] }));
   assert.throws(
     () => layout(s, blocks),
     (thrown) => {
       assert.equal(thrown.name, "RangeError");
-      assert.equal(thrown.message, "no scene timing for kind table");
+      assert.equal(thrown.message, "no scene timing for kind donut");
       assert.ok(thrown instanceof RangeError);
       assert.equal(typeof timing.NoSceneTiming, "function");
       assert.ok(thrown instanceof timing.NoSceneTiming);

@@ -17,7 +17,7 @@
 // probe and the contact sheet show the same figures.
 
 import { resolveProgress, resolveSeries } from "./report-data.mjs";
-import { LIMITS, escapeLine, fieldPath, playbackWhere } from "./script-schema.mjs";
+import { LIMITS, escapeLine, fieldPath, playbackWhere, tableGrid } from "./script-schema.mjs";
 import { TRANSITION_FRAMES } from "./scene-timing.mjs";
 
 const VERSION = 1;
@@ -200,20 +200,24 @@ function checkTransitions(pairs) {
 //     {label, display, value} as resolveSeries gives it: a trend's {type,
 //     title, points, highlight}, highlight the last point's index; a
 //     ranking's {type: "bar", title, points}, the points by value,
-//     descending, ties in series order; a chart's {type, title, points}.
+//     descending, ties in series order; a chart's {type, title, points};
+//   - table (task 4.5): {title, labelHeader, columns, rows: [{label,
+//     cells}]} as tableGrid gives it through resolveTable, rows and columns
+//     in content order, each cell its display or null for an empty one.
 // Every other content passes unchanged. Throws, naming the scene and the
-// field, for an item the items lack, and for a table series without tables
-// or one that does not resolve.
+// field, for an item the items lack, and for a table series or a table
+// without tables or one that does not resolve.
 function reportContent(kind, content, items, tables, where) {
   const item = (path, id) => {
     if (!Object.hasOwn(items, id)) throw new Error(`${where}: ${fieldPath(["content", ...path])} ${id} has no resolved data item`);
     return items[id];
   };
+  const needTables = (key, table) => {
+    if (tables === undefined) throw new Error(`${where}: ${fieldPath(["content", key])} reads table ${escapeLine(table)}, but no tables were given`);
+  };
   const points = (key) => {
     const series = content[key];
-    if (!Array.isArray(series) && tables === undefined) {
-      throw new Error(`${where}: ${fieldPath(["content", key])} reads table ${escapeLine(series.table)}, but no tables were given`);
-    }
+    if (!Array.isArray(series)) needTables(key, series.table);
     const resolved = resolveSeries(series, items, tables ?? {}, LIMITS.report.content[kind].points);
     if (!resolved.ok) throw new Error(`${where}: ${fieldPath(["content", key, ...resolved.path])} ${resolved.problem}`);
     return resolved.points.map(({ label, display, value }) => ({ label, display, value }));
@@ -257,6 +261,12 @@ function reportContent(kind, content, items, tables, where) {
       return { type: "bar", title: content.title, points: points("series").sort((a, b) => b.value - a.value) };
     case "chart":
       return { type: content.type, title: content.title, points: points("points") };
+    case "table": {
+      needTables("table", content.table);
+      const grid = tableGrid(content, tables);
+      if (!grid.ok) throw new Error(`${where}: ${fieldPath(["content", ...grid.path])} ${grid.problem}`);
+      return { title: content.title, labelHeader: grid.labelHeader, columns: grid.columns, rows: grid.rows };
+    }
     default:
       return content;
   }

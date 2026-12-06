@@ -203,13 +203,14 @@ const REPORT_SAMPLES = [
   ["share", "share", ["max", "min", "over-whole", "whole-zero", "whole-negative"]],
   ["trend", "trend", ["bar-max", "line-max", "line-6", "min", "bar-near", "negative"]],
   ["ranking", "ranking", ["max", "min", "near", "negative"]],
+  ["table", "table", ["max", "min", "two", "one"]],
   ["key-number", "key-number", ["max", "image", "min", "long"]],
   ["chart", "chart", ["bar-max", "line-max", "min", "near"]],
   ["summary", "summary", ["max", "image", "min"]],
   ["end-card", "end-card", ["max", "image", "min"]],
 ];
 
-test("the report catalog passes validateCatalog under the report props schema: cover, kpi-grid, target-progress, share, trend, ranking, key-number, chart, summary and end-card with their samples", () => {
+test("the report catalog passes validateCatalog under the report props schema: cover, kpi-grid, target-progress, share, trend, ranking, table, key-number, chart, summary and end-card with their samples", () => {
   const report = catalogModule.catalogs?.report;
   assert.ok(Array.isArray(report), "catalog.ts exports no catalogs.report");
   assert.deepEqual(
@@ -422,6 +423,51 @@ test("the report props schema refuses a ranking out of descending order, a trend
   rejectsIn("report", one("chart", { type: "line", title: "对比", points: eight("甲地", "111") }), "chart/max: content: points[0]: 111万元 is too long for a line of 8 points (limit 4 code points)");
   rejectsIn("report", one("chart", { type: "bar", title: "对比", points: [p("一二三四五六七", "1"), p("乙地", "2")] }), "chart/max: content: points[0].label: 6 characters");
   rejectsIn("report", one("chart", { type: "bar", title: "对比", points: [p("甲地", "12345678901"), p("乙地", "2")] }), "chart/max: content: points[0].display: 12 characters");
+});
+
+// --- batch D's samples (task 4.5) ---------------------------------------------------
+
+// Every string a table draws in its grid, an empty cell (null) included.
+const gridOf = (c) => [c.labelHeader, ...c.columns, ...c.rows.flatMap((row) => [row.label, ...row.cells])];
+const PERCENT_CELL = /^-?[0-9]+(\.[0-9]+)?%$/;
+
+test("the table's samples hold the fixture's cases: max 3 × 5 at 7 code points with a % number, a text cell and one empty cell; two 2 × 5 at 10; one 1 × 5 at 12; min 1 × 1", () => {
+  for (const [id, c, r, k] of [["max", 3, 5, 7], ["two", 2, 5, 10], ["one", 1, 5, 12], ["min", 1, 1, null]]) {
+    const content = reportSample("table", id);
+    assert.equal(content.columns.length, c, id);
+    assert.equal(content.rows.length, r, id);
+    for (const row of content.rows) assert.equal(row.cells.length, c, `${id} ${row.label}`);
+    if (k === null) continue;
+    assert.equal(points(content.title), 12, `${id} title`);
+    for (const text of gridOf(content).filter((cell) => cell !== null)) assert.equal(points(text), k, `${id}: ${text}`);
+  }
+  const cells = reportSample("table", "max").rows.flatMap((row) => row.cells);
+  assert.equal(cells.filter((cell) => cell === null).length, 1);
+  assert.ok(cells.some((cell) => cell !== null && PERCENT_CELL.test(cell)), "max holds no % number");
+  assert.ok(cells.some((cell) => cell !== null && HAN.test(cell)), "max holds no text cell");
+});
+
+test("the table's samples: every drawn string within a sample is distinct, so each marks once", () => {
+  for (const s of catalogModule.catalogs.report.find((c) => c.id === "table").samples) {
+    const texts = [s.content.title, ...gridOf(s.content).filter((cell) => cell !== null)];
+    assert.equal(new Set(texts).size, texts.length, `table/${s.id}: ${JSON.stringify(texts)}`);
+  }
+});
+
+test("the report props schema refuses a table cell past the fit table and a row whose cell count differs from the column count", () => {
+  const one = (content) => [candidate({ id: "table", kind: "table", samples: [{ id: "max", content, image: null, timing: timing() }] })];
+  const table = (rows) => ({ title: "明细", labelHeader: "地区", columns: ["销售额", "完成率", "备注"], rows });
+  assert.equal(validateCatalog(one(table([{ label: "华南", cells: ["250", "87.5%", null] }, { label: "华东", cells: ["630", "93%", "重点区域稳增长"] }])), "report"), undefined);
+  rejectsIn(
+    "report",
+    one(table([{ label: "华南", cells: ["250", "87.5%", null] }, { label: "华东", cells: ["630", "93%", "华东区重点客户回款"] }])),
+    "table/max: content: rows[1]: 备注 cell 华东区重点客户回款 is too long for a table of 3 columns (limit 7 code points)",
+  );
+  rejectsIn(
+    "report",
+    one(table([{ label: "华南", cells: ["250", "87.5%", null] }, { label: "华东", cells: ["630", "93%"] }])),
+    "table/max: content: rows[1].cells: 3 cells, one per column",
+  );
 });
 
 // --- contentSchema ------------------------------------------------------------

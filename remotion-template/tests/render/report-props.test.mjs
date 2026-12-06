@@ -55,10 +55,19 @@
 // report's theme (themeFor("report")). Its pre-exit probe frame and its
 // still are the same last frame. The pixel helpers come from
 // tests/render/pixels.mjs, shared with tests/render/scenes.test.mjs.
+//
+// Task 4.5 (stage 2) adds a red probe of its own: the report fixture with
+// the example's table scene (examples/report/script.json) after its second
+// chapter's key-number, read over the fixture's q3-销售 table instead of
+// 三季度销售, its props built by explainerScenes and rendered through the
+// kit registry (not the gallery entry) in the report's theme. Expected
+// values come from the fixture's q3-销售 rows (华东 630, 93%; 华南 250,
+// 87.5%; 华北 180, 78.0%) and the grid of c + 1 equal columns of
+// 1728 / (c + 1) px from x 96, the row-label column first.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -210,6 +219,33 @@ function trendTarget() {
   return target("report-trend-monthly", scene.kind, { ...scene.props, theme: REPORT_THEME }, { durationInFrames: scene.durationInFrames, entranceFrames: ENTRANCE_FRAMES.trend });
 }
 
+// The example's table scene over the fixture's q3-销售 table, as
+// explainerScenes gives it, and its probe target in the report's theme
+// through the kit registry.
+const EXAMPLE_TABLE = { table: "三季度销售", columns: ["销售额", "完成率"], rows: ["华东", "华南", "华北"], title: "区域明细（销售额万元）" };
+const TABLE = {
+  title: EXAMPLE_TABLE.title,
+  labelHeader: "地区",
+  columns: EXAMPLE_TABLE.columns,
+  rows: [
+    { label: "华东", cells: ["630", "93%"] },
+    { label: "华南", cells: ["250", "87.5%"] },
+    { label: "华北", cells: ["180", "78.0%"] },
+  ],
+};
+function tableTarget() {
+  const example = JSON.parse(readFileSync(join(TEMPLATE, "examples", "report", "script.json"), "utf8"));
+  const scene = example.chapters.flatMap((chapter) => chapter.scenes).find(({ kind }) => kind === "table");
+  assert.ok(scene, "examples/report/script.json has no table");
+  assert.deepEqual(scene.content, EXAMPLE_TABLE);
+  const raw = reportScript((r) => r.chapters[1].scenes.push({ ...scene, content: { ...scene.content, table: "q3-销售" } }));
+  const result = validateScript(JSON.stringify(raw), TABLES, REPORT);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const table = explainerScenes(result.playback, reportTimeline(result.playback), result.items, TABLES).find(({ kind }) => kind === "table");
+  assert.ok(table, "the report fixture has no table");
+  return target("report-table-q3", table.kind, { ...table.props, theme: REPORT_THEME }, { durationInFrames: table.durationInFrames, entranceFrames: ENTRANCE_FRAMES.table });
+}
+
 // --- steps ---------------------------------------------------------------------
 
 const timings = {};
@@ -274,6 +310,7 @@ const coverProbed = once("cover probe", () => {
 });
 
 const trendProbed = once("trend probe", () => probeKit([trendTarget()]));
+const tableProbed = once("table probe", () => probeKit([tableTarget()]));
 
 const kitBundle = once("kit bundle", () =>
   bundle({ entryPoint: ENTRY(), outDir: join(root, "bundles", "kit"), enableCaching: false, publicDir: GALLERY_PUBLIC(), symlinkPublicDir: true }),
@@ -555,6 +592,29 @@ test("report trend: the fixture's line over {table: monthly, column: 销售额},
   const shown = strokes(await trendStill(), record.glyphBox, REPORT_THEME.brand.accent);
   t.diagnostic(`440 strokes: ${JSON.stringify(shown)}`);
   assert.ok(shown.interior > 0 && near(shown.darkest, REPORT_THEME.brand.accent), `${trend.id}: 440 is not in ${REPORT_THEME.brand.accent}: ${JSON.stringify(shown)}`);
+});
+
+// --- red (task 4.5, stage 2): the example's table, through the registry ---------
+
+test("report table: the example's table over the fixture's q3-销售, through the registry, marks every header, label and cell display verbatim, each inside its column", async () => {
+  const table = tableTarget();
+  assert.equal(table.scene, "table");
+  assert.deepEqual(table.props.content, TABLE);
+  const c = TABLE.columns.length;
+  const w = TEXT_BOX.width / (c + 1);
+  const grid = [[TABLE.labelHeader, ...TABLE.columns], ...TABLE.rows.map(({ label, cells }) => [label, ...cells])].flatMap((row) => row.map((text, j) => ({ text, j })));
+  const result = await tableProbed();
+  for (const frame of framesOf(result, table.id)) {
+    assert.deepEqual(inputsOf(frame), [TABLE.title, ...grid.map(({ text }) => text)].sort(), `${table.id} ${frame.role}`);
+    for (const { text, j } of grid) {
+      const mark = frame.marked.find((m) => m.input === text);
+      assert.equal(mark.rendered, text, `${table.id} ${frame.role}: ${text} rendered`);
+      const [left, right] = [TEXT_BOX.left + j * w, TEXT_BOX.left + (j + 1) * w];
+      for (const { glyphBox: g } of recordsOf(frame, text)) {
+        assert.ok(g.x >= left - TOLERANCE.x && g.x + g.width <= right + TOLERANCE.x, `${table.id} ${frame.role}: "${text}" at ${JSON.stringify(g)} is outside column ${j}, ${left}–${right}`);
+      }
+    }
+  }
 });
 
 // --- characterization (green at 9f727af too) -------------------------------------

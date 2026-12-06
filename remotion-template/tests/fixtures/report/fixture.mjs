@@ -5,11 +5,11 @@
 // committed q3-销售 table and an inline monthly table, with data/other.json
 // beside them, a table the script never names. The tables are stored as kit
 // data writes them (version 1, with a source), so readTables accepts them.
-// reportTimeline is the timeline kit timeline will lay out once each report
-// kind has its 4.x timing: the kinds without timing (the table, until task
-// 4.5; the fixture's trend has the chart's since task 4.4) are laid out as
+// reportTimeline is the timeline kit timeline lays out now that every
+// report kind has its 4.x timing (the table since task 4.5): a kind without
+// timing, which only a doctored playback copy holds, is laid out as
 // key-number (the kit-wide 60-frame floor), every block 8 s long, and then
-// carry their real kind again. It totals 1964 frames, scenes 325, 502, 285,
+// carries its real kind again. It totals 1964 frames, scenes 325, 502, 285,
 // 502, 260 and 90 frames long. Imports only exports that exist at OCU
 // 804b0f8, so the red run loads it.
 
@@ -133,16 +133,20 @@ export function batchCScript(edit = () => {}) {
   });
 }
 
-// The fixture with a table scene after its second chapter's key-number: a
-// report kind without scene timing, once the fixture's trend has its own.
-export function untimedTable() {
-  return reportScript((raw) =>
+// Task 4.5's batch-D report (issue #969): the fixture with a table after
+// its second chapter's key-number, over the q3-销售 table's three columns
+// and four of its rows in a non-table order: 华北 (180, 78.0%, 新增门店),
+// 西南 (80, 101%, an empty cell), 华东 (630, 93%, 重点区域) and 华南 (250,
+// 87.5%, an empty cell). edit(raw) changes it.
+export function batchDScript(edit = () => {}) {
+  return reportScript((raw) => {
     raw.chapters[1].scenes.push({
       kind: "table",
-      narration: [["月度明细"]],
-      content: { table: "monthly", columns: ["销售额"], rows: ["7月", "8月"], title: "月度明细" },
-    }),
-  );
+      narration: [["区域明细"]],
+      content: { table: "q3-销售", columns: ["销售额", "完成率", "备注"], rows: ["华北", "西南", "华东", "华南"], title: "区域明细" },
+    });
+    edit(raw);
+  });
 }
 
 const playbackScenes = (script) =>[script.hook, ...script.chapters.flatMap((chapter) => chapter.scenes), script.summary, script.endCard];

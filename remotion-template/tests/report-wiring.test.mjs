@@ -27,7 +27,7 @@ import * as data from "../bin/report-data.mjs";
 import { layout } from "../bin/scene-timing.mjs";
 import * as schema from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
-import { REPORT, REPORT_BLOCK_SAMPLES, TABLES, reportPlayback, reportScript, reportSources, reportTimeline, tableFileBytes, untimedTable, writeFiles } from "./fixtures/report/fixture.mjs";
+import { REPORT, REPORT_BLOCK_SAMPLES, TABLES, reportPlayback, reportScript, reportSources, reportTimeline, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
 import { rawScript } from "./render/fixtures/explainer/fixture.mjs";
 import { project as dataProject, kit as harnessKit } from "./kit-data-harness.mjs";
 
@@ -276,19 +276,15 @@ test("kit voice reads the playback copy: the first chapter block is expanded, wi
   assert.notEqual(stemOf(2, 0, 0, "销售额1260万元"), "s2-0-0-6f01c1e1");
 });
 
-// The fixture's trend is timed since task 4.4, so a table, still untimed,
-// stands in for it.
-test("layout refuses a report kind without scene timing, and kit timeline turns that into a refusal", async (t) => {
-  const raw = untimedTable();
-  const playback = reportPlayback(raw);
+// Every report kind is timed since task 4.5, so kit timeline, which
+// validates script.json first, can no longer reach this refusal; the
+// playback copy of the fixture, its second chapter's key-number given a
+// kind no schema holds after validation, still reaches layout's.
+test("layout refuses a report kind without scene timing", () => {
+  const playback = reportPlayback();
+  playback.chapters[1].scenes[0].kind = "donut";
   const blocks = blockStems(playback).map((entry) => ({ ...entry, samples: REPORT_BLOCK_SAMPLES }));
-  assert.throws(() => layout(playback, blocks), { name: "RangeError", message: "no scene timing for kind table" });
-  const root = reportProject(t, raw);
-  voiceFiles(root, blocks.map((entry) => entry.stem));
-  const result = await kit(["timeline"], root, CANDIDATE_IO);
-  assert.deepEqual(result, { code: 1, out: "", err: "kit timeline: no scene timing for kind table\n" });
-  assert.equal(existsSync(join(root, "timeline.json")), false);
-  assert.equal(existsSync(join(root, "public", "narration.wav")), false);
+  assert.throws(() => layout(playback, blocks), { name: "RangeError", message: "no scene timing for kind donut" });
 });
 
 // --- a changed value changes only the affected stems (acceptance 1) ---------------------------

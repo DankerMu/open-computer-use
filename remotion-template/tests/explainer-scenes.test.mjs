@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { explainerScenes } from "../bin/explainer-scenes.mjs";
 import { resolveProgress } from "../bin/report-data.mjs";
 import { validateScript } from "../bin/script-schema.mjs";
-import { REPORT, TABLES, batchBScript, batchCScript, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
+import { REPORT, TABLES, batchBScript, batchCScript, batchDScript, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
 import { fixtureScript, fixtureTimeline } from "./render/fixtures/explainer/fixture.mjs";
 import { coverage, transitionsScript, transitionsTimeline } from "./render/fixtures/transitions/fixture.mjs";
 
@@ -459,6 +459,60 @@ test("a table series without tables is refused, naming the scene and the field; 
   });
   const scenes = explainerScenes(result.playback, timeline);
   assert.deepEqual(scenes[2].props.content, result.playback.chapters[0].scenes[1].content);
+});
+
+// --- batch D's report props (task 4.5) ----------------------------------------
+
+const TABLE = "chapter 2 区域, scene 2 (table)";
+
+// The batch-D fixture's table props, written from q3-销售.json: the label
+// header 地区, the content's columns, and its rows in content order, each
+// cell its stored text, a number cell followed by its unit (93 and % give
+// 93%, 78.0 stays 78.0%), a text cell its text and an empty cell null.
+const Q3_TABLE = {
+  title: "区域明细",
+  labelHeader: "地区",
+  columns: ["销售额", "完成率", "备注"],
+  rows: [
+    { label: "华北", cells: ["180", "78.0%", "新增门店"] },
+    { label: "西南", cells: ["80", "101%", null] },
+    { label: "华东", cells: ["630", "93%", "重点区域"] },
+    { label: "华南", cells: ["250", "87.5%", null] },
+  ],
+};
+
+function batchD(edit = () => {}) {
+  const result = validateScript(JSON.stringify(batchDScript(edit)), TABLES, REPORT);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  return { result, timeline: reportTimeline(result.playback) };
+}
+
+test("a table's content becomes {title, labelHeader, columns, rows}, each cell its stored display, rows in content order", () => {
+  const { result, timeline } = batchD();
+  const scenes = explainerScenes(result.playback, timeline, result.items, TABLES);
+  assert.equal(scenes[4].where, TABLE);
+  assert.equal(scenes[4].kind, "table");
+  assert.deepEqual(scenes[4].props.content, Q3_TABLE);
+  // Other columns in another order.
+  const swapped = batchD((raw) => Object.assign(raw.chapters[1].scenes[1].content, { columns: ["备注", "销售额"], rows: ["华南", "华东"] }));
+  assert.deepEqual(explainerScenes(swapped.result.playback, swapped.timeline, swapped.result.items, TABLES)[4].props.content, {
+    title: "区域明细",
+    labelHeader: "地区",
+    columns: ["备注", "销售额"],
+    rows: [
+      { label: "华南", cells: [null, "250"] },
+      { label: "华东", cells: ["重点区域", "630"] },
+    ],
+  });
+});
+
+test("a table without tables is refused, naming the scene and content.table; without items its content passes unchanged", () => {
+  // The trend reads items, so the table is the first scene to need tables.
+  const { result, timeline } = batchD((raw) => (raw.chapters[0].scenes[1].content.series = ["east", "sales"]));
+  assert.throws(() => explainerScenes(result.playback, timeline, result.items), {
+    message: `${TABLE}: content.table reads table q3-销售, but no tables were given`,
+  });
+  assert.deepEqual(explainerScenes(result.playback, timeline)[4].props.content, result.playback.chapters[1].scenes[1].content);
 });
 
 // --- the bundle boundary ------------------------------------------------------

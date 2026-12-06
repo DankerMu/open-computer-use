@@ -41,7 +41,7 @@ import { projectHash } from "../bin/project-hash.mjs";
 import { validateScript } from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
 import { checkFiles, checkScript, checkTimeline } from "./fixtures/check/fixture.mjs";
-import { REPORT, TABLES, reportFiles, reportScript, tableFileBytes, untimedTable, writeFiles } from "./fixtures/report/fixture.mjs";
+import { REPORT, TABLES, reportFiles, reportScript, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
 import { makeLibrary } from "./fixtures/music/library.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
@@ -908,8 +908,11 @@ test("a table that is not JSON is the render's refusal at the start and the work
   expectFailed(w, [NOT_JSON]);
 });
 
+// The fixture with a concept-card, a reused text kind the report approvals
+// do not hold yet (task 4.6 approves it and settles this test again).
 test("a report rendered without the candidate kind set no longer validates, and the stub never runs", async (t) => {
-  const w = await reportWorker(t, untimedTable());
+  const raw = reportScript((r) => r.chapters[1].scenes.push({ kind: "concept-card", narration: [["下季重点"]], content: { title: "下季重点", points: ["推进华南市场"] } }));
+  const w = await reportWorker(t, raw);
   assert.deepEqual(await kit(["render"], w.p), refused(CHANGED_SINCE));
   assert.equal(await w.go({}), 1);
   expectFailed(w, [CHANGED_SINCE]);

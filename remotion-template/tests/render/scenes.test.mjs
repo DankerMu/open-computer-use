@@ -28,6 +28,8 @@
 //     stilled on their last frame through the gallery entry;
 //   - batch C stills (task 4.4): trend, ranking and chart samples in
 //     report-light, stilled on their last frame through the gallery entry.
+//   - batch D still (task 4.5): the table's max sample in report-light,
+//     stilled on its last frame through the gallery entry.
 // The explainer cases are unchanged.
 // Expected values come from the fixture: the caption band's top (930), the
 // boxes of src/kit/scenes/boxes.ts, the samples' text fields (a number as
@@ -134,9 +136,10 @@ const probed = once("probe", () => {
 });
 
 // The text fields of a sample's content: every string under it, depth-first
-// through lists and objects (batch 4.3's steps, events and sides nest).
+// through lists and objects (batch 4.3's steps, events and sides nest),
+// skipping null (a table's empty cell, task 4.5, which draws a Mark).
 const stringsOf = (value) =>
-  typeof value === "string" ? [value] : (Array.isArray(value) ? value : Object.values(value)).flatMap(stringsOf);
+  value === null ? [] : typeof value === "string" ? [value] : (Array.isArray(value) ? value : Object.values(value)).flatMap(stringsOf);
 
 // The marked values of a sample of `kind`: the depth-first walk for the ten
 // earlier kinds; for batch 4.4's, each drawn field, a number as formatCount
@@ -462,7 +465,7 @@ const REPORT_ITEMS = REPORT_THEMES.flatMap((theme) =>
 const reportById = new Map(REPORT_ITEMS.map((item) => [item.id, item]));
 
 const reportProbed = once("report probe", () => {
-  assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "key-number", "chart", "summary", "end-card"]);
+  assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "table", "key-number", "chart", "summary", "end-card"]);
   assert.deepEqual(REPORT_THEMES, ["report-light"], `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
   const targets = REPORT_ITEMS.map((item) => ({
     id: item.id,
@@ -805,6 +808,102 @@ test("batch C probe: in trend and chart line-max no two value glyph boxes overla
         );
       }
     }
+  }
+});
+
+// --- batch D (task 4.5) -------------------------------------------------------------
+
+// The table renders, unregistered at stage 1, through the gallery entry.
+// Expected values come from the fixture: the samples' fields, TEXT_BOX, the
+// grid of c + 1 equal columns of 1728 / (c + 1) px from x 96 (the row-label
+// column first), and report-light's brand slots, within ±6 per channel.
+const TABLE_SAMPLES = [["max", 3], ["two", 2], ["one", 1]];
+const EMPTY_CELL = "\u2014";
+// The grid's rows, the header row first, each its strings with their
+// column index; an empty cell (null) is drawn as a Mark and left out.
+const tableRows = (c) => [
+  [c.labelHeader, ...c.columns].map((text, j) => ({ text, j })),
+  ...c.rows.map((row) => [row.label, ...row.cells].map((text, j) => ({ text, j })).filter(({ text }) => text !== null)),
+];
+
+test("batch D probe: at max, two and one the table marks every drawn string verbatim on one line, inside TEXT_BOX and inside its column, with no violation at its three probe frames", async (t) => {
+  const result = await reportProbed();
+  for (const [sample, c] of TABLE_SAMPLES) {
+    const item = reportItem("table", sample);
+    assert.ok(item, `table/${sample} is not a report item`);
+    assert.equal(item.content.columns.length, c, item.id);
+    const w = TEXT_BOX.width / (c + 1);
+    const frames = result.frames.filter((frame) => frame.target === item.id);
+    assert.equal(frames.length, ROLES.length, item.id);
+    const found = violations({ ...result, frames }, themes[REPORT_LIGHT]);
+    t.diagnostic(`${item.id} violations: ${JSON.stringify(found)}`);
+    assert.deepEqual(found, [], item.id);
+    const grid = tableRows(item.content).flat();
+    const texts = [item.content.title, ...grid.map(({ text }) => text)];
+    const empty = item.content.rows.flatMap((row) => row.cells).filter((cell) => cell === null).length;
+    for (const frame of frames) {
+      assert.deepEqual(frame.marked.map(({ input }) => input).sort(), [...texts].sort(), `${item.id} ${frame.role}`);
+      assert.equal(frame.texts.filter((record) => record.text === EMPTY_CELL).length, empty, `${item.id} ${frame.role}: the empty cells' marks`);
+      for (const text of texts) {
+        const records = recordsIn(frame, text);
+        assert.deepEqual(records.flatMap((record) => record.lines), [text], `${item.id} ${frame.role}: ${text} on one line`);
+        for (const record of records) {
+          assert.ok(inside(record.glyphBox, TEXT_BOX), `${item.id} ${frame.role}: "${record.text}" at ${JSON.stringify(record.glyphBox)} is outside TEXT_BOX`);
+        }
+      }
+      for (const { text, j } of grid) {
+        const g = glyphOf(frame, text);
+        const [left, right] = [TEXT_BOX.left + j * w, TEXT_BOX.left + (j + 1) * w];
+        assert.ok(g.x >= left - TOLERANCE.x && g.x + g.width <= right + TOLERANCE.x, `${item.id} ${frame.role}: "${text}" at ${JSON.stringify(g)} is outside column ${j}, ${left}–${right}`);
+      }
+    }
+  }
+});
+
+test("batch D probe: the table's rows run top to bottom in order, the header row first, and no two rows overlap vertically", async () => {
+  for (const [sample] of TABLE_SAMPLES) {
+    const item = reportItem("table", sample);
+    const frame = await preExit(item);
+    const spans = tableRows(item.content).map((row) => {
+      const boxes = row.map(({ text }) => glyphOf(frame, text));
+      return { top: Math.min(...boxes.map((g) => g.y)), bottom: Math.max(...boxes.map((g) => g.y + g.height)) };
+    });
+    assert.equal(spans.length, item.content.rows.length + 1, item.id);
+    for (let i = 1; i < spans.length; i++) {
+      assert.ok(spans[i].top >= spans[i - 1].bottom, `${item.id}: row ${i} at ${JSON.stringify(spans[i])} overlaps or precedes row ${i - 1} at ${JSON.stringify(spans[i - 1])}`);
+    }
+  }
+});
+
+const tableStill = once("batch D still", async () => {
+  const serveUrl = await bundle({ entryPoint: ENTRY(), outDir: join(root, "bundles", "batch-d-still"), enableCaching: false, publicDir: GALLERY_PUBLIC(), symlinkPublicDir: true });
+  const item = reportItem("table", "max");
+  const output = join(root, "batch-d-still.png");
+  const browser = await openBrowser("chrome");
+  try {
+    const inputProps = { preset: "report", candidate: "table", sample: "max", theme: REPORT_LIGHT };
+    const composition = await selectComposition({ serveUrl, id: "KitGallerySample", inputProps, puppeteerInstance: browser, logLevel: "error" });
+    await renderStill({ composition, serveUrl, output, frame: item.durationInFrames - 1, inputProps, puppeteerInstance: browser, logLevel: "error" });
+    return output;
+  } finally {
+    await browser.close({ silent: true });
+  }
+});
+
+test("batch D still: at max each column header is drawn in brand.dim and each number cell in brand.text", async () => {
+  const { dim, text } = themes[REPORT_LIGHT].brand;
+  const item = reportItem("table", "max");
+  const frame = await preExit(item);
+  const still = await tableStill();
+  for (const header of item.content.columns) {
+    const shown = strokes(still, glyphOf(frame, header), dim);
+    assert.ok(shown.interior > 0 && nearHex(shown.darkest, dim), `${item.id} ${header}: ${JSON.stringify(shown)}`);
+  }
+  const numbers = item.content.rows.flatMap((row) => row.cells).filter((cell) => cell !== null && /^-?[0-9]+(\.[0-9]+)?%?$/.test(cell));
+  assert.ok(numbers.length > 0, `${item.id}: no number cell`);
+  for (const cell of numbers) {
+    const shown = strokes(still, glyphOf(frame, cell), text);
+    assert.ok(shown.interior > 0 && nearHex(shown.darkest, text), `${item.id} ${cell}: ${JSON.stringify(shown)}`);
   }
 });
 
