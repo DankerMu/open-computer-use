@@ -18,8 +18,8 @@
 // theme. A report's input props add its tables, refused unless each is a
 // table; its composition props are its playback copy, items and tables
 // (playbackProps), and an explainer's stay {script, timeline}. The scenes
-// get their props from explainerScenes with those items, so a report's
-// components receive report props (task 4.2).
+// get their props from explainerScenes with those items and tables, so a
+// report's components receive report props (tasks 4.2 and 4.4).
 
 import React, {useMemo} from 'react';
 import {Audio, Composition, Sequence, staticFile} from 'remotion';
@@ -60,24 +60,28 @@ function fail(message: string): never {
 
 const isObject = (value: unknown): value is Input => value !== null && typeof value === 'object' && !Array.isArray(value);
 const hasKind = (registry: Registry, kind: string) => Object.prototype.hasOwnProperty.call(registry, kind);
-const scenesOf = (script: Input, timeline: Input, items?: unknown) => explainerScenes(script, timeline, items) as SceneEntry[];
+const scenesOf = (script: Input, timeline: Input, items?: unknown, tables?: unknown) =>
+	explainerScenes(script, timeline, items, tables) as SceneEntry[];
 const themeOf = (script: Input) => themeFor((script.preset as string | undefined) ?? DEFAULT_PRESET);
 
-// items: a report's resolved items (playbackProps); an explainer has none.
+// items and tables: a report's resolved items and its tables
+// (playbackProps); an explainer has neither.
 export const ExplainerBody = ({
 	script,
 	timeline,
 	items,
+	tables,
 	registry,
 	theme,
 }: {
 	script: Input;
 	timeline: Input;
 	items?: unknown;
+	tables?: unknown;
 	registry: Registry;
 	theme: Theme;
 }) => {
-	const scenes = useMemo(() => scenesOf(script, timeline, items), [script, timeline, items]);
+	const scenes = useMemo(() => scenesOf(script, timeline, items, tables), [script, timeline, items, tables]);
 	const pages = useMemo(() => captionPages(timeline as Parameters<typeof captionPages>[0]), [timeline]);
 	return (
 		<KitFrame theme={theme}>
@@ -110,10 +114,10 @@ function explainerMetadata({script, timeline, music, tables}: ExplainerProps, re
 		fail(rest.length > 0 ? `${first.message} (and ${rest.length} more)` : first.message);
 	}
 	themeOf(result.script);
-	const data = playbackProps(result, tables ?? {}) as {script: Input; items?: unknown};
+	const data = playbackProps(result, tables ?? {}) as {script: Input; items?: unknown; tables?: unknown};
 	let scenes: SceneEntry[];
 	try {
-		scenes = scenesOf(data.script, timeline, data.items);
+		scenes = scenesOf(data.script, timeline, data.items, data.tables);
 	} catch (error) {
 		fail(error instanceof Error ? error.message : String(error));
 	}
@@ -132,9 +136,16 @@ function explainerMetadata({script, timeline, music, tables}: ExplainerProps, re
 export const ExplainerComposition = ({registry}: {registry: Registry}) => {
 	const component = useMemo(
 		() =>
-			({script, timeline, items, music}: ExplainerProps) => (
+			({script, timeline, items, tables, music}: ExplainerProps) => (
 				<>
-					<ExplainerBody script={script as Input} timeline={timeline as Input} items={items} registry={registry} theme={themeOf(script as Input)} />
+					<ExplainerBody
+						script={script as Input}
+						timeline={timeline as Input}
+						items={items}
+						tables={tables}
+						registry={registry}
+						theme={themeOf(script as Input)}
+					/>
 					<Audio src={staticFile('narration.wav')} />
 					{music === true ? <Audio src={staticFile('music.wav')} /> : null}
 				</>

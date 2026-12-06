@@ -33,9 +33,9 @@
 // of src/kit/presets.ts, one row of tests per preset. The explainer row holds
 // the assertions above over the explainer view of loadApprovals. The report
 // row holds the report's approved set (task 4.2, stage 2; task 4.3, stage
-// 2): the user's decisions approve cover, key-number, summary and end-card
-// (batch A) and kpi-grid, target-progress and share (batch B), and pick
-// report-light. REPORT_KINDS, the registry's report kinds (those whose entry
+// 2; task 4.4, stage 2): the user's decisions approve cover, key-number,
+// summary and end-card (batch A), kpi-grid, target-progress and share
+// (batch B) and trend, ranking and chart (batch C), and pick report-light. REPORT_KINDS, the registry's report kinds (those whose entry
 // resolves to the report map's component), report.schema.json's kinds and
 // examples/report/script.json's image-free kinds each equal the approved
 // set, and approvals that drop a kind make each surface name it as extra.
@@ -217,7 +217,7 @@ function pickRoot(t, theme, pick) {
 
 // The explainer row: every assertion of tasks 4.2–4.6 and 7.2.
 const EXPLAINER_ROW = [
-  ["registry.ts imports components from the gallery and lists custom, each catalog kind as components.explainer[id] in catalog order, and cover, kpi-grid, target-progress and share as components.report[id]", () => {
+  ["registry.ts imports components from the gallery and lists custom, each catalog kind as components.explainer[id] in catalog order, and cover, kpi-grid, target-progress, share, trend and ranking as components.report[id]", () => {
     const source = readFileSync(REGISTRY, "utf8");
     assert.match(source, /^import \{components\} from '\.\.\/gallery\/components\.tsx';$/m);
     assert.deepEqual(registryEntries(), [
@@ -227,6 +227,8 @@ const EXPLAINER_ROW = [
       "'kpi-grid': components.report['kpi-grid']",
       "'target-progress': components.report['target-progress']",
       "'share': components.report['share']",
+      "'trend': components.report['trend']",
+      "'ranking': components.report['ranking']",
     ]);
     assert.deepEqual(explainerEntries(), candidates.map(({ id, kind }) => `'${kind}': components.explainer['${id}']`));
   }],
@@ -307,44 +309,52 @@ const EXPLAINER_ROW = [
 ];
 
 // The user's report decisions (gallery/exports/2026-12-04-report-batch-a.json,
-// then gallery/exports/2026-12-05-report-batch-b.json): the approved kinds
-// in the approvals' insertion order, batch A's four then batch B's three,
-// and the theme pick.
-const REPORT_APPROVED = ["cover", "key-number", "summary", "end-card", "kpi-grid", "target-progress", "share"];
+// then gallery/exports/2026-12-05-report-batch-b.json, then
+// gallery/exports/2026-12-06-report-batch-c.json): the approved kinds in the
+// approvals' insertion order, batch A's four, batch B's three, then batch
+// C's three, and the theme pick.
+const REPORT_APPROVED = ["cover", "key-number", "summary", "end-card", "kpi-grid", "target-progress", "share", "trend", "ranking", "chart"];
 const REPORT_PICK = "report-light";
 
-// The registry's report kinds: each kind whose registry entry resolves,
-// through the map it names, to the report map's identifier for that kind.
+// The registry's report kinds: each kind whose registry entry names the
+// report map and resolves to its identifier for that kind (task 4.4). A
+// kind the explainer catalog also holds keeps its explainer entry whatever
+// the report approvals say, so the registry is no gate for it; the import
+// binding proves its identity.
 function registryReportKinds() {
   const maps = componentMaps();
   return [...registryTargets()]
     .filter(([kind, entry]) => {
       const target = TARGET.exec(entry);
-      return target !== null && Object.hasOwn(maps.report, kind) && maps[target[1]]?.[target[2]] === maps.report[kind];
+      return target !== null && target[1] === "report" && Object.hasOwn(maps.report, kind) && maps.report[target[2]] === maps.report[kind];
     })
     .map(([kind]) => kind);
 }
+
+// The kinds the explainer catalog holds, which a report shares.
+const SHARED = new Set(candidates.map(({ kind }) => kind));
 
 // The kinds of a script's scenes, in script order.
 const scriptKinds = (script) => [script.hook, ...script.chapters.flatMap((chapter) => chapter.scenes), script.summary, script.endCard].map(({ kind }) => kind);
 
 // The report's approved-set binding: the report kinds the approvals at root
 // approve against the kit's own surfaces, one line per kind a surface has
-// too many or lacks, or lists more than once. The example is held to the
-// approved kinds whose report.schema.json scene object does not require
-// image.
+// too many or lacks, or lists more than once. The registry is held to the
+// approved kinds the explainer catalog does not hold, and the example to
+// the approved kinds whose report.schema.json scene object does not
+// require image.
 async function reportBinding(root) {
   const approved = approvedOf("report", root);
   const { REPORT_KINDS } = await import("../bin/script-schema.mjs");
   const scenes = schemaScenes(JSON.parse(readFileSync(REPORT_JSON_SCHEMA, "utf8")));
   const withImage = new Set(scenes.filter(({ required }) => required.includes("image")).map(({ kind }) => kind));
   const surfaces = [
-    ["the schema (REPORT_KINDS)", REPORT_KINDS],
-    ["the registry", registryReportKinds()],
-    ["the JSON Schema (report.schema.json)", scenes.map(({ kind }) => kind)],
+    ["the schema (REPORT_KINDS)", REPORT_KINDS, approved],
+    ["the registry", registryReportKinds(), approved.filter((kind) => !SHARED.has(kind))],
+    ["the JSON Schema (report.schema.json)", scenes.map(({ kind }) => kind), approved],
   ];
   return [
-    ...surfaces.flatMap(([surface, kinds]) => [...differences(surface, kinds, approved), ...repeats(surface, kinds)]),
+    ...surfaces.flatMap(([surface, kinds, expected]) => [...differences(surface, kinds, expected), ...repeats(surface, kinds)]),
     ...differences("examples/report/script.json", scriptKinds(JSON.parse(readFileSync(REPORT_EXAMPLE, "utf8"))), approved.filter((kind) => !withImage.has(kind))),
   ];
 }
@@ -368,7 +378,7 @@ function dropRoot(t, dropped) {
 
 // The report row after the user's report approvals (task 4.2, stage 2).
 const REPORT_ROW = [
-  ["the report view approves exactly cover, key-number, summary, end-card, kpi-grid, target-progress and share, the required kinds among them", () => {
+  ["the report view approves exactly cover, key-number, summary, end-card, kpi-grid, target-progress, share, trend, ranking and chart, the required kinds among them", () => {
     assert.deepEqual(approvedOf("report"), REPORT_APPROVED);
     const { decisions } = loadApprovals(TEMPLATE).presets.report;
     assert.deepEqual(PRESETS.report.requiredKinds.filter((kind) => decisions.get(kind) !== "approve"), []);
@@ -388,13 +398,16 @@ const REPORT_ROW = [
   ["the approved set: REPORT_KINDS, the registry's report kinds, report.schema.json's kinds and the example's kinds each equal A", async () => {
     assert.deepEqual(await reportBinding(TEMPLATE), []);
   }],
-  ["a dropped kind: approvals that drop it make each of the four surfaces have it extra", async (t) => {
+  // A kind shared with the explainer keeps its registry entry, so it is
+  // extra on the other three surfaces only (task 4.4).
+  ["a dropped kind: approvals that drop it make each of the four surfaces have it extra, the registry only for a report-only kind", async (t) => {
+    assert.deepEqual(REPORT_APPROVED.filter((kind) => SHARED.has(kind)), ["key-number", "summary", "end-card", "chart"]);
     for (const kind of REPORT_APPROVED) {
       assert.deepEqual(
         await reportBinding(dropRoot(t, kind)),
         [
           `the schema (REPORT_KINDS) has extra ${kind}`,
-          `the registry has extra ${kind}`,
+          ...(SHARED.has(kind) ? [] : [`the registry has extra ${kind}`]),
           `the JSON Schema (report.schema.json) has extra ${kind}`,
           `examples/report/script.json has extra ${kind}`,
         ],
@@ -422,7 +435,10 @@ test("the gate has one row per preset of the table, and the catalog one list per
     ["kpi-grid", "kpi-grid"],
     ["target-progress", "target-progress"],
     ["share", "share"],
+    ["trend", "trend"],
+    ["ranking", "ranking"],
     ["key-number", "key-number"],
+    ["chart", "chart"],
     ["summary", "summary"],
     ["end-card", "end-card"],
   ]);
@@ -452,7 +468,7 @@ test("registry import binding: every report candidate's registry entry resolves 
     candidates.map(({ id }) => [id, maps.explainer[id]]),
   );
   const ids = catalogs.report.map(({ id }) => id);
-  assert.deepEqual(ids, ["cover", "kpi-grid", "target-progress", "share", "key-number", "summary", "end-card"]);
+  assert.deepEqual(ids, ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "key-number", "chart", "summary", "end-card"]);
   assert.deepEqual(Object.keys(maps.report), ids);
   const entries = registryTargets();
   for (const { id, kind } of catalogs.report) {

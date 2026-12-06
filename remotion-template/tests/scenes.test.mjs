@@ -462,12 +462,15 @@ const PRESERVED_4_3 = {
 };
 // What batch 4.4's approval covers: the sha256 of its three scene files and
 // callout-zoom.ts. ImageCallouts.tsx and callout-zoom.ts are the bytes at
-// origin/main 5f702f2. KeyNumber.tsx and Chart.tsx are task 4.1's bytes,
-// which add the report form of their props; their explainer frames are byte
-// equal to 5f702f2's (task 4.1's differential, recorded in its PR).
+// origin/main 5f702f2. KeyNumber.tsx is task 4.1's bytes, which add the
+// report form of its props; its explainer frames are byte equal to
+// 5f702f2's (task 4.1's differential, recorded in its PR). Chart.tsx is task
+// 4.4's bytes (issue #968), which add the optional highlight to task 4.1's;
+// its explainer frames are byte equal to f0460ca's (task 4.4's
+// differential, recorded in its PR).
 const PRESERVED_4_4 = {
   "KeyNumber.tsx": "00a2445012709f56e6701f2fcfd33278bf5d7ae63b6391c539241fc982d0747c", // gitleaks:allow a file's sha256 pin, not a credential
-  "Chart.tsx": "f1e961266e90e6bfe3bb2a1c827fb3170a6538dca0d1a74b5d9b6f77d6961654",
+  "Chart.tsx": "c83077d68a1fe0bb20bdddbbeb1072470bd2a924332c80a423b47812aeb0babf",
   "ImageCallouts.tsx": "ca868b87d11dbf1635d817b3e583d1c9907b76305243eb597d09cc7d2cc3e8c1",
   "callout-zoom.ts": "f50de22b54ac1abb584d43ce71fb8051b0f9b154c578b38098e260555ccba79b",
 };
@@ -654,7 +657,7 @@ test("batch 4.3's scene files hash to their sha256 at 49d562f (a file removed in
   }
 });
 
-test("batch 4.4's ImageCallouts.tsx and callout-zoom.ts hash to their sha256 at 5f702f2, and KeyNumber.tsx and Chart.tsx to task 4.1's, whose explainer frames equal 5f702f2's", () => {
+test("batch 4.4's ImageCallouts.tsx and callout-zoom.ts hash to their sha256 at 5f702f2, KeyNumber.tsx to task 4.1's and Chart.tsx to task 4.4's, whose explainer frames equal the earlier ones'", () => {
   for (const [name, digest] of Object.entries(PRESERVED_4_4)) {
     assert.equal(sha256(readFileSync(join(SCENES, name))), digest, name);
   }

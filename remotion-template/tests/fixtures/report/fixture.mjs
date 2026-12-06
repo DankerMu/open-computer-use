@@ -6,7 +6,8 @@
 // beside them, a table the script never names. The tables are stored as kit
 // data writes them (version 1, with a source), so readTables accepts them.
 // reportTimeline is the timeline kit timeline will lay out once each report
-// kind has its 4.x timing: the kinds without timing are laid out as
+// kind has its 4.x timing: the kinds without timing (the table, until task
+// 4.5; the fixture's trend has the chart's since task 4.4) are laid out as
 // key-number (the kit-wide 60-frame floor), every block 8 s long, and then
 // carry their real kind again. It totals 1964 frames, scenes 325, 502, 285,
 // 502, 260 and 90 frames long. Imports only exports that exist at OCU
@@ -107,6 +108,41 @@ export function batchBScript(edit = () => {}) {
     ];
     edit(raw);
   });
+}
+
+// Task 4.4's batch-C report (issue #968): the fixture, whose trend reads
+// the monthly table, with its second chapter replaced by a ranking over the
+// north, east and south items (华北 180, 华东 630 and 华南 250万元, from the
+// q3-销售 table) and a bar chart over the table's 完成率 column for 华东,
+// 华南 and 华北 (93%, 87.5% and 78.0%). edit(raw) changes it.
+export function batchCScript(edit = () => {}) {
+  return reportScript((raw) => {
+    raw.data.push(
+      { id: "south", label: "华南销售额", unit: "万元", from: { table: "q3-销售", row: "华南", column: "销售额" } },
+      { id: "north", label: "华北销售额", unit: "万元", from: { table: "q3-销售", row: "华北", column: "销售额" } },
+    );
+    raw.chapters[1].scenes = [
+      { kind: "ranking", narration: [["区域排名"]], content: { series: ["north", "east", "south"], title: "区域排名" } },
+      {
+        kind: "chart",
+        narration: [["完成率对比"]],
+        content: { type: "bar", title: "区域完成率", points: { table: "q3-销售", column: "完成率", rows: ["华东", "华南", "华北"] } },
+      },
+    ];
+    edit(raw);
+  });
+}
+
+// The fixture with a table scene after its second chapter's key-number: a
+// report kind without scene timing, once the fixture's trend has its own.
+export function untimedTable() {
+  return reportScript((raw) =>
+    raw.chapters[1].scenes.push({
+      kind: "table",
+      narration: [["月度明细"]],
+      content: { table: "monthly", columns: ["销售额"], rows: ["7月", "8月"], title: "月度明细" },
+    }),
+  );
 }
 
 const playbackScenes = (script) =>[script.hook, ...script.chapters.flatMap((chapter) => chapter.scenes), script.summary, script.endCard];

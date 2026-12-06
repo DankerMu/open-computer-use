@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "source": {
+    "file": "月度销售.csv",
+    "sheet": null,
+    "sha256": "ab24bae05c35fe18059024f0003f0a61e4037751fcc26e6a666a8dba205d8a4c"
+  },
+  "label_header": "月份",
+  "columns": [
+    "销售额"
+  ],
+  "rows": [
+    {
+      "label": "7月",
+      "cells": [
+        {
+          "value": 400,
+          "text": "400",
+          "unit": ""
+        }
+      ]
+    },
+    {
+      "label": "8月",
+      "cells": [
+        {
+          "value": 420,
+          "text": "420",
+          "unit": ""
+        }
+      ]
+    },
+    {
+      "label": "9月",
+      "cells": [
+        {
+          "value": 440,
+          "text": "440",
+          "unit": ""
+        }
+      ]
+    }
+  ]
+}

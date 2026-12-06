@@ -59,6 +59,21 @@
 //     percent is resolveProgress's display of its two values;
 //   - share: max, 5 parts; min, 2 parts; over-whole, one part above the
 //     whole; whole-zero, a whole of 0; whole-negative, a whole of -1.
+// Batch C (task 4.4) adds trend and ranking after share and the report
+// chart after key-number, all three drawn by Chart, with no image sample.
+// Each point is {label, display, value}, its display a number text and a
+// unit and its value that text's number, as the data module gives them; a
+// trend highlights its last point, and a ranking's points descend. Labels
+// and displays reach the series fit (bin/script-schema.mjs LINE_FIT) at
+// max: 6 and 12 code points in bars, 4 and 4 in a line of 8.
+//   - trend: bar-max, 8 bars whose latest is not the largest; line-max, 8
+//     line points, the same; line-6, 6 line points of 6 code points; min,
+//     2 line points; bar-near, 980, 1000 and 990; negative, bars of mixed
+//     sign, the latest negative;
+//   - ranking: max, 8 points; min, 3; near, 1000, 990 and 980; negative,
+//     mixed sign;
+//   - chart: bar-max, 8 bars, one negative; line-max, 8 line points; min,
+//     2 bars; near, bars of 1000, 990 and 980.
 // Every text within a sample is distinct, so each marks once.
 
 import {ENTRANCE_FRAMES, MIN_SCENE_FRAMES} from '../../../bin/scene-timing.mjs';
@@ -290,6 +305,20 @@ function reportCandidate(kind: string, file: string, max: Content, min: Content,
 	]);
 }
 
+// A point as the data module resolves it: its display is `text` and
+// `unit`, its value the text's number.
+const point = (label: string, text: string, unit = '万元') => ({label, display: `${text}${unit}`, value: Number(text)});
+const points = (labels: string[], texts: string[], unit?: string) => labels.map((label, i) => point(label, texts[i], unit));
+const trend = (type: string, title: string, shown: Content[]) => ({type, title, points: shown, highlight: shown.length - 1});
+const SIX = ['一月份销售额', '二月份销售额', '三月份销售额', '四月份销售额', '五月份销售额', '六月份销售额', '七月份销售额', '八月份销售额'];
+const NEAR = ['华东', '华南', '华北'];
+
+// A report candidate that Chart draws, its samples [id, content] in order,
+// each on the max timing but min.
+function chartCandidate(kind: string, samples: Array<[string, Content]>): Candidate {
+	return entry(kind, 'Chart', (timing) => samples.map(([id, content]) => ({id, content, image: null, timing: id === 'min' ? timing.min : timing.max})));
+}
+
 const reportCandidates: Candidate[] = [
 	reportCandidate(
 		'cover',
@@ -400,6 +429,51 @@ const reportCandidates: Candidate[] = [
 			],
 		},
 	),
+	chartCandidate('trend', [
+		[
+			'bar-max',
+			trend(
+				'bar',
+				'各月销售金额变化趋势一览',
+				points(SIX, ['1023456.78', '1134567.89', '1245678.91', '1356789.12', '1467891.23', '1578912.34', '1689123.45', '1491234.56']),
+			),
+		],
+		[
+			'line-max',
+			trend(
+				'line',
+				'月度销量走势',
+				points(['一月销量', '二月销量', '三月销量', '四月销量', '五月销量', '六月销量', '七月销量', '八月销量'], ['41', '45', '52', '48', '57', '63', '69', '58']),
+			),
+		],
+		[
+			'line-6',
+			trend(
+				'line',
+				'每周销售额走势',
+				points(['第一周销售额', '第二周销售额', '第三周销售额', '第四周销售额', '第五周销售额', '第六周销售额'], ['1234', '1302', '1287', '1356', '1421', '1398']),
+			),
+		],
+		['min', trend('line', '走势', points(['七月', '八月'], ['4', '5']))],
+		['bar-near', trend('bar', '区域销售额', points(NEAR, ['980', '1000', '990']))],
+		['negative', trend('bar', '季度利润', points(['一季度', '二季度', '三季度', '四季度'], ['120', '-35', '80', '-60']))],
+	]),
+	chartCandidate('ranking', [
+		[
+			'max',
+			{
+				type: 'bar',
+				title: '各个大区全年销售金额排名',
+				points: points(
+					['华东大区销售', '华南大区销售', '华北大区销售', '华中大区销售', '西南大区销售', '西北大区销售', '东北大区销售', '港澳大区销售'],
+					['9876543.21', '8765432.19', '7654321.98', '6543219.87', '5432198.76', '4321987.65', '3219876.54', '2198765.43'],
+				),
+			},
+		],
+		['min', {type: 'bar', title: '排名', points: points(['甲区', '乙区', '丙区'], ['9', '6', '3'])}],
+		['near', {type: 'bar', title: '区域排名', points: points(NEAR, ['1000', '990', '980'])}],
+		['negative', {type: 'bar', title: '门店利润排名', points: points(['甲店', '乙店', '丙店', '丁店'], ['150', '40', '-20', '-75'])}],
+	]),
 	reportCandidate(
 		'key-number',
 		'KeyNumber',
@@ -407,6 +481,29 @@ const reportCandidates: Candidate[] = [
 		{display: '9元', label: '人数'},
 		{extra: [['long', {display: '-1234567.8万元', label: '年度净利润'}]]},
 	),
+	chartCandidate('chart', [
+		[
+			'bar-max',
+			{
+				type: 'bar',
+				title: '各个地区年度销售金额对比',
+				points: points(
+					['东部沿海地区', '西部高原地区', '南方丘陵地区', '北方平原地区', '中部盆地地区', '东北林业地区', '西南山地地区', '西北荒漠地区'],
+					['3456789.12', '-1234567.8', '2345678.91', '1987654.32', '4567891.23', '1876543.29', '2765432.18', '3654321.87'],
+				),
+			},
+		],
+		[
+			'line-max',
+			{
+				type: 'line',
+				title: '仓库库存对比',
+				points: points(['一号仓库', '二号仓库', '三号仓库', '四号仓库', '五号仓库', '六号仓库', '七号仓库', '八号仓库'], ['36', '42', '39', '51', '47', '55', '44', '50']),
+			},
+		],
+		['min', {type: 'bar', title: '对比', points: points(['甲地', '乙地'], ['36', '64'])}],
+		['near', {type: 'bar', title: '区域对比', points: points(NEAR, ['1000', '990', '980'])}],
+	]),
 	reportCandidate(
 		'summary',
 		'Summary',

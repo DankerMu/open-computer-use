@@ -31,13 +31,16 @@ export const LENGTH_WINDOW = { minFrames: 1800, maxFrames: 5400 };
 // conservative floor. The end card's stays at most the 90-frame tail. The
 // report's cover (task 4.2) takes the hook's, the slot it plays in, and the
 // report's kpi-grid, target-progress and share (task 4.3) the text kinds'
-// 60, their components' own.
+// 60, their components' own. The report's trend and ranking (task 4.4)
+// render through the chart's component, so they take the chart's.
 export const MIN_SCENE_FRAMES = {
   hook: 60,
   cover: 60,
   "kpi-grid": 60,
   "target-progress": 60,
   share: 60,
+  trend: 60,
+  ranking: 60,
   question: 60,
   "concept-card": 60,
   "process-steps": 60,
@@ -60,14 +63,17 @@ export const MIN_SCENE_FRAMES = {
 // scene and is not a reveal. A custom
 // scene must settle within it. The report's cover (task 4.2) takes the
 // hook's, and its kpi-grid, target-progress and share (task 4.3) settle
-// within the kit-wide 15. kit check's probe targets, its rest rule and the
-// scene components all read it.
+// within the kit-wide 15. Its trend and ranking (task 4.4) take the
+// chart's, whose entrance Chart reads under its own kind. kit check's probe
+// targets, its rest rule and the scene components all read it.
 export const ENTRANCE_FRAMES = {
   hook: 15,
   cover: 15,
   "kpi-grid": 15,
   "target-progress": 15,
   share: 15,
+  trend: 15,
+  ranking: 15,
   question: 15,
   "concept-card": 15,
   "process-steps": 15,

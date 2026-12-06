@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "preset": "report",
+  "page": "f52e0c15795649e0c89ff7dccf2c6e8bbfdb3ff605f17039f77d2c5c0e813622",
+  "reviewer": "danker",
+  "date": "2026-12-06",
+  "decisions": [
+    {
+      "id": "report:cover",
+      "decision": "approve"
+    },
+    {
+      "id": "report:kpi-grid",
+      "decision": "approve"
+    },
+    {
+      "id": "report:target-progress",
+      "decision": "approve"
+    },
+    {
+      "id": "report:share",
+      "decision": "approve"
+    },
+    {
+      "id": "report:trend",
+      "decision": "approve"
+    },
+    {
+      "id": "report:ranking",
+      "decision": "approve"
+    },
+    {
+      "id": "report:key-number",
+      "decision": "approve"
+    },
+    {
+      "id": "report:chart",
+      "decision": "approve"
+    },
+    {
+      "id": "report:summary",
+      "decision": "approve"
+    },
+    {
+      "id": "report:end-card",
+      "decision": "approve"
+    }
+  ],
+  "theme": "report-light"
+}

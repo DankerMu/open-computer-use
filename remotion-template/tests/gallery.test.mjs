@@ -201,12 +201,15 @@ const REPORT_SAMPLES = [
   ["kpi-grid", "kpi-grid", ["max", "min"]],
   ["target-progress", "target-progress", ["max", "min", "over", "zero", "negative"]],
   ["share", "share", ["max", "min", "over-whole", "whole-zero", "whole-negative"]],
+  ["trend", "trend", ["bar-max", "line-max", "line-6", "min", "bar-near", "negative"]],
+  ["ranking", "ranking", ["max", "min", "near", "negative"]],
   ["key-number", "key-number", ["max", "image", "min", "long"]],
+  ["chart", "chart", ["bar-max", "line-max", "min", "near"]],
   ["summary", "summary", ["max", "image", "min"]],
   ["end-card", "end-card", ["max", "image", "min"]],
 ];
 
-test("the report catalog passes validateCatalog under the report props schema: cover, kpi-grid, target-progress, share, key-number, summary and end-card with their samples", () => {
+test("the report catalog passes validateCatalog under the report props schema: cover, kpi-grid, target-progress, share, trend, ranking, key-number, chart, summary and end-card with their samples", () => {
   const report = catalogModule.catalogs?.report;
   assert.ok(Array.isArray(report), "catalog.ts exports no catalogs.report");
   assert.deepEqual(
@@ -327,6 +330,98 @@ test("the report props schema refuses a 13-code-point display in each batch-B ki
   rejectsIn("report", one("kpi-grid", kpi({ label: "全年累计销售金额总", display: "9万元" })), "kpi-grid/max: content: items[0].label: 8 characters");
   rejectsIn("report", one("target-progress", progress("-12345678.9万元")), "target-progress/max: content: actual.display: 12 characters");
   rejectsIn("report", one("share", share("-12345678.9万元")), "share/max: content: parts[0].display: 12 characters");
+});
+
+// --- batch C's samples (task 4.4) ---------------------------------------------------
+
+// A point as the data module resolves it, from its display: the number
+// text before the unit, and that text's number.
+const NUMBER_TEXT = /^-?[0-9]+(\.[0-9]+)?/;
+const resolvedAs = ({ display, value }) => Number(NUMBER_TEXT.exec(display)[0]) === value;
+const descending = (shown) => shown.every((p, i) => i === 0 || p.value <= shown[i - 1].value);
+const lastIsLargest = (shown) => shown.at(-1).value === Math.max(...shown.map((p) => p.value));
+const BATCH_C = ["trend", "ranking", "chart"];
+
+test("batch C's samples hold the fixture's cases: every point resolved from its display, a trend highlighting its last point, a ranking descending", () => {
+  for (const id of BATCH_C) {
+    for (const s of catalogModule.catalogs.report.find((c) => c.id === id).samples) {
+      const at = `${id}/${s.id}`;
+      const { type, points: shown } = s.content;
+      assert.equal(s.image, null, at);
+      assert.ok(shown.every(resolvedAs), at);
+      if (id === "trend") assert.equal(s.content.highlight, shown.length - 1, at);
+      else assert.equal(Object.hasOwn(s.content, "highlight"), false, at);
+      if (id === "ranking") {
+        assert.equal(type, "bar", at);
+        assert.ok(descending(shown), at);
+      }
+    }
+  }
+  const sample = (id, sampleId) => reportSample(id, sampleId);
+  const atLimit = (content, n, label, shown) => {
+    assert.equal(content.points.length, n);
+    for (const p of content.points) {
+      assert.ok(isHan(p.label, label), p.label);
+      assert.equal(points(p.display), shown, p.display);
+    }
+  };
+  // trend
+  for (const [id, type, n, label, shown] of [["bar-max", "bar", 8, 6, 12], ["line-max", "line", 8, 4, 4], ["line-6", "line", 6, 6, 6]]) {
+    const content = sample("trend", id);
+    assert.equal(content.type, type, id);
+    atLimit(content, n, label, shown);
+    assert.equal(lastIsLargest(content.points), false, `trend/${id}: the latest point is the largest`);
+  }
+  assert.ok(isHan(sample("trend", "bar-max").title, 12));
+  assert.deepEqual([sample("trend", "min").type, sample("trend", "min").points.length], ["line", 2]);
+  const near = sample("trend", "bar-near");
+  assert.deepEqual([near.type, near.points.map((p) => p.value)], ["bar", [980, 1000, 990]]);
+  const negative = sample("trend", "negative");
+  assert.equal(negative.type, "bar");
+  assert.ok(negative.points.some((p) => p.value > 0) && negative.points.at(-1).value < 0);
+  // ranking
+  atLimit(sample("ranking", "max"), 8, 6, 12);
+  assert.ok(isHan(sample("ranking", "max").title, 12));
+  assert.equal(sample("ranking", "min").points.length, 3);
+  assert.deepEqual(sample("ranking", "near").points.map((p) => p.value), [1000, 990, 980]);
+  const mixed = sample("ranking", "negative").points.map((p) => p.value);
+  assert.ok(mixed.some((v) => v > 0) && mixed.some((v) => v < 0));
+  // chart
+  assert.equal(sample("chart", "bar-max").type, "bar");
+  atLimit(sample("chart", "bar-max"), 8, 6, 12);
+  assert.ok(isHan(sample("chart", "bar-max").title, 12));
+  assert.equal(sample("chart", "line-max").type, "line");
+  atLimit(sample("chart", "line-max"), 8, 4, 4);
+  assert.equal(sample("chart", "min").points.length, 2);
+  assert.deepEqual([sample("chart", "near").type, sample("chart", "near").points.map((p) => p.value)], ["bar", [1000, 990, 980]]);
+});
+
+test("batch C's samples: every text within a sample is distinct, so each marks once", () => {
+  const strings = (value) => (typeof value === "string" ? [value] : typeof value === "object" ? Object.values(value).flatMap(strings) : []);
+  for (const id of BATCH_C) {
+    for (const s of catalogModule.catalogs.report.find((c) => c.id === id).samples) {
+      const { type, ...drawn } = s.content;
+      const texts = strings(drawn);
+      assert.equal(new Set(texts).size, texts.length, `${id}/${s.id}: ${JSON.stringify(texts)}`);
+    }
+  }
+});
+
+test("the report props schema refuses a ranking out of descending order, a trend highlight that is not the last index and a line past the fit table", () => {
+  const one = (kind, content) => [candidate({ id: kind, kind, samples: [{ id: "max", content, image: null, timing: timing() }] })];
+  const p = (label, text) => ({ label, display: `${text}万元`, value: Number(text) });
+  const eight = (label, text) => Array.from({ length: 8 }, (_, i) => p(i === 0 ? label : `${"甲乙丙丁戊己庚辛"[i]}地`, i === 0 ? text : `${20 + i}`));
+  const trend = (type, shown, highlight = shown.length - 1) => ({ type, title: "走势", points: shown, highlight });
+  assert.equal(validateCatalog(one("ranking", { type: "bar", title: "排名", points: [p("甲地", "30"), p("乙地", "30"), p("丙地", "10")] }), "report"), undefined);
+  rejectsIn("report", one("ranking", { type: "bar", title: "排名", points: [p("甲地", "30"), p("乙地", "10"), p("丙地", "20")] }), "ranking/max: content: points[2]: descending order: at most the value before it");
+  rejectsIn("report", one("ranking", { type: "line", title: "排名", points: [p("甲地", "30"), p("乙地", "20"), p("丙地", "10")] }), 'ranking/max: content: type: Invalid input: expected "bar"');
+  assert.equal(validateCatalog(one("trend", trend("bar", [p("甲地", "30"), p("乙地", "20")])), "report"), undefined);
+  rejectsIn("report", one("trend", trend("bar", [p("甲地", "30"), p("乙地", "20")], 0)), "trend/max: content: highlight: the last point's index, 1");
+  assert.equal(validateCatalog(one("trend", trend("line", eight("一二三四", "11"))), "report"), undefined);
+  rejectsIn("report", one("trend", trend("line", eight("一二三四五", "11"))), "trend/max: content: points[0]: label 一二三四五 is too long for a line of 8 points (limit 4 code points)");
+  rejectsIn("report", one("chart", { type: "line", title: "对比", points: eight("甲地", "111") }), "chart/max: content: points[0]: 111万元 is too long for a line of 8 points (limit 4 code points)");
+  rejectsIn("report", one("chart", { type: "bar", title: "对比", points: [p("一二三四五六七", "1"), p("乙地", "2")] }), "chart/max: content: points[0].label: 6 characters");
+  rejectsIn("report", one("chart", { type: "bar", title: "对比", points: [p("甲地", "12345678901"), p("乙地", "2")] }), "chart/max: content: points[0].display: 12 characters");
 });
 
 // --- contentSchema ------------------------------------------------------------

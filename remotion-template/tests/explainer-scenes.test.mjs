@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { explainerScenes } from "../bin/explainer-scenes.mjs";
 import { resolveProgress } from "../bin/report-data.mjs";
 import { validateScript } from "../bin/script-schema.mjs";
-import { REPORT, TABLES, batchBScript, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
+import { REPORT, TABLES, batchBScript, batchCScript, reportScript, reportTimeline } from "./fixtures/report/fixture.mjs";
 import { fixtureScript, fixtureTimeline } from "./render/fixtures/explainer/fixture.mjs";
 import { coverage, transitionsScript, transitionsTimeline } from "./render/fixtures/transitions/fixture.mjs";
 
@@ -289,12 +289,13 @@ test("a report key-number's content is {display, label} from its data item; the 
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   const { playback, items } = result;
   const timeline = reportTimeline(playback);
-  const scenes = explainerScenes(playback, timeline, items);
+  const scenes = explainerScenes(playback, timeline, items, TABLES);
   assert.deepEqual(scenes[1].props.content, { display: "12345元", label: "销售额" });
   assert.equal(scenes[1].kind, "key-number");
   assert.deepEqual(scenes[3].props.content, { display: "630万元", label: "华东销售额" });
   const playbackScenes = [playback.hook, ...playback.chapters.flatMap((chapter) => chapter.scenes), playback.summary, playback.endCard];
-  for (const i of [0, 2, 4, 5]) assert.deepEqual(scenes[i].props.content, playbackScenes[i].content, scenes[i].where);
+  // The trend (scene 2) gets Chart's props since task 4.4.
+  for (const i of [0, 4, 5]) assert.deepEqual(scenes[i].props.content, playbackScenes[i].content, scenes[i].where);
   // Without items (the callers that read only frames, images and timing) a
   // report's contents pass unchanged; items without the figure are refused.
   assert.deepEqual(explainerScenes(playback, timeline)[1].props.content, { figure: "sales", label: "销售额" });
@@ -375,6 +376,89 @@ test("a batch-B item missing from the items is refused, naming the scene and the
   assert.throws(() => explainerScenes(result.playback, reportTimeline(result.playback), without(result.items, "sales_ly")), {
     message: `${SHARE}: content.whole sales_ly has no resolved data item`,
   });
+});
+
+// --- batch C's report props (task 4.4) ----------------------------------------
+
+const TREND = "chapter 1 业绩, scene 2 (trend)";
+const RANKING = "chapter 2 区域, scene 1 (ranking)";
+const CHART = "chapter 2 区域, scene 2 (chart)";
+const pt = (label, display, value) => ({ label, display, value });
+const MONTHLY = [pt("7月", "400", 400), pt("8月", "420", 420), pt("9月", "440", 440)];
+const EAST = pt("华东销售额", "630万元", 630);
+const SOUTH = pt("华南销售额", "250万元", 250);
+const NORTH = pt("华北销售额", "180万元", 180);
+
+// The batch-C fixture after `edit`, validated: each scene's content by
+// where, as explainerScenes gives it with the items and the tables.
+function batchC(edit = () => {}, tables = TABLES) {
+  const result = validateScript(JSON.stringify(batchCScript(edit)), TABLES, REPORT);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const timeline = reportTimeline(result.playback);
+  const scenes = explainerScenes(result.playback, timeline, result.items, tables);
+  return { result, timeline, content: Object.fromEntries(scenes.map((scene) => [scene.where, scene.props.content])) };
+}
+
+test("batch C's contents become Chart's props, each point {label, display, value} as resolveSeries gives it, from a table series and from an item list", () => {
+  const { content } = batchC();
+  assert.deepEqual(content[TREND], { type: "line", title: "月度走势", points: MONTHLY, highlight: 2 });
+  assert.deepEqual(content[RANKING], { type: "bar", title: "区域排名", points: [EAST, SOUTH, NORTH] });
+  assert.deepEqual(content[CHART], {
+    type: "bar",
+    title: "区域完成率",
+    points: [pt("华东", "93%", 93), pt("华南", "87.5%", 87.5), pt("华北", "78.0%", 78)],
+  });
+  // Each kind over the other form of series.
+  const swapped = batchC((raw) => {
+    raw.chapters[0].scenes[1].content = { type: "bar", series: ["east", "north"], title: "两区对比" };
+    raw.chapters[1].scenes[0].content = { series: { table: "monthly", column: "销售额" }, title: "月度排名" };
+    raw.chapters[1].scenes[1].content = { type: "line", title: "三区销售额", points: ["south", "north", "east"] };
+  }).content;
+  assert.deepEqual(swapped[TREND], { type: "bar", title: "两区对比", points: [EAST, NORTH], highlight: 1 });
+  assert.deepEqual(swapped[RANKING], { type: "bar", title: "月度排名", points: [...MONTHLY].reverse() });
+  assert.deepEqual(swapped[CHART], { type: "line", title: "三区销售额", points: [SOUTH, NORTH, EAST] });
+});
+
+test("Trend from a table column: the monthly table gives points labelled 7月, 8月 and 9月, the last, 9月, highlighted", () => {
+  const { content } = batchC();
+  assert.deepEqual(content[TREND].points.map(({ label }) => label), ["7月", "8月", "9月"]);
+  assert.equal(content[TREND].highlight, 2);
+  assert.equal(content[TREND].points[content[TREND].highlight].label, "9月");
+});
+
+test("a table series keeps its rows' order, and the trend highlights the last of them", () => {
+  const { content } = batchC((raw) => {
+    raw.chapters[0].scenes[1].content.series = { table: "monthly", column: "销售额", rows: ["9月", "7月", "8月"] };
+    raw.chapters[1].scenes[1].content.points.rows = ["华北", "华东"];
+  });
+  assert.deepEqual(content[TREND], { type: "line", title: "月度走势", points: [MONTHLY[2], MONTHLY[0], MONTHLY[1]], highlight: 2 });
+  assert.deepEqual(content[CHART].points, [pt("华北", "78.0%", 78), pt("华东", "93%", 93)]);
+});
+
+test("a ranking sorts its points by value, descending, and a tie keeps series order", () => {
+  const tied = (series) =>
+    batchC((raw) => {
+      raw.data.push(
+        { id: "tie_a", label: "甲区", unit: "万元", value: "300", quote: "甲区300万元" },
+        { id: "tie_b", label: "乙区", unit: "万元", value: "300", quote: "乙区300万元" },
+      );
+      raw.chapters[1].scenes[0].content.series = series;
+    }).content[RANKING].points.map(({ label }) => label);
+  assert.deepEqual(tied(["north", "tie_b", "east", "tie_a"]), ["华东销售额", "乙区", "甲区", "华北销售额"]);
+  assert.deepEqual(tied(["tie_a", "north", "tie_b", "east"]), ["华东销售额", "甲区", "乙区", "华北销售额"]);
+});
+
+test("a table series without tables is refused, naming the scene and the field; without items the contents pass unchanged", () => {
+  const { result, timeline } = batchC();
+  assert.throws(() => explainerScenes(result.playback, timeline, result.items), {
+    message: `${TREND}: content.series reads table monthly, but no tables were given`,
+  });
+  const listTrend = batchC((raw) => (raw.chapters[0].scenes[1].content.series = ["east", "north"]));
+  assert.throws(() => explainerScenes(listTrend.result.playback, listTrend.timeline, listTrend.result.items), {
+    message: `${CHART}: content.points reads table q3-销售, but no tables were given`,
+  });
+  const scenes = explainerScenes(result.playback, timeline);
+  assert.deepEqual(scenes[2].props.content, result.playback.chapters[0].scenes[1].content);
 });
 
 // --- the bundle boundary ------------------------------------------------------

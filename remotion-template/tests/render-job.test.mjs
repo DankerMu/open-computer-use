@@ -41,7 +41,7 @@ import { projectHash } from "../bin/project-hash.mjs";
 import { validateScript } from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
 import { checkFiles, checkScript, checkTimeline } from "./fixtures/check/fixture.mjs";
-import { REPORT, TABLES, reportFiles, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
+import { REPORT, TABLES, reportFiles, reportScript, tableFileBytes, untimedTable, writeFiles } from "./fixtures/report/fixture.mjs";
 import { makeLibrary } from "./fixtures/music/library.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
@@ -819,12 +819,12 @@ const NOT_JSON = "data/monthly.json: is not valid JSON; run node bin/kit.mjs dat
 // is projectHash's over the tables on disk, and the worker's inputs; the
 // stub render copies the 1964-frame video. go(options) runs the worker
 // with the candidate kind set unless options replace it.
-async function reportWorker(t) {
+async function reportWorker(t, raw = reportScript()) {
   const { readTables } = await import("../bin/kit-io.mjs");
   const base = mkdtempSync(join(tmpdir(), "render-job-report-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const root = join(base, "demo");
-  writeFiles(root, reportFiles());
+  writeFiles(root, reportFiles(raw));
   const files = join(base, "files");
   mkdirSync(files);
   mkdirSync(join(root, ".kit", "render", "tmp"), { recursive: true });
@@ -909,7 +909,7 @@ test("a table that is not JSON is the render's refusal at the start and the work
 });
 
 test("a report rendered without the candidate kind set no longer validates, and the stub never runs", async (t) => {
-  const w = await reportWorker(t);
+  const w = await reportWorker(t, untimedTable());
   assert.deepEqual(await kit(["render"], w.p), refused(CHANGED_SINCE));
   assert.equal(await w.go({}), 1);
   expectFailed(w, [CHANGED_SINCE]);

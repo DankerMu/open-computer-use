@@ -15,6 +15,10 @@ import { existsSync, readFileSync } from "node:fs";
 import * as dataModule from "../bin/report-data.mjs";
 import * as schemaModule from "../bin/script-schema.mjs";
 import { PRESETS } from "../src/kit/presets.ts";
+import { TEXT_BOX } from "../src/kit/scenes/boxes.ts";
+import { HANG } from "../src/kit/text.ts";
+import { themes } from "../src/kit/theme.ts";
+import { rawScript } from "./render/fixtures/explainer/fixture.mjs";
 import { schemaScenes } from "./schema-scenes.mjs";
 
 const { LIMITS, REPORT_CANDIDATES, REPORT_SLOT_KINDS, reportJsonSchema, reportSchema, validateScript } = schemaModule;
@@ -89,7 +93,8 @@ const Q3_ROWS = ["华东", "华南", "华北", "华中", "西南"];
 const PARTS = repeat(8, (i) => `p${i + 1}`);
 
 // The items the scene kinds name: two % items and their pp-diff, a plan,
-// and eight parts in 万元.
+// and eight parts in 万元, each displaying 4 code points (11万元 to
+// 18万元), the display limit of a line of 8 points (task 4.4).
 function maximalData() {
   return [
     ...minimalData(),
@@ -97,7 +102,7 @@ function maximalData() {
     valueItem("rate_ly", "去年回款率", "%", "88", "去年回款率88%"),
     { id: "rate_pp", label: "回款率提升", unit: "个百分点", derive: { op: "pp-diff", of: ["rate", "rate_ly"] } },
     valueItem("plan", "销售计划", "万元", "1500", "销售计划1500万元"),
-    ...PARTS.map((id, i) => valueItem(id, "分项", "万元", `${101 + i}`, `分项${101 + i}万元`)),
+    ...PARTS.map((id, i) => valueItem(id, "分项", "万元", `${11 + i}`, `分项${11 + i}万元`)),
   ];
 }
 
@@ -128,9 +133,9 @@ const MAXIMAL_CONTENT = {
 };
 const BODY_KINDS = Object.keys(MAXIMAL_CONTENT);
 
-// The kinds without an image layout (tasks 4.2 and 4.3), whose schemas
-// have no image.
-const NO_IMAGE = ["kpi-grid", "target-progress", "share"];
+// The kinds without an image layout (tasks 4.2, 4.3 and 4.4), whose
+// report schemas have no image.
+const NO_IMAGE = ["kpi-grid", "target-progress", "share", "trend", "ranking", "chart"];
 
 function maximalReport() {
   const scene = (kind) => ({ kind, narration: maxNarration(), ...(NO_IMAGE.includes(kind) ? {} : { image: IMAGE }), content: MAXIMAL_CONTENT[kind]() });
@@ -140,7 +145,9 @@ function maximalReport() {
     preset: "report",
     title: han(24),
     music: "calm-piano-02",
-    data: maximalData().map((item) => ({ ...item, label: han(12) })),
+    // Every label at its limit: 12, and a part's 4, the label limit of the
+    // trend's line of 8 points (task 4.4).
+    data: maximalData().map((item) => ({ ...item, label: PARTS.includes(item.id) ? han(4) : han(12) })),
     // A cover has no image layout, so its schema has no image (task 4.2).
     hook: { kind: "cover", narration: maxNarration(), content: { title: han(16), subject: han(12), period: han(12) } },
     chapters: [BODY_KINDS.slice(0, 4), BODY_KINDS.slice(4, 8), BODY_KINDS.slice(8, 12), BODY_KINDS.slice(12)].map(chapter),
@@ -615,11 +622,14 @@ test("a kpi-grid holds 2–4 items", () => {
 
 // --- batch B's kinds hold no image (task 4.3) -------------------------------------
 
-test("a kpi-grid, target-progress or share holds no image: an image on it is refused at its scene as an unknown key", () => {
+test("a kpi-grid, target-progress, share, trend, ranking or report chart holds no image: an image on it is refused at its scene as an unknown key", () => {
   const contents = {
     "kpi-grid": { items: [{ figure: "sales", label: "销售额" }, { figure: "plan", label: "计划" }] },
     "target-progress": { actual: "sales", target: "plan", label: "计划完成" },
     share: { whole: "total", parts: ["sales", "sales_ly"], title: "两年构成" },
+    trend: { type: "line", series: ["sales", "plan"], title: "趋势" },
+    ranking: { series: ["sales", "plan", "a"], title: "排名" },
+    chart: { type: "bar", title: "对比", points: ["sales", "plan"] },
   };
   for (const kind of NO_IMAGE) {
     passes(withScene(kind, contents[kind]));
@@ -741,7 +751,8 @@ test("trend, ranking and chart series name items or a table column", () => {
     at({ table: "q3-销售", column: "备注" }, " q3-销售 row 华东, column 备注 is text, not a number");
     at({ table: "q3-销售", column: "备注", rows: ["华南", "华东", "华北"] }, ".rows[0] q3-销售 row 华南, column 备注 is empty");
     passes(withScene(kind, make({ table: "monthly", column: "销售额" })));
-    passes(withScene(kind, make(["sales", "sales_ly", "plan"])));
+    // Labels of at most 6 code points (task 4.4): 三季度销售额, 销售计划 and 甲.
+    passes(withScene(kind, make(["sales", "plan", "a"])));
     if (kind === "ranking") at({ table: "pair", column: "销售额" }, " takes 2 rows from pair; the limit is 3–8 points", { ...TABLES, pair });
   }
 });
@@ -791,6 +802,151 @@ test("a report key-number, chart and image-callouts refuse the explainer's field
   const callouts = { callouts: [{ x: 0.5, y: 0.5, label: "重点" }] };
   assert.deepEqual(sceneMessages("image-callouts", callouts), inFirst("image-callouts", ["image is missing (limit required)"]));
   passes(withScene("image-callouts", callouts, (r) => (r.chapters[0].scenes[0].image = "a.png")));
+});
+
+// --- the series fit (task 4.4) ------------------------------------------------
+
+// The fit table as the fixture states it: for a line of n points, the
+// largest label and display, in code points.
+const FIT_TABLE = {
+  2: { label: 6, display: 12 },
+  3: { label: 6, display: 12 },
+  4: { label: 6, display: 10 },
+  5: { label: 6, display: 7 },
+  6: { label: 6, display: 6 },
+  7: { label: 4, display: 4 },
+  8: { label: 4, display: 4 },
+};
+
+test("the fit table derives from TEXT_BOX's width, the report theme's caption size and HANG", () => {
+  const caption = themes["report-light"].type.sizes.caption;
+  assert.equal(TEXT_BOX.width, 1728);
+  assert.equal(caption, 36);
+  assert.equal(HANG, 2);
+  const derived = {};
+  for (let n = 2; n <= 8; n++) {
+    const fit = Math.floor(TEXT_BOX.width / n / caption) - HANG;
+    derived[n] = { label: Math.min(6, fit), display: Math.min(12, fit) };
+  }
+  assert.deepEqual(derived, FIT_TABLE);
+  assert.deepEqual(schemaModule.LINE_FIT, derived);
+});
+
+// One error of the fit rule at point `i` of the first scene, whose series
+// field is `key`.
+const fitError = (kind, key, i, problem, limit) => ({
+  chapter: "1 业绩",
+  scene: 1,
+  field: `content.${key}[${i}]`,
+  limit,
+  message: `chapter 1 业绩, scene 1 (${kind}): content.${key}[${i}] ${problem} (limit ${limit})`,
+});
+
+test("a series point's label of 7 code points is refused in each series kind, at its index in resolved order", () => {
+  // 去年同期销售额, sales_ly's label, is 7 code points.
+  const label = "label 去年同期销售额 is too long";
+  for (const [kind, key, make] of SERIES_KINDS) {
+    assert.deepEqual(check(withScene(kind, make(["sales", "sales_ly", "plan"]))).errors, [fitError(kind, key, 1, label, "6 code points")], kind);
+  }
+  // A ranking's resolved order is its series order, not its drawn order.
+  assert.deepEqual(check(withScene("ranking", { series: ["plan", "sales", "sales_ly"], title: "排名" })).errors, [fitError("ranking", "series", 2, label, "6 code points")]);
+});
+
+test("a label is measured after its placeholders expand: {sales_ly} drawn as 1068万元 passes, and 上年{a} drawn as 上年500万元 is refused", () => {
+  const relabel = (label) => (r) => (r.data[1].label = label);
+  const trend = { type: "bar", series: ["sales", "sales_ly"], title: "对比" };
+  const passed = passes(withScene("trend", trend, relabel("{sales_ly}")));
+  assert.equal(passed.items.sales_ly.label, "1068万元");
+  assert.deepEqual(check(withScene("trend", trend, relabel("上年{a}"))).errors, [
+    fitError("trend", "series", 1, "label 上年500万元 is too long", "6 code points"),
+  ]);
+});
+
+// n items q1…qn for a series, each labelled `label(i)` and displaying
+// `digits(i)` digits in 万元 (2 more code points), pushed to the report.
+const qIds = (n) => repeat(n, (i) => `q${i + 1}`);
+const qItems = (n, label, digits) =>
+  qIds(n).map((id, i) => {
+    const text = "1".repeat(digits(i));
+    return valueItem(id, label(i), "万元", text, `共${text}万元`);
+  });
+const qLine = (n, label, digits, kind = "trend") =>
+  withScene(kind, kind === "chart" ? { type: "line", title: "走势", points: qIds(n) } : { type: "line", series: qIds(n), title: "走势" }, (r) =>
+    r.data.push(...qItems(n, label, digits)),
+  );
+
+test("Line too dense for its figures: at 8 line points, a display of 1234.5万元, a 5-code-point display and a 5-code-point label are refused", () => {
+  const dense = (edit) =>
+    withScene("trend", { type: "line", series: qIds(8), title: "走势" }, (r) => {
+      r.data.push(...qItems(8, () => "甲", () => 2));
+      edit(r.data.slice(-8));
+    });
+  assert.deepEqual(check(dense((q) => Object.assign(q[5], { value: "1234.5", quote: "共1234.5万元" }))).errors, [
+    fitError("trend", "series", 5, "1234.5万元 is too long for a line of 8 points", "4 code points"),
+  ]);
+  assert.deepEqual(check(dense((q) => Object.assign(q[2], { value: "111", quote: "共111万元" }))).errors, [
+    fitError("trend", "series", 2, "111万元 is too long for a line of 8 points", "4 code points"),
+  ]);
+  assert.deepEqual(check(dense((q) => (q[7].label = "一二三四五"))).errors, [
+    fitError("trend", "series", 7, "label 一二三四五 is too long for a line of 8 points", "4 code points"),
+  ]);
+  // One error per point, the label first; each point its own error.
+  assert.deepEqual(check(dense((q) => {
+    Object.assign(q[0], { label: "一二三四五", value: "111", quote: "共111万元" });
+    Object.assign(q[1], { value: "111", quote: "共111万元" });
+  })).errors, [
+    fitError("trend", "series", 0, "label 一二三四五 is too long for a line of 8 points", "4 code points"),
+    fitError("trend", "series", 1, "111万元 is too long for a line of 8 points", "4 code points"),
+  ]);
+});
+
+test("at 8 bar points, labels of 6 and displays of 12 code points pass in each series kind", () => {
+  const bars = {
+    trend: { type: "bar", series: qIds(8), title: "趋势" },
+    ranking: { series: qIds(8), title: "排名" },
+    chart: { type: "bar", title: "对比", points: qIds(8) },
+  };
+  for (const [kind, content] of Object.entries(bars)) {
+    passes(withScene(kind, content, (r) => r.data.push(...qItems(8, () => han(6), () => 10))));
+  }
+});
+
+test("each row of the fit table holds at its limit and fails one past it, in a line trend and a line chart", () => {
+  const LONG_DISPLAY = "script: data item q1: displays 11111111111万元, 13 characters; the limit is 12, so ask the user for a larger unit";
+  for (const kind of ["trend", "chart"]) {
+    const key = kind === "chart" ? "points" : "series";
+    for (const [n, { label, display }] of Object.entries(FIT_TABLE).map(([n, row]) => [Number(n), row])) {
+      const at = `${kind} n ${n}`;
+      passes(qLine(n, () => han(label), () => display - 2, kind));
+      const dense = label < 6 ? ` for a line of ${n} points` : "";
+      assert.deepEqual(check(qLine(n, (i) => han(i === 0 ? label + 1 : label), () => display - 2, kind)).errors, [
+        fitError(kind, key, 0, `label ${han(label + 1)} is too long${dense}`, `${label} code points`),
+      ], `${at} label`);
+      const over = qLine(n, () => han(label), (i) => (i === 0 ? display - 1 : display - 2), kind);
+      if (display === 12) {
+        // The figure limit: the data module refuses a 13-code-point display first.
+        assert.deepEqual(check(over).errors.map(({ message }) => message), [LONG_DISPLAY], `${at} display`);
+      } else {
+        assert.deepEqual(check(over).errors, [
+          fitError(kind, key, 0, `${"1".repeat(display - 1)}万元 is too long for a line of ${n} points`, `${display} code points`),
+        ], `${at} display`);
+      }
+    }
+  }
+});
+
+test("the explainer chart still accepts an image, and its schema still refuses highlight", () => {
+  const chartScene = (edit = () => {}) => {
+    const raw = rawScript();
+    const content = { type: "bar", title: "对比", points: [{ label: "甲地", value: 36 }, { label: "乙地", value: 64 }] };
+    raw.chapters[0].scenes[0] = { kind: "chart", narration: [["两地对比"]], image: "orbit.png", content };
+    edit(raw.chapters[0].scenes[0]);
+    return validateScript(JSON.stringify(raw));
+  };
+  assert.equal(chartScene().ok, true, JSON.stringify(chartScene().errors));
+  assert.deepEqual(chartScene((scene) => (scene.content.highlight = 1)).errors.map(({ message }) => message), [
+    "chapter 1 现象, scene 1 (chart): content.highlight is not allowed (limit unknown key)",
+  ]);
 });
 
 // --- kind sets ---------------------------------------------------------------

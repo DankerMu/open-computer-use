@@ -17,9 +17,10 @@
 // messages stay as they are. A report validates only against an approved
 // kind set, in three stages: shape, data (report-data.mjs) and references
 // and text, where every report string is measured after its placeholders
-// expand. A valid report also gives its playback copy, every report string
-// expanded, which is all that voice, timeline, scenes and the composition
-// read (issue #964).
+// expand, and then the series fit, where every series point is measured as
+// it is drawn. A valid report also gives its playback copy, every report
+// string expanded, which is all that voice, timeline, scenes and the
+// composition read (issue #964).
 
 import { z } from "zod";
 import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
@@ -110,7 +111,7 @@ export const REPORT_CANDIDATES = [
   "summary",
   "end-card",
 ];
-export const REPORT_KINDS = ["cover", "kpi-grid", "target-progress", "share", "key-number", "summary", "end-card"];
+export const REPORT_KINDS = ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "key-number", "chart", "summary", "end-card"];
 const REPORT_BODY_KINDS = REPORT_CANDIDATES.filter((kind) => !REPORT_SLOT_KINDS.includes(kind));
 
 // The kinds whose every string is text; the report reuses them, with the
@@ -259,9 +260,11 @@ export function contentSchema(kind) {
   return z.strictObject(CONTENT[kind]);
 }
 
-// A cover (task 4.2), a kpi-grid, a target-progress and a share (task 4.3)
-// have no image layout, so their scenes hold no image.
-const NO_IMAGE_KINDS = ["cover", "kpi-grid", "target-progress", "share"];
+// A cover (task 4.2), a kpi-grid, a target-progress and a share (task 4.3),
+// a trend and a ranking (task 4.4) have no image layout, so their scenes
+// hold no image. The report chart has none either, but the explainer chart
+// does, so reportScene drops its image alone.
+const NO_IMAGE_KINDS = ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking"];
 function scene(kind, sceneNarration = narration, content = contentSchema(kind)) {
   const shape = { kind: z.literal(kind), narration: sceneNarration, image: kind === "image-callouts" ? image : image.optional(), content };
   if (NO_IMAGE_KINDS.includes(kind)) delete shape.image;
@@ -431,6 +434,66 @@ const REPORT_CONTENT = {
   ...textContent(reportText),
 };
 
+// --- the series fit (task 4.4) ------------------------------------------------
+
+// Every point a trend, ranking or report chart shows stays on one line of
+// Chart.tsx. A label is at most SERIES_LABEL code points, Chart's LABEL box;
+// a bar's display is within the figure limit, its REPORT_VALUE box. A line
+// of n points gives each point a column 1728 / n px wide (TEXT_BOX's
+// width), whose label and value are caption text in a box of fit(column,
+// caption) = floor(column / 36) − HANG em, so LINE_FIT[n] is min(6, that)
+// for the label and min(12, that) for the display. A test derives the table
+// from TEXT_BOX, the theme's caption size and HANG; this module, which the
+// bundle imports, cannot import them.
+const SERIES_LABEL = 6;
+export const LINE_FIT = {
+  2: { label: 6, display: 12 },
+  3: { label: 6, display: 12 },
+  4: { label: 6, display: 10 },
+  5: { label: 6, display: 7 },
+  6: { label: 6, display: 6 },
+  7: { label: 4, display: 4 },
+  8: { label: 4, display: 4 },
+};
+// The series field of each series kind, and the chart type a ranking draws.
+const SERIES_FIELD = { trend: "series", ranking: "series", chart: "points" };
+const typeOf = (kind, content) => (kind === "ranking" ? "bar" : content.type);
+const codePoints = (text) => Array.from(text).length;
+
+// The points of a `type` series that do not fit, as {index, problem, limit}:
+// one per point, its label first, then (a line's) its display.
+function unfitPoints(type, points) {
+  const n = points.length;
+  const line = type === "line";
+  const labelLimit = line ? LINE_FIT[n].label : SERIES_LABEL;
+  return points.flatMap(({ label, display }, index) => {
+    if (codePoints(label) > labelLimit) {
+      const dense = labelLimit === SERIES_LABEL ? "" : ` for a line of ${n} points`;
+      return [{ index, problem: `label ${escapeLine(label)} is too long${dense}`, limit: `${labelLimit} code points` }];
+    }
+    if (line && codePoints(display) > LINE_FIT[n].display) {
+      return [{ index, problem: `${escapeLine(display)} is too long for a line of ${n} points`, limit: `${LINE_FIT[n].display} code points` }];
+    }
+    return [];
+  });
+}
+
+// The fit errors of a valid report's series scenes, over its playback copy
+// and expanded items, so a label is measured as it is drawn. A point is
+// named by its index in the series' resolved order.
+function fitErrors(root, playback, items, tables) {
+  return playback.chapters.flatMap((chapterValue, c) =>
+    chapterValue.scenes.flatMap(({ kind, content }, s) => {
+      if (!Object.hasOwn(SERIES_FIELD, kind)) return [];
+      const key = SERIES_FIELD[kind];
+      const { points } = resolveSeries(content[key], items, tables, RC[kind].points);
+      return unfitPoints(typeOf(kind, content), points).map(({ index, problem, limit }) =>
+        error(locate(root, ["chapters", c, "scenes", s, "content", key, index]), problem, limit),
+      );
+    }),
+  );
+}
+
 // The props a report scene component receives (task 4.2), which the report
 // gallery's samples hold: a cover's three lines, a key-number's display (the
 // data module's number text with its unit, up to the figure limit every
@@ -442,10 +505,15 @@ const REPORT_CONTENT = {
 // display and value, and each part's item label, display and value. Every
 // display and percent is up to the figure limit, every item label up to
 // the report's label limit, and every value a finite number (z.number()
-// refuses Infinity and NaN). Lengths count code points.
+// refuses Infinity and NaN). Batch C's (task 4.4), Chart's props: a
+// type, a title and the resolved points, each {label, display, value}
+// within the series fit; a trend's highlight is its last point, and a
+// ranking's points are bars in descending order. Lengths count code points.
 const display = () => chars(FIGURE_LIMIT);
 const itemLabel = () => chars(R.label);
 const progressSide = z.strictObject({ label: itemLabel(), display: display(), value: z.number() });
+const seriesPoints = (limits) =>
+  list(z.strictObject({ label: chars(SERIES_LABEL), display: display(), value: z.number() }), limits, "points");
 const REPORT_PROPS = {
   cover: { title: chars(RC.cover.title), subject: chars(RC.cover.subject), period: chars(RC.cover.period) },
   "kpi-grid": {
@@ -465,22 +533,52 @@ const REPORT_PROPS = {
     whole: z.strictObject({ display: display(), value: z.number() }),
     parts: list(z.strictObject({ label: itemLabel(), display: display(), value: z.number() }), RC.share.parts, "parts"),
   },
+  trend: {
+    type: CONTENT.chart.type,
+    title: chars(RC.trend.title),
+    points: seriesPoints(RC.trend.points),
+    highlight: z.number().int(),
+  },
+  ranking: { type: z.literal("bar"), title: chars(RC.ranking.title), points: seriesPoints(RC.ranking.points) },
   "key-number": { display: chars(FIGURE_LIMIT), label: chars(RC["key-number"].label) },
+  chart: { type: CONTENT.chart.type, title: chars(RC.chart.title), points: seriesPoints(RC.chart.points) },
   summary: CONTENT.summary,
   "end-card": CONTENT["end-card"],
 };
 
 export const REPORT_PROPS_KINDS = Object.keys(REPORT_PROPS);
 
+// The rules across a series kind's props fields: the series fit at each
+// point, a trend's highlight on its last point, and a ranking's descending
+// order. Zod runs them after a field issue that does not stop parsing, so
+// they read only well-formed points.
+const isPoint = (point) => isObject(point) && typeof point.label === "string" && typeof point.display === "string" && typeof point.value === "number";
+function seriesRules(kind) {
+  return ({ type, points, highlight }, ctx) => {
+    if (!Array.isArray(points) || !Object.hasOwn(LINE_FIT, points.length) || !points.every(isPoint)) return;
+    const issue = (path, message) => ctx.addIssue({ code: "custom", path, message });
+    for (const { index, problem, limit } of unfitPoints(typeOf(kind, { type }), points)) issue(["points", index], `${problem} (limit ${limit})`);
+    if (kind === "trend" && highlight !== points.length - 1) issue(["highlight"], `the last point's index, ${points.length - 1}`);
+    if (kind === "ranking") {
+      points.forEach((point, i) => {
+        if (i > 0 && point.value > points[i - 1].value) issue(["points", i], "descending order: at most the value before it");
+      });
+    }
+  };
+}
+
 // The props object of a report scene kind, as the report gallery checks it.
 export function reportPropsSchema(kind) {
   if (!Object.hasOwn(REPORT_PROPS, kind)) throw new RangeError(`no report props schema for kind ${JSON.stringify(kind)}`);
-  return z.strictObject(REPORT_PROPS[kind]);
+  const schema = z.strictObject(REPORT_PROPS[kind]);
+  return Object.hasOwn(SERIES_FIELD, kind) ? schema.superRefine(seriesRules(kind)) : schema;
 }
 
 const reportSentence = list(reportText(LIMITS.block), LIMITS.blocks, "blocks");
-const reportScene = (kind, sceneNarration = list(reportSentence, LIMITS.sentences, "sentences")) =>
-  scene(kind, sceneNarration, z.strictObject(REPORT_CONTENT[kind]));
+function reportScene(kind, sceneNarration = list(reportSentence, LIMITS.sentences, "sentences")) {
+  const schema = scene(kind, sceneNarration, z.strictObject(REPORT_CONTENT[kind]));
+  return kind === "chart" ? schema.omit({ image: true }) : schema;
+}
 
 function buildReport(kinds) {
   const body = kinds.filter((kind) => REPORT_BODY_KINDS.includes(kind));
@@ -774,8 +872,9 @@ function normalized(script) {
   return script;
 }
 
-// The three report stages; each runs only when every earlier one passed.
-// A custom scene gives only its no-custom error.
+// The three report stages, then the series fit over the playback copy
+// (task 4.4); each runs only when every earlier one passed. A custom scene
+// gives only its no-custom error.
 function reportResult(root, schema, tables) {
   const customs = customScenes(root);
   const inCustom = ([top, c, key, s]) => top === "chapters" && key === "scenes" && customs.some((at) => at[0] === c && at[1] === s);
@@ -798,6 +897,8 @@ function reportResult(root, schema, tables) {
   if (errors.length) return { ok: false, errors };
   const script = normalized(shape.script);
   const { playback, items } = expandedCopy(schema, script, { items: data.items, tables });
+  const unfit = fitErrors(root, playback, items, tables);
+  if (unfit.length) return { ok: false, errors: unfit };
   return { ok: true, script, items, playback };
 }
 

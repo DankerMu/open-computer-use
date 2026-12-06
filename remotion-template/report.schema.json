@@ -383,6 +383,188 @@
                   "properties": {
                     "kind": {
                       "type": "string",
+                      "const": "trend"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "bar",
+                            "line"
+                          ]
+                        },
+                        "series": {
+                          "anyOf": [
+                            {
+                              "minItems": 2,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "table": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "column": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "rows": {
+                                  "minItems": 2,
+                                  "maxItems": 8,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                }
+                              },
+                              "required": [
+                                "table",
+                                "column"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "series",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "ranking"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "series": {
+                          "anyOf": [
+                            {
+                              "minItems": 3,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "table": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "column": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "rows": {
+                                  "minItems": 3,
+                                  "maxItems": 8,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                }
+                              },
+                              "required": [
+                                "table",
+                                "column"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      },
+                      "required": [
+                        "series",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
                       "const": "key-number"
                     },
                     "narration": {
@@ -422,6 +604,101 @@
                       "required": [
                         "figure",
                         "label"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "chart"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "bar",
+                            "line"
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+                        },
+                        "points": {
+                          "anyOf": [
+                            {
+                              "minItems": 2,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "table": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "column": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "rows": {
+                                  "minItems": 2,
+                                  "maxItems": 8,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                }
+                              },
+                              "required": [
+                                "table",
+                                "column"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "title",
+                        "points"
                       ],
                       "additionalProperties": false
                     }

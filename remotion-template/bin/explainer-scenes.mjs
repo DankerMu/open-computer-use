@@ -16,8 +16,8 @@
 // content becomes the props a report component draws, so the renderer, the
 // probe and the contact sheet show the same figures.
 
-import { resolveProgress } from "./report-data.mjs";
-import { escapeLine, fieldPath, playbackWhere } from "./script-schema.mjs";
+import { resolveProgress, resolveSeries } from "./report-data.mjs";
+import { LIMITS, escapeLine, fieldPath, playbackWhere } from "./script-schema.mjs";
 import { TRANSITION_FRAMES } from "./scene-timing.mjs";
 
 const VERSION = 1;
@@ -195,13 +195,28 @@ function checkTransitions(pairs) {
 //     resolveProgress's display and each side the item's label, display
 //     and value;
 //   - share (task 4.3): {title, whole: {display, value}, parts: [{label,
-//     display, value}]}, parts in the script's order.
+//     display, value}]}, parts in the script's order;
+//   - trend, ranking and chart (task 4.4), Chart's props, each point
+//     {label, display, value} as resolveSeries gives it: a trend's {type,
+//     title, points, highlight}, highlight the last point's index; a
+//     ranking's {type: "bar", title, points}, the points by value,
+//     descending, ties in series order; a chart's {type, title, points}.
 // Every other content passes unchanged. Throws, naming the scene and the
-// field, for an item the items lack.
-function reportContent(kind, content, items, where) {
+// field, for an item the items lack, and for a table series without tables
+// or one that does not resolve.
+function reportContent(kind, content, items, tables, where) {
   const item = (path, id) => {
     if (!Object.hasOwn(items, id)) throw new Error(`${where}: ${fieldPath(["content", ...path])} ${id} has no resolved data item`);
     return items[id];
+  };
+  const points = (key) => {
+    const series = content[key];
+    if (!Array.isArray(series) && tables === undefined) {
+      throw new Error(`${where}: ${fieldPath(["content", key])} reads table ${escapeLine(series.table)}, but no tables were given`);
+    }
+    const resolved = resolveSeries(series, items, tables ?? {}, LIMITS.report.content[kind].points);
+    if (!resolved.ok) throw new Error(`${where}: ${fieldPath(["content", key, ...resolved.path])} ${resolved.problem}`);
+    return resolved.points.map(({ label, display, value }) => ({ label, display, value }));
   };
   const side = (key) => {
     const { label, display, value } = item([key], content[key]);
@@ -233,6 +248,15 @@ function reportContent(kind, content, items, where) {
       });
       return { title: content.title, whole: { display, value }, parts };
     }
+    case "trend": {
+      const shown = points("series");
+      return { type: content.type, title: content.title, points: shown, highlight: shown.length - 1 };
+    }
+    case "ranking":
+      // Array.prototype.sort is stable, so ties keep series order.
+      return { type: "bar", title: content.title, points: points("series").sort((a, b) => b.value - a.value) };
+    case "chart":
+      return { type: content.type, title: content.title, points: points("points") };
     default:
       return content;
   }
@@ -242,15 +266,17 @@ function reportContent(kind, content, items, where) {
 // timeline: parsed from timeline.json. items: a report's items as
 // validateScript resolves them; the renderer and the probe pass them, and a
 // report's contents then reach its components as report props
-// (reportContent). Callers that read only frames, images and timing leave
-// it out, and an explainer's is ignored. Returns {index, where, kind,
-// component, startFrame, durationInFrames, exit, props} per scene. exit is
-// the scene's transition window, {startFrame, frames} with startFrame
-// relative to the scene's start, or null for the last scene. props holds
-// the scene's content (absent for a custom scene), its image name or null,
-// and its timing with every frame relative to the scene's start. Throws an
-// Error naming where the two disagree.
-export function explainerScenes(script, timeline, items) {
+// (reportContent). tables: the report's table map, which a table series
+// reads; the callers that pass items pass it too. Callers that read only
+// frames, images and timing leave both out, and an explainer's are ignored.
+// Returns {index, where, kind, component, startFrame, durationInFrames,
+// exit, props} per scene. exit is the scene's transition window,
+// {startFrame, frames} with startFrame relative to the scene's start, or
+// null for the last scene. props holds the scene's content (absent for a
+// custom scene), its image name or null, and its timing with every frame
+// relative to the scene's start. Throws an Error naming where the two
+// disagree.
+export function explainerScenes(script, timeline, items, tables) {
   const reportItems = script.preset === "report" && items !== undefined ? items : null;
   return checkAgreement(script, timeline).map(([scene, { scene: source, index, where }]) => {
     const start = scene.startFrame;
@@ -264,7 +290,7 @@ export function explainerScenes(script, timeline, items) {
     };
     const exit = scene.transitionOut === null ? null : { startFrame: scene.transitionOut.startFrame - start, frames: scene.transitionOut.frames };
     const custom = source.kind === "custom";
-    const content = reportItems === null || custom ? source.content : reportContent(source.kind, source.content, reportItems, where);
+    const content = reportItems === null || custom ? source.content : reportContent(source.kind, source.content, reportItems, tables, where);
     const props = custom ? { image: source.image ?? null, timing } : { content, image: source.image ?? null, timing };
     return { index, where, kind: source.kind, component: custom ? source.component : null, startFrame: start, durationInFrames, exit, props };
   });

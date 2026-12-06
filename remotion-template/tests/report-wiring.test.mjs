@@ -27,7 +27,7 @@ import * as data from "../bin/report-data.mjs";
 import { layout } from "../bin/scene-timing.mjs";
 import * as schema from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
-import { REPORT, REPORT_BLOCK_SAMPLES, TABLES, reportPlayback, reportScript, reportSources, reportTimeline, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
+import { REPORT, REPORT_BLOCK_SAMPLES, TABLES, reportPlayback, reportScript, reportSources, reportTimeline, tableFileBytes, untimedTable, writeFiles } from "./fixtures/report/fixture.mjs";
 import { rawScript } from "./render/fixtures/explainer/fixture.mjs";
 import { project as dataProject, kit as harnessKit } from "./kit-data-harness.mjs";
 
@@ -197,7 +197,11 @@ const tableless = (edit = () => {}) =>
     raw.chapters[1].scenes[0] = { kind: "key-number", narration: [["去年{sales_ly}"]], content: { figure: "sales_ly", label: "去年同期" } };
     edit(raw);
   });
-const addScene = (scene) => tableless((raw) => raw.chapters[1].scenes.push(scene));
+const addScene = (scene, edit = () => {}) =>
+  tableless((raw) => {
+    raw.chapters[1].scenes.push(scene);
+    edit(raw);
+  });
 
 test("referencedTables names the tables the script names, sorted, without an unreferenced import", () => {
   assert.deepEqual(schema.referencedTables(reportScript()), ["monthly", "q3-销售"]);
@@ -207,9 +211,11 @@ test("referencedTables names the tables the script names, sorted, without an unr
     [{ kind: "table", narration: [["数量表"]], content: { table: "other", columns: ["数量"], rows: ["甲"], title: "数量" } }, ["other"]],
     [{ kind: "ranking", narration: [["地区排名"]], content: { series: { table: "q3-销售", column: "销售额" }, title: "排名" } }, ["q3-销售"]],
     [{ kind: "chart", narration: [["月度对比"]], content: { type: "bar", title: "对比", points: { table: "monthly", column: "销售额" } } }, ["monthly"]],
-    [{ kind: "trend", narration: [["两年对比"]], content: { type: "bar", series: ["sales", "sales_ly"], title: "对比" } }, []],
+    // A series point's label is at most 6 code points (task 4.4), so
+    // sales_ly is relabelled 去年同期.
+    [{ kind: "trend", narration: [["两年对比"]], content: { type: "bar", series: ["sales", "sales_ly"], title: "对比" } }, [], (raw) => (raw.data[1].label = "去年同期")],
   ];
-  for (const [scene, expected] of cases) assert.deepEqual(schema.referencedTables(reportPlayback(addScene(scene))), expected, scene.kind);
+  for (const [scene, expected, relabel] of cases) assert.deepEqual(schema.referencedTables(reportPlayback(addScene(scene, relabel))), expected, scene.kind);
 });
 
 test("referencedTables gives [] for the explainer example and the check fixture", () => {
@@ -270,14 +276,17 @@ test("kit voice reads the playback copy: the first chapter block is expanded, wi
   assert.notEqual(stemOf(2, 0, 0, "销售额1260万元"), "s2-0-0-6f01c1e1");
 });
 
+// The fixture's trend is timed since task 4.4, so a table, still untimed,
+// stands in for it.
 test("layout refuses a report kind without scene timing, and kit timeline turns that into a refusal", async (t) => {
-  const playback = reportPlayback();
+  const raw = untimedTable();
+  const playback = reportPlayback(raw);
   const blocks = blockStems(playback).map((entry) => ({ ...entry, samples: REPORT_BLOCK_SAMPLES }));
-  assert.throws(() => layout(playback, blocks), { name: "RangeError", message: "no scene timing for kind trend" });
-  const root = reportProject(t);
+  assert.throws(() => layout(playback, blocks), { name: "RangeError", message: "no scene timing for kind table" });
+  const root = reportProject(t, raw);
   voiceFiles(root, blocks.map((entry) => entry.stem));
   const result = await kit(["timeline"], root, CANDIDATE_IO);
-  assert.deepEqual(result, { code: 1, out: "", err: "kit timeline: no scene timing for kind trend\n" });
+  assert.deepEqual(result, { code: 1, out: "", err: "kit timeline: no scene timing for kind table\n" });
   assert.equal(existsSync(join(root, "timeline.json")), false);
   assert.equal(existsSync(join(root, "public", "narration.wav")), false);
 });
