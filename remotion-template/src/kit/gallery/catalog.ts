@@ -74,6 +74,17 @@
 //     mixed sign;
 //   - chart: bar-max, 8 bars, one negative; line-max, 8 line points; min,
 //     2 bars; near, bars of 1000, 990 and 980.
+// Batch D (task 4.5) adds the table after ranking, with no image sample.
+// Each cell is its display as reportContent gives it (a number cell's text
+// and unit, a text cell's text) or null for an empty cell. Every grid
+// string (the label header, the column headers, the row labels and the
+// cells) reaches the table fit (bin/script-schema.mjs TABLE_FIT), and the
+// title its limit of 12 code points:
+//   - max: 3 columns × 5 rows at 7 code points, with a % number, text cells
+//     and one empty cell;
+//   - min: 1 column × 1 row;
+//   - two: 2 columns × 5 rows at 10 code points;
+//   - one: 1 column × 5 rows at 12 code points.
 // Every text within a sample is distinct, so each marks once.
 
 import {ENTRANCE_FRAMES, MIN_SCENE_FRAMES} from '../../../bin/scene-timing.mjs';
@@ -474,6 +485,58 @@ const reportCandidates: Candidate[] = [
 		['near', {type: 'bar', title: '区域排名', points: points(NEAR, ['1000', '990', '980'])}],
 		['negative', {type: 'bar', title: '门店利润排名', points: points(['甲店', '乙店', '丙店', '丁店'], ['150', '40', '-20', '-75'])}],
 	]),
+	reportCandidate(
+		'table',
+		'Table',
+		{
+			title: '各大区三季度经营明细一览',
+			labelHeader: '大区与重点城市',
+			columns: ['季度销售额万元', '全年计划完成率', '经营情况与备注'],
+			rows: [
+				{label: '华东大区上海市', cells: ['6301.25', '100.25%', '重点区域稳增长']},
+				{label: '华南大区广州市', cells: ['2503.75', '93.125%', '新增门店已开业']},
+				{label: '华北大区北京市', cells: ['1802.40', '87.375%', null]},
+				{label: '华中大区武汉市', cells: ['1205.60', '78.625%', '同比小幅下降中']},
+				{label: '西南大区成都市', cells: ['8040.50', '101.50%', '回款进度略滞后']},
+			],
+		},
+		{title: '明细', labelHeader: '地区', columns: ['销售'], rows: [{label: '华东', cells: ['9']}]},
+		{
+			image: false,
+			extra: [
+				[
+					'two',
+					{
+						title: '华东各城市季度销售明细表',
+						labelHeader: '华东大区重点城市名称',
+						columns: ['三季度销售额合计万元', '经营情况简要说明备注'],
+						rows: [
+							{label: '上海市浦东新区营业部', cells: ['2345678.91', '重点客户回款进度良好']},
+							{label: '江苏省南京市营业总部', cells: ['1987654.32', '新开门店带动销售增长']},
+							{label: '浙江省杭州市营业总部', cells: ['1765432.10', '部分大客户订单有延迟']},
+							{label: '安徽省合肥市营业总部', cells: ['1234567.89', '线上渠道销售增长明显']},
+							{label: '山东省济南市营业总部', cells: ['1098765.43', '库存周转天数有所下降']},
+						],
+					},
+				],
+				[
+					'one',
+					{
+						title: '全国各大区三季度销售额表',
+						labelHeader: '全国各个销售大区及其省份',
+						columns: ['三季度累计销售计划完成率'],
+						rows: [
+							{label: '华东大区江浙沪皖鲁五省市', cells: ['98.76543210%']},
+							{label: '华南大区粤桂琼闽四省区域', cells: ['87.65432109%']},
+							{label: '华北大区京津冀晋蒙五省市', cells: ['76.54321098%']},
+							{label: '华中大区豫鄂湘赣四省区域', cells: ['65.43210987%']},
+							{label: '西南大区川渝云贵藏五省市', cells: ['104.3210987%']},
+						],
+					},
+				],
+			],
+		},
+	),
 	reportCandidate(
 		'key-number',
 		'KeyNumber',

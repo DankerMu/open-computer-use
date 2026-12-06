@@ -133,9 +133,9 @@ const MAXIMAL_CONTENT = {
 };
 const BODY_KINDS = Object.keys(MAXIMAL_CONTENT);
 
-// The kinds without an image layout (tasks 4.2, 4.3 and 4.4), whose
-// report schemas have no image.
-const NO_IMAGE = ["kpi-grid", "target-progress", "share", "trend", "ranking", "chart"];
+// The kinds without an image layout (tasks 4.2–4.5), whose report schemas
+// have no image.
+const NO_IMAGE = ["kpi-grid", "target-progress", "share", "trend", "ranking", "table", "chart"];
 
 function maximalReport() {
   const scene = (kind) => ({ kind, narration: maxNarration(), ...(NO_IMAGE.includes(kind) ? {} : { image: IMAGE }), content: MAXIMAL_CONTENT[kind]() });
@@ -622,13 +622,14 @@ test("a kpi-grid holds 2–4 items", () => {
 
 // --- batch B's kinds hold no image (task 4.3) -------------------------------------
 
-test("a kpi-grid, target-progress, share, trend, ranking or report chart holds no image: an image on it is refused at its scene as an unknown key", () => {
+test("a kpi-grid, target-progress, share, trend, ranking, table or report chart holds no image: an image on it is refused at its scene as an unknown key", () => {
   const contents = {
     "kpi-grid": { items: [{ figure: "sales", label: "销售额" }, { figure: "plan", label: "计划" }] },
     "target-progress": { actual: "sales", target: "plan", label: "计划完成" },
     share: { whole: "total", parts: ["sales", "sales_ly"], title: "两年构成" },
     trend: { type: "line", series: ["sales", "plan"], title: "趋势" },
     ranking: { series: ["sales", "plan", "a"], title: "排名" },
+    table: { table: "q3-销售", columns: ["销售额"], rows: ["华东"], title: "明细" },
     chart: { type: "bar", title: "对比", points: ["sales", "plan"] },
   };
   for (const kind of NO_IMAGE) {
@@ -946,6 +947,135 @@ test("the explainer chart still accepts an image, and its schema still refuses h
   assert.equal(chartScene().ok, true, JSON.stringify(chartScene().errors));
   assert.deepEqual(chartScene((scene) => (scene.content.highlight = 1)).errors.map(({ message }) => message), [
     "chapter 1 现象, scene 1 (chart): content.highlight is not allowed (limit unknown key)",
+  ]);
+});
+
+// --- the table fit (task 4.5) -------------------------------------------------
+
+// The table fit as the fixture states it: for a table of c columns, the
+// largest label header, column header, row label and cell display, in code
+// points.
+const TABLE_FIT_TABLE = { 1: 12, 2: 10, 3: 7 };
+
+test("the table fit derives from TEXT_BOX's width, the report theme's body size and HANG", () => {
+  const body = themes["report-light"].type.sizes.body;
+  assert.equal(TEXT_BOX.width, 1728);
+  assert.equal(body, 48);
+  assert.equal(HANG, 2);
+  const derived = {};
+  for (let c = 1; c <= 3; c++) derived[c] = Math.min(12, Math.floor(TEXT_BOX.width / (c + 1) / body) - HANG);
+  assert.deepEqual(derived, TABLE_FIT_TABLE);
+  assert.deepEqual(schemaModule.TABLE_FIT, derived);
+});
+
+const textCell = (text) => ({ value: null, text, unit: "" });
+const numberCell = (text, unit = "") => ({ value: Number(text), text, unit });
+// n code points, distinct per i: one of 甲乙丙丁戊 and n − 1 Han characters.
+const named = (i, n) => `${"甲乙丙丁戊"[i]}${han(n - 1)}`;
+// A table `wide` of `c` columns and `r` rows, every header, label and text
+// cell n code points long; `edit` changes it. The scene names every column
+// and row in table order.
+function wideScene(c, r, n, edit = () => {}) {
+  const wide = {
+    label_header: han(n),
+    columns: repeat(c, (j) => named(j, n)),
+    rows: repeat(r, (i) => ({ label: named(i, n), cells: repeat(c, (j) => textCell(han(n).slice(0, n - 1) + "甲乙丙丁戊"[(i + j) % 5])) })),
+  };
+  edit(wide);
+  const raw = withScene("table", { table: "wide", columns: [...wide.columns], rows: wide.rows.map((row) => row.label), title: "明细" });
+  return { raw, tables: { ...TABLES, wide } };
+}
+const columnsOf = (c) => (c === 1 ? "1 column" : `${c} columns`);
+// One error of the table fit at `field` of the first scene.
+const tableError = (field, problem, c) => {
+  const limit = `${TABLE_FIT_TABLE[c]} code points`;
+  return {
+    chapter: "1 业绩",
+    scene: 1,
+    field,
+    limit,
+    message: `chapter 1 业绩, scene 1 (table): ${field} ${problem} is too long for a table of ${columnsOf(c)} (limit ${limit})`,
+  };
+};
+const fitOf = ({ raw, tables }) => check(raw, tables).errors;
+
+test("each row of the table fit holds at its limit and fails one past it: the label header, a column header, a row label and a text cell", () => {
+  for (const [c, k] of Object.entries(TABLE_FIT_TABLE).map(([c, k]) => [Number(c), k])) {
+    const at = `c ${c}`;
+    const atLimit = wideScene(c, 5, k);
+    passes(atLimit.raw, atLimit.tables);
+    const long = han(k + 1);
+    assert.deepEqual(fitOf(wideScene(c, 5, k, (w) => (w.label_header = long))), [tableError("content.table", `label header ${long}`, c)], `${at} label header`);
+    const header = `${"戊"}${han(k)}`;
+    assert.deepEqual(fitOf(wideScene(c, 5, k, (w) => (w.columns[c - 1] = header))), [tableError(`content.columns[${c - 1}]`, header, c)], `${at} column header`);
+    assert.deepEqual(fitOf(wideScene(c, 5, k, (w) => (w.rows[4].label = header))), [tableError("content.rows[4]", header, c)], `${at} row label`);
+    const cell = han(k + 1);
+    const column = named(c - 1, k);
+    assert.deepEqual(fitOf(wideScene(c, 5, k, (w) => (w.rows[2].cells[c - 1] = textCell(cell)))), [tableError("content.rows[2]", `${column} cell ${cell}`, c)], `${at} text cell`);
+  }
+});
+
+test("a number cell over the limit fails with the fit rule's message at 2 and 3 columns, and with resolveTable's at 1 column", () => {
+  for (const [c, text, unit] of [[2, "1234567890", "%"], [3, "1234567", "%"], [3, "12345678", ""]]) {
+    const k = TABLE_FIT_TABLE[c];
+    const shown = `${text}${unit}`;
+    assert.equal(Array.from(shown).length, k + 1);
+    const atLimit = wideScene(c, 1, k, (w) => (w.rows[0].cells[0] = numberCell(shown.slice(0, k - unit.length), unit)));
+    passes(atLimit.raw, atLimit.tables);
+    assert.deepEqual(
+      fitOf(wideScene(c, 1, k, (w) => (w.rows[0].cells[0] = numberCell(text, unit)))),
+      [tableError("content.rows[0]", `${named(0, k)} cell ${shown}`, c)],
+      `c ${c} ${shown}`,
+    );
+  }
+  // At 1 column the limit is the figure limit, which resolveTable holds first.
+  const over = wideScene(1, 1, 12, (w) => (w.rows[0].cells[0] = numberCell("1234567890123")));
+  assert.deepEqual(fitOf(over), [
+    {
+      chapter: "1 业绩",
+      scene: 1,
+      field: "content.rows[0]",
+      limit: null,
+      message: `chapter 1 业绩, scene 1 (table): content.rows[0] wide row ${named(0, 12)}, column ${named(0, 12)} shows 1234567890123, 13 characters; the limit is 12, so ask the user for a larger unit`,
+    },
+  ]);
+  const twelve = wideScene(1, 1, 12, (w) => (w.rows[0].cells[0] = numberCell("12345678901", "%")));
+  passes(twelve.raw, twelve.tables);
+});
+
+test("the table fit gives one error per row, its label first, else its first cell over the limit, after the label header and each column header", () => {
+  const long = han(8);
+  const errors = fitOf(
+    wideScene(3, 4, 7, (w) => {
+      w.label_header = long;
+      w.columns[0] = `甲${han(7)}`;
+      w.columns[2] = `丙${han(7)}`;
+      w.rows[0].label = `甲${han(7)}`;
+      w.rows[0].cells[0] = textCell(`子${han(7)}`);
+      w.rows[1].cells[1] = textCell(`丑${han(7)}`);
+      w.rows[1].cells[2] = textCell(`寅${han(7)}`);
+      w.rows[3].cells[2] = numberCell("12345678");
+    }),
+  );
+  assert.deepEqual(errors, [
+    tableError("content.table", `label header ${long}`, 3),
+    tableError("content.columns[0]", `甲${han(7)}`, 3),
+    tableError("content.columns[2]", `丙${han(7)}`, 3),
+    tableError("content.rows[0]", `甲${han(7)}`, 3),
+    tableError("content.rows[1]", `${named(1, 7)} cell 丑${han(7)}`, 3),
+    tableError("content.rows[3]", `丙${han(7)} cell 12345678`, 3),
+  ]);
+});
+
+test("Table cell too wide for its column: at 3 columns the text cell 华东区重点客户回款 is refused at its row, naming the column and the limit of 7 code points", () => {
+  const q3 = structuredClone(Q3);
+  q3.rows[0].cells[2] = textCell("华东区重点客户回款");
+  const raw = withScene("table", { table: "q3-销售", columns: ["销售额", "完成率", "备注"], rows: ["华南", "华东"], title: "明细" });
+  assert.deepEqual(check(raw, { ...TABLES, "q3-销售": q3 }).errors, [tableError("content.rows[1]", "备注 cell 华东区重点客户回款", 3)]);
+  // The echoed text is escaped.
+  q3.rows[0].cells[2] = textCell("华东\t重点客户回款");
+  assert.deepEqual(check(raw, { ...TABLES, "q3-销售": q3 }).errors.map(({ message }) => message), [
+    "chapter 1 业绩, scene 1 (table): content.rows[1] 备注 cell 华东\\t重点客户回款 is too long for a table of 3 columns (limit 7 code points)",
   ]);
 });
 

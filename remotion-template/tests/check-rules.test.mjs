@@ -34,7 +34,7 @@ import { BODY_KINDS, REPORT_CANDIDATES, validateScript } from "../bin/script-sch
 import { candidates } from "../src/kit/gallery/catalog.ts";
 import { TONE_SECONDS, checkFiles, checkScript, checkTimeline, maxScript, stubFiles, voiceBytes } from "./fixtures/check/fixture.mjs";
 import { fixtureTimeline } from "./render/fixtures/explainer/fixture.mjs";
-import { TABLES, batchBScript, batchCScript, reportFiles, reportPlayback, reportScript, reportTimeline, untimedTable, writeFiles } from "./fixtures/report/fixture.mjs";
+import { TABLES, batchBScript, batchCScript, batchDScript, reportFiles, reportPlayback, reportScript, reportTimeline, writeFiles } from "./fixtures/report/fixture.mjs";
 
 const HINT = "; run node bin/kit.mjs timeline";
 const QUESTION = "chapter 1 现象, scene 1 (question)";
@@ -1061,11 +1061,13 @@ test("explainerInputProps: a report's parsed files and its tables, an explainer'
   assert.deepEqual(Object.keys(explainerInputProps(text(script), timelineText, TABLES)), ["script", "timeline"]);
 });
 
-// The fixture's trend is timed since task 4.4, so a table, still untimed,
-// stands in for it.
+// Every report kind is timed since task 4.5, so the playback copy of the
+// fixture, its second chapter's key-number given a kind no schema holds
+// after validation, stands in for an untimed one.
 test("timeline: a report kind without scene timing is the one reason, with no length reason", () => {
-  const playback = reportPlayback(untimedTable());
-  assert.deepEqual(timelineRule(playback, text(reportTimeline(playback))), { reasons: ["no scene timing for kind table"], timeline: null });
+  const playback = reportPlayback();
+  playback.chapters[1].scenes[0].kind = "donut";
+  assert.deepEqual(timelineRule(playback, text(reportTimeline(playback))), { reasons: ["no scene timing for kind donut"], timeline: null });
 });
 
 // --- task 4.3: probe targets get report props (issue #967) -------------------------
@@ -1180,4 +1182,45 @@ test("runChecks: a report's trend, ranking and chart probe targets carry Chart's
     ],
   });
   assert.deepEqual(contents[1], { display: "1260万元", label: "三季度销售额" });
+});
+
+// --- task 4.5: probe targets get the table's props (issue #969) --------------------
+
+// The batch-D fixture (a table over q3-销售 after the second chapter's
+// key-number) under the candidate kind set: the table's target content is
+// its report props, each cell its stored display, written from
+// q3-销售.json. The files are also written under the root, where the hash
+// stage reads the tables again.
+test("runChecks: a report's table probe target carries the table's props, read from the tables", async (t) => {
+  const raw = batchDScript();
+  const files = reportFiles(raw);
+  const bytes = Object.fromEntries([...files].filter(([path]) => path.startsWith("data/")));
+  const root = customRoot(t);
+  writeFiles(root, files);
+  const { probe, calls } = stubProbe();
+  const { sheet } = stubSheet();
+  const { reasons } = await runChecks(root, {
+    reportKinds: REPORT_CANDIDATES,
+    probe,
+    sheet,
+    files: { ...stubFiles(files), tables: async () => ({ tables: TABLES, bytes }) },
+  });
+  assert.deepEqual(reasons, []);
+  assert.equal(calls.length, 1);
+  const { targets } = calls[0];
+  assert.deepEqual(
+    targets.map((target) => target.scene),
+    ["cover", "key-number", "trend", "key-number", "table", "summary", "end-card"],
+  );
+  assert.deepEqual(targets[4].props.content, {
+    title: "区域明细",
+    labelHeader: "地区",
+    columns: ["销售额", "完成率", "备注"],
+    rows: [
+      { label: "华北", cells: ["180", "78.0%", "新增门店"] },
+      { label: "西南", cells: ["80", "101%", null] },
+      { label: "华东", cells: ["630", "93%", "重点区域"] },
+      { label: "华南", cells: ["250", "87.5%", null] },
+    ],
+  });
 });

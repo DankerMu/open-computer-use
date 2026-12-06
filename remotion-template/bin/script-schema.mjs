@@ -17,10 +17,10 @@
 // messages stay as they are. A report validates only against an approved
 // kind set, in three stages: shape, data (report-data.mjs) and references
 // and text, where every report string is measured after its placeholders
-// expand, and then the series fit, where every series point is measured as
-// it is drawn. A valid report also gives its playback copy, every report
-// string expanded, which is all that voice, timeline, scenes and the
-// composition read (issue #964).
+// expand, and then the series and table fits, where every series point and
+// every table string is measured as it is drawn. A valid report also gives
+// its playback copy, every report string expanded, which is all that voice,
+// timeline, scenes and the composition read (issue #964).
 
 import { z } from "zod";
 import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
@@ -261,10 +261,10 @@ export function contentSchema(kind) {
 }
 
 // A cover (task 4.2), a kpi-grid, a target-progress and a share (task 4.3),
-// a trend and a ranking (task 4.4) have no image layout, so their scenes
-// hold no image. The report chart has none either, but the explainer chart
-// does, so reportScene drops its image alone.
-const NO_IMAGE_KINDS = ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking"];
+// a trend and a ranking (task 4.4) and a table (task 4.5) have no image
+// layout, so their scenes hold no image. The report chart has none either,
+// but the explainer chart does, so reportScene drops its image alone.
+const NO_IMAGE_KINDS = ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "table"];
 function scene(kind, sceneNarration = narration, content = contentSchema(kind)) {
   const shape = { kind: z.literal(kind), narration: sceneNarration, image: kind === "image-callouts" ? image : image.optional(), content };
   if (NO_IMAGE_KINDS.includes(kind)) delete shape.image;
@@ -478,12 +478,62 @@ function unfitPoints(type, points) {
   });
 }
 
-// The fit errors of a valid report's series scenes, over its playback copy
-// and expanded items, so a label is measured as it is drawn. A point is
-// named by its index in the series' resolved order.
+// --- the table fit (task 4.5) -------------------------------------------------
+
+// Every string a table scene draws in its grid stays on one line of
+// Table.tsx. A table of c columns draws c + 1 equal columns, 1728 / (c + 1)
+// px wide (TEXT_BOX's width), the row labels' first; each string is body
+// text in a box of fit(column, body) = floor(column / 48) − HANG em, so
+// TABLE_FIT[c] is min(12, that): 12, 10 and 7 code points. A test derives
+// the table from TEXT_BOX, the theme's body size and HANG; this module,
+// which the bundle imports, cannot import them.
+export const TABLE_FIT = { 1: 12, 2: 10, 3: 7 };
+
+// A cell as a table scene draws it: a number cell its stored text followed
+// by its unit (93 and % give 93%), as resolveTable measures it, a text cell
+// its text, and an empty cell null.
+const cellDisplay = (cell) => (cell === null ? null : cell.value !== null && VALUE_TEXT.test(cell.text) ? `${cell.text}${cell.unit}` : cell.text);
+
+// A table scene's grid, through resolveTable: the table's label header, the
+// content's columns, and per content row its label and each cell's display,
+// in content order. Gives resolveTable's refusal when it fails.
+export function tableGrid(content, tables) {
+  const resolved = resolveTable(content, tables);
+  if (!resolved.ok) return resolved;
+  const rows = content.rows.map((label, r) => ({ label, cells: resolved.cells[r].map(cellDisplay) }));
+  return { ok: true, labelHeader: tables[content.table].label_header, columns: [...content.columns], rows };
+}
+
+// The strings of a grid that do not fit, as {path, problem, limit}: the
+// label header (at headerKey), each column header in order, then one per
+// row, its label first, else its first cell over the limit.
+function unfitGrid({ labelHeader, columns, rows }, headerKey) {
+  const k = TABLE_FIT[columns.length];
+  const over = (text) => text !== null && codePoints(text) > k;
+  const tail = ` is too long for a table of ${columns.length === 1 ? "1 column" : `${columns.length} columns`}`;
+  const found = (path, shown) => ({ path, problem: `${shown}${tail}`, limit: `${k} code points` });
+  const errors = [];
+  if (over(labelHeader)) errors.push(found([headerKey], `label header ${escapeLine(labelHeader)}`));
+  columns.forEach((header, j) => {
+    if (over(header)) errors.push(found(["columns", j], escapeLine(header)));
+  });
+  rows.forEach(({ label, cells }, i) => {
+    const j = cells.findIndex(over);
+    if (over(label)) errors.push(found(["rows", i], escapeLine(label)));
+    else if (j >= 0) errors.push(found(["rows", i], `${escapeLine(columns[j])} cell ${escapeLine(cells[j])}`));
+  });
+  return errors;
+}
+
+// The fit errors of a valid report's series and table scenes, over its
+// playback copy and expanded items, so a label is measured as it is drawn.
+// A point is named by its index in the series' resolved order; a table
+// string by its content field: the label header at content.table.
 function fitErrors(root, playback, items, tables) {
   return playback.chapters.flatMap((chapterValue, c) =>
     chapterValue.scenes.flatMap(({ kind, content }, s) => {
+      const at = (path) => locate(root, ["chapters", c, "scenes", s, "content", ...path]);
+      if (kind === "table") return unfitGrid(tableGrid(content, tables), "table").map(({ path, problem, limit }) => error(at(path), problem, limit));
       if (!Object.hasOwn(SERIES_FIELD, kind)) return [];
       const key = SERIES_FIELD[kind];
       const { points } = resolveSeries(content[key], items, tables, RC[kind].points);
@@ -508,7 +558,10 @@ function fitErrors(root, playback, items, tables) {
 // refuses Infinity and NaN). Batch C's (task 4.4), Chart's props: a
 // type, a title and the resolved points, each {label, display, value}
 // within the series fit; a trend's highlight is its last point, and a
-// ranking's points are bars in descending order. Lengths count code points.
+// ranking's points are bars in descending order. Batch D's (task 4.5), a
+// table's title, label header, columns and rows, each row its label and one
+// cell per column, a cell its display or null for an empty one, every grid
+// string within the table fit. Lengths count code points.
 const display = () => chars(FIGURE_LIMIT);
 const itemLabel = () => chars(R.label);
 const progressSide = z.strictObject({ label: itemLabel(), display: display(), value: z.number() });
@@ -540,6 +593,12 @@ const REPORT_PROPS = {
     highlight: z.number().int(),
   },
   ranking: { type: z.literal("bar"), title: chars(RC.ranking.title), points: seriesPoints(RC.ranking.points) },
+  table: {
+    title: chars(RC.table.title),
+    labelHeader: z.string(),
+    columns: list(z.string(), RC.table.columns, "columns"),
+    rows: list(z.strictObject({ label: z.string(), cells: z.array(z.string().nullable()) }), RC.table.rows, "rows"),
+  },
   "key-number": { display: chars(FIGURE_LIMIT), label: chars(RC["key-number"].label) },
   chart: { type: CONTENT.chart.type, title: chars(RC.chart.title), points: seriesPoints(RC.chart.points) },
   summary: CONTENT.summary,
@@ -567,10 +626,25 @@ function seriesRules(kind) {
   };
 }
 
+// The rules across a table's props fields: one cell per column in every
+// row, then the table fit. Like seriesRules, they read only a well-formed
+// grid.
+const isRow = (row) => isObject(row) && typeof row.label === "string" && Array.isArray(row.cells) && row.cells.every((cell) => cell === null || typeof cell === "string");
+function tableRules({ labelHeader, columns, rows }, ctx) {
+  if (typeof labelHeader !== "string" || !Array.isArray(columns) || !Object.hasOwn(TABLE_FIT, columns.length)) return;
+  if (!columns.every((header) => typeof header === "string") || !Array.isArray(rows) || !rows.every(isRow)) return;
+  const issue = (path, message) => ctx.addIssue({ code: "custom", path, message });
+  const uneven = rows.flatMap(({ cells }, i) => (cells.length === columns.length ? [] : [i]));
+  for (const i of uneven) issue(["rows", i, "cells"], `${columns.length} cells, one per column`);
+  if (uneven.length > 0) return;
+  for (const { path, problem, limit } of unfitGrid({ labelHeader, columns, rows }, "labelHeader")) issue(path, `${problem} (limit ${limit})`);
+}
+
 // The props object of a report scene kind, as the report gallery checks it.
 export function reportPropsSchema(kind) {
   if (!Object.hasOwn(REPORT_PROPS, kind)) throw new RangeError(`no report props schema for kind ${JSON.stringify(kind)}`);
   const schema = z.strictObject(REPORT_PROPS[kind]);
+  if (kind === "table") return schema.superRefine(tableRules);
   return Object.hasOwn(SERIES_FIELD, kind) ? schema.superRefine(seriesRules(kind)) : schema;
 }
 
@@ -872,9 +946,9 @@ function normalized(script) {
   return script;
 }
 
-// The three report stages, then the series fit over the playback copy
-// (task 4.4); each runs only when every earlier one passed. A custom scene
-// gives only its no-custom error.
+// The three report stages, then the series and table fits over the
+// playback copy (tasks 4.4 and 4.5); each runs only when every earlier one
+// passed. A custom scene gives only its no-custom error.
 function reportResult(root, schema, tables) {
   const customs = customScenes(root);
   const inCustom = ([top, c, key, s]) => top === "chapters" && key === "scenes" && customs.some((at) => at[0] === c && at[1] === s);
