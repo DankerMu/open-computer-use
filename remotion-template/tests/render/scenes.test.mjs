@@ -30,6 +30,8 @@
 //     report-light, stilled on their last frame through the gallery entry.
 //   - batch D still (task 4.5): the table's max sample in report-light,
 //     stilled on its last frame through the gallery entry.
+// Batch E (task 4.6) adds the reused comparison, concept-card,
+// process-steps, timeline and image-callouts samples to the report probe.
 // The explainer cases are unchanged.
 // Expected values come from the fixture: the caption band's top (930), the
 // boxes of src/kit/scenes/boxes.ts, the samples' text fields (a number as
@@ -465,7 +467,24 @@ const REPORT_ITEMS = REPORT_THEMES.flatMap((theme) =>
 const reportById = new Map(REPORT_ITEMS.map((item) => [item.id, item]));
 
 const reportProbed = once("report probe", () => {
-  assert.deepEqual(catalogs.report.map(({ id }) => id), ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "table", "key-number", "chart", "summary", "end-card"]);
+  assert.deepEqual(catalogs.report.map(({ id }) => id), [
+    "cover",
+    "kpi-grid",
+    "target-progress",
+    "share",
+    "trend",
+    "ranking",
+    "table",
+    "key-number",
+    "chart",
+    "comparison",
+    "concept-card",
+    "process-steps",
+    "timeline",
+    "image-callouts",
+    "summary",
+    "end-card",
+  ]);
   assert.deepEqual(REPORT_THEMES, ["report-light"], `report theme candidates: ${JSON.stringify(REPORT_THEMES)}`);
   const targets = REPORT_ITEMS.map((item) => ({
     id: item.id,
@@ -520,6 +539,35 @@ test("report probe: at the entrance end the marked inputs are exactly the sample
   const long = entranceEnds.filter((frame) => reportById.get(frame.target).sample === "long");
   assert.equal(long.length, REPORT_THEMES.length);
   for (const frame of long) assert.ok(frame.marked.some(({ input }) => input === "-1234567.8万元"), frame.target);
+});
+
+// --- batch E (task 4.6) -------------------------------------------------------------
+
+// The reused text kinds render, unapproved at stage 1, through the gallery
+// entry. A callout's marker number is drawn in the image panel but not
+// marked (its list badge, outside the panel, draws the same number).
+const BATCH_E = ["comparison", "concept-card", "process-steps", "timeline", "image-callouts"];
+
+test("batch E probe: each kind's max, image and min are probed at every role; at the entrance end each marks exactly its text fields, and every image-callouts frame draws each marker number once in the panel, unmarked", async () => {
+  const result = await reportProbed();
+  const items = REPORT_ITEMS.filter((item) => BATCH_E.includes(item.kind));
+  assert.deepEqual(items.map(({ kind, sample }) => `${kind}/${sample}`), BATCH_E.flatMap((kind) => ["max", "image", "min"].map((sample) => `${kind}/${sample}`)));
+  for (const item of items) {
+    const frames = result.frames.filter((frame) => frame.target === item.id);
+    assert.deepEqual(frames.map(({ role }) => role).sort(), [...ROLES].sort(), item.id);
+    const entranceEnd = frames.find(({ role }) => role === "entrance-end");
+    assert.deepEqual(entranceEnd.marked.map(({ input }) => input).sort(), stringsOf(item.content).sort(), item.id);
+    if (item.kind !== CALLOUTS) continue;
+    for (const frame of frames) {
+      const unmarked = frame.texts.filter((record) => !frame.marked.some((mark) => isInside(record.path, mark.path)));
+      item.content.callouts.forEach((_, i) => {
+        const marker = String(i + 1);
+        const inPanel = unmarked.filter((record) => record.text === marker && inside(record.glyphBox, IMAGE_BOX.panel));
+        assert.equal(inPanel.length, 1, `${item.id} ${frame.role}: marker ${marker} in the panel`);
+        assert.ok(!frame.marked.some(({ input }) => input === marker), `${item.id} ${frame.role}: marker ${marker} is marked`);
+      });
+    }
+  }
 });
 
 // --- batch B (task 4.3) -------------------------------------------------------------

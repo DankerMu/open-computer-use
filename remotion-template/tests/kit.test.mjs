@@ -265,11 +265,12 @@ test("new --preset explainer gives the same project as no option, byte for byte"
 });
 
 // The report example after the user's report approvals (task 4.2, stage 2;
-// task 4.3, stage 2; task 4.4, stage 2; task 4.5, stage 2): it validates
-// under the production kind set, with the tables `new` wrote, and uses each
-// approved report kind whose report.schema.json scene object does not
-// require image: cover, key-number, summary, end-card, kpi-grid,
-// target-progress, share, trend, ranking, chart and table.
+// task 4.3, stage 2; task 4.4, stage 2; task 4.5, stage 2; task 4.6, stage
+// 2): it validates under the production kind set, with the tables `new`
+// wrote, and uses each approved report kind whose report.schema.json scene
+// object does not require image: cover, key-number, summary, end-card,
+// kpi-grid, target-progress, share, trend, ranking, chart, table,
+// comparison, concept-card, process-steps and timeline.
 test("new --preset report: the project's script.json validates unchanged with its data/ and uses every approved image-free report kind", async (t) => {
   const box = sandbox(t);
   const made = await kit(["new", "r", "--preset", "report"], box.template, box);
@@ -285,7 +286,23 @@ test("new --preset report: the project's script.json validates unchanged with it
   const withImage = new Set(scenes.filter(({ required }) => required.includes("image")).map(({ kind }) => kind));
   const approved = [...loadApprovals(TEMPLATE).presets.report.decisions].filter(([, decision]) => decision === "approve").map(([kind]) => kind);
   const imageFree = approved.filter((kind) => !withImage.has(kind));
-  assert.deepEqual(imageFree, ["cover", "key-number", "summary", "end-card", "kpi-grid", "target-progress", "share", "trend", "ranking", "chart", "table"]);
+  assert.deepEqual(imageFree, [
+    "cover",
+    "key-number",
+    "summary",
+    "end-card",
+    "kpi-grid",
+    "target-progress",
+    "share",
+    "trend",
+    "ranking",
+    "chart",
+    "table",
+    "comparison",
+    "concept-card",
+    "process-steps",
+    "timeline",
+  ]);
   assert.deepEqual([...kinds].sort(), [...imageFree].sort());
 });
 

@@ -504,6 +504,134 @@
       "date": "2026-12-06",
       "export": "gallery/exports/2026-12-06-report-batch-d.json",
       "export_sha256": "85dc4ff583b544d72a3b0a5a579d4616bb3cd098e6743c1639905ad50d32d28a"
+    },
+    {
+      "id": "report:cover",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:kpi-grid",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:target-progress",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:share",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:trend",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:ranking",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:table",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:key-number",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:chart",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:comparison",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:concept-card",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:process-steps",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:timeline",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:image-callouts",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:summary",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
+    },
+    {
+      "id": "report:end-card",
+      "decision": "approve",
+      "reviewer": "danker",
+      "date": "2026-12-07",
+      "export": "gallery/exports/2026-12-07-report-batch-e.json",
+      "export_sha256": "140acb692a66cb8db83f0d22a07ac1e176c9b05929a6564c805defb0d0ed60d5"
     }
   ]
 }

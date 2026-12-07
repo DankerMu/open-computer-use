@@ -805,6 +805,52 @@ test("a report key-number, chart and image-callouts refuse the explainer's field
   passes(withScene("image-callouts", callouts, (r) => (r.chapters[0].scenes[0].image = "a.png")));
 });
 
+// --- the placeholder rule in batch E's kinds (task 4.6) ----------------------------
+
+// The reused text kinds of batch E (task 4.6): one minimal content each,
+// and the scene edit that the kind needs (image-callouts requires an image).
+const REUSED = {
+  comparison: [{ left: { title: "甲方", points: ["优势"] }, right: { title: "乙方", points: ["劣势"] } }],
+  "concept-card": [{ title: "口碑", points: ["推荐"] }],
+  "process-steps": [{ steps: [{ label: "签约" }, { label: "回款" }] }],
+  timeline: [{ events: [{ year: "7月", label: "启动" }, { year: "9月", label: "完成" }] }],
+  "image-callouts": [{ callouts: [{ x: 0.5, y: 0.5, label: "重点" }] }, (r) => (r.chapters[0].scenes[0].image = "a.png")],
+};
+
+// One text field of each reused kind, to hold a placeholder or a bare
+// figure: its path under content, and its field name.
+const REUSED_FIELDS = [
+  ["comparison", ["left", "points", 0], "left.points[0]"],
+  ["concept-card", ["points", 0], "points[0]"],
+  ["process-steps", ["steps", 0, "label"], "steps[0].label"],
+  ["timeline", ["events", 0, "label"], "events[0].label"],
+  ["image-callouts", ["callouts", 0, "label"], "callouts[0].label"],
+];
+
+test("in each of comparison, concept-card, process-steps, timeline and image-callouts a placeholder in a text field expands in the playback copy, and a bare figure there fails at that field", () => {
+  for (const [kind, path, field] of REUSED_FIELDS) {
+    const [base, edit] = REUSED[kind];
+    const withText = (text) => {
+      const sceneContent = structuredClone(base);
+      setAt(sceneContent, path, text);
+      return withScene(kind, sceneContent, edit);
+    };
+    const result = passes(withText("销售{sales}"));
+    const shown = path.reduce((node, key) => node[key], result.playback.chapters[0].scenes[0].content);
+    assert.equal(shown, "销售1260万元", kind);
+    assert.equal(path.reduce((node, key) => node[key], result.script.chapters[0].scenes[0].content), "销售{sales}", kind);
+    assert.deepEqual(check(withText("销售1260万元")).errors, [
+      {
+        chapter: "1 业绩",
+        scene: 1,
+        field: `content.${field}`,
+        limit: null,
+        message: `chapter 1 业绩, scene 1 (${kind}): content.${field} has the bare figure 1260万元; use {sales}`,
+      },
+    ], kind);
+  }
+});
+
 // --- the series fit (task 4.4) ------------------------------------------------
 
 // The fit table as the fixture states it: for a line of n points, the
@@ -1113,16 +1159,37 @@ test("a kind set without ranking refuses a ranking scene and leaves it out of th
   );
 });
 
-test("a kind set without comparison refuses a report comparison, while the explainer example keeps one", () => {
-  const reportKinds = REPORT_CANDIDATES.filter((kind) => kind !== "comparison");
-  const side = { title: "甲方", points: ["优势"] };
-  const raw = withScene("comparison", { left: side, right: side });
-  passes(raw);
-  const others = BODY_KINDS.filter((kind) => kind !== "comparison").join(" | ");
-  assert.deepEqual(messagesOf(raw, TABLES, { reportKinds }), [`chapter 1 业绩, scene 1 (comparison): kind is not an allowed kind (limit ${others})`]);
+test("a kind set without one of comparison, concept-card, process-steps, timeline or image-callouts refuses a report holding it, while explainers still accept it", () => {
   const example = readFileSync(new URL("../script.json", import.meta.url), "utf8");
-  assert.ok(JSON.parse(example).chapters.some((chapter) => chapter.scenes.some((s) => s.kind === "comparison")));
-  assert.equal(validateScript(example, TABLES, { reportKinds }).ok, true);
+  for (const [kind, [sceneContent, edit]] of Object.entries(REUSED)) {
+    const reportKinds = REPORT_CANDIDATES.filter((k) => k !== kind);
+    const raw = withScene(kind, sceneContent, edit);
+    passes(raw);
+    const others = BODY_KINDS.filter((k) => k !== kind).join(" | ");
+    assert.deepEqual(messagesOf(raw, TABLES, { reportKinds }), [`chapter 1 业绩, scene 1 (${kind}): kind is not an allowed kind (limit ${others})`], kind);
+    // The explainer example holds the four text kinds; an image-callouts
+    // with an image replaces the first scene of the render fixture.
+    let explainer = example;
+    if (kind === "image-callouts") {
+      const fixture = rawScript();
+      const [first] = fixture.chapters[0].scenes;
+      fixture.chapters[0].scenes[0] = { kind, narration: first.narration, image: "a.png", content: sceneContent };
+      explainer = JSON.stringify(fixture);
+    }
+    assert.ok(JSON.parse(explainer).chapters.some((chapter) => chapter.scenes.some((s) => s.kind === kind)), kind);
+    assert.equal(validateScript(explainer, TABLES, { reportKinds }).ok, true, kind);
+  }
+});
+
+// Task 4.6, stage 2: the user approved the five, so the production kind
+// set (validateScript with no options) accepts a report holding each, the
+// image-callouts with an image.
+test("the production kind set accepts a report holding comparison, concept-card, process-steps, timeline or image-callouts", () => {
+  for (const [kind, [sceneContent, edit]] of Object.entries(REUSED)) {
+    const result = validateScript(JSON.stringify(withScene(kind, sceneContent, edit)), TABLES);
+    assert.equal(result.ok, true, `${kind}: ${JSON.stringify(result.errors)}`);
+    assert.equal(result.playback.chapters[0].scenes[0].kind, kind);
+  }
 });
 
 test("the slot kinds equal the report preset's required kinds", () => {

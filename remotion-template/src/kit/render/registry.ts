@@ -7,10 +7,12 @@
 // target-progress and share (task 4.3), trend and ranking (task 4.4) and
 // table (task 4.5) from its report components: the same function objects
 // the gallery rendered and the user approved. No copy and no wrapper. A
-// kind the two presets share (the report chart among them) keeps one
-// entry, from the explainer map, which holds the same identifier as the
-// report map (tests/registry-approvals.test.mjs binds them). The renderer
-// refuses any other kind, naming the scene.
+// kind the two presets share (the report chart among them, and
+// comparison, concept-card, process-steps, timeline and image-callouts,
+// approved for the report in task 4.6) keeps one entry, from the
+// explainer map, which holds the same identifier as the report map
+// (tests/registry-approvals.test.mjs binds them). The renderer refuses any
+// other kind, naming the scene.
 
 import type React from 'react';
 import {components} from '../gallery/components.tsx';

@@ -908,13 +908,17 @@ test("a table that is not JSON is the render's refusal at the start and the work
   expectFailed(w, [NOT_JSON]);
 });
 
-// The fixture with a concept-card, a reused text kind the report approvals
-// do not hold yet (task 4.6 approves it and settles this test again).
-test("a report rendered without the candidate kind set no longer validates, and the stub never runs", async (t) => {
+// The fixture with a concept-card, checked under the candidate kind set.
+// Task 4.6 approves concept-card, so no candidate kind lies outside
+// REPORT_KINDS and the production default equals the candidate set: the
+// refusal of a kind outside the set is proven through the render seam
+// (CANDIDATE_IO's form), with a kind set that lacks concept-card.
+const WITHOUT_CONCEPT_CARD = { reportKinds: REPORT.reportKinds.filter((kind) => kind !== "concept-card") };
+test("a report rendered with a kind set lacking concept-card no longer validates, and the stub never runs", async (t) => {
   const raw = reportScript((r) => r.chapters[1].scenes.push({ kind: "concept-card", narration: [["下季重点"]], content: { title: "下季重点", points: ["推进华南市场"] } }));
   const w = await reportWorker(t, raw);
-  assert.deepEqual(await kit(["render"], w.p), refused(CHANGED_SINCE));
-  assert.equal(await w.go({}), 1);
+  assert.deepEqual(await kit(["render"], w.p, w.p.root, WITHOUT_CONCEPT_CARD), refused(CHANGED_SINCE));
+  assert.equal(await w.go(WITHOUT_CONCEPT_CARD), 1);
   expectFailed(w, [CHANGED_SINCE]);
   assert.equal(w.calls.length, 0);
 });

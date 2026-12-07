@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "preset": "report",
+  "page": "2ce90eceff25ae15f1e2aa59da12725c22fdb43cd3055915b9090c78c87fc56e",
+  "reviewer": "danker",
+  "date": "2026-12-07",
+  "decisions": [
+    {
+      "id": "report:cover",
+      "decision": "approve"
+    },
+    {
+      "id": "report:kpi-grid",
+      "decision": "approve"
+    },
+    {
+      "id": "report:target-progress",
+      "decision": "approve"
+    },
+    {
+      "id": "report:share",
+      "decision": "approve"
+    },
+    {
+      "id": "report:trend",
+      "decision": "approve"
+    },
+    {
+      "id": "report:ranking",
+      "decision": "approve"
+    },
+    {
+      "id": "report:table",
+      "decision": "approve"
+    },
+    {
+      "id": "report:key-number",
+      "decision": "approve"
+    },
+    {
+      "id": "report:chart",
+      "decision": "approve"
+    },
+    {
+      "id": "report:comparison",
+      "decision": "approve"
+    },
+    {
+      "id": "report:concept-card",
+      "decision": "approve"
+    },
+    {
+      "id": "report:process-steps",
+      "decision": "approve"
+    },
+    {
+      "id": "report:timeline",
+      "decision": "approve"
+    },
+    {
+      "id": "report:image-callouts",
+      "decision": "approve"
+    },
+    {
+      "id": "report:summary",
+      "decision": "approve"
+    },
+    {
+      "id": "report:end-card",
+      "decision": "approve"
+    }
+  ],
+  "theme": "report-light"
+}

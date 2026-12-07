@@ -111,7 +111,24 @@ export const REPORT_CANDIDATES = [
   "summary",
   "end-card",
 ];
-export const REPORT_KINDS = ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "table", "key-number", "chart", "summary", "end-card"];
+export const REPORT_KINDS = [
+  "cover",
+  "kpi-grid",
+  "target-progress",
+  "share",
+  "trend",
+  "ranking",
+  "table",
+  "key-number",
+  "chart",
+  "comparison",
+  "concept-card",
+  "process-steps",
+  "timeline",
+  "image-callouts",
+  "summary",
+  "end-card",
+];
 const REPORT_BODY_KINDS = REPORT_CANDIDATES.filter((kind) => !REPORT_SLOT_KINDS.includes(kind));
 
 // The kinds whose every string is text; the report reuses them, with the
@@ -561,7 +578,10 @@ function fitErrors(root, playback, items, tables) {
 // ranking's points are bars in descending order. Batch D's (task 4.5), a
 // table's title, label header, columns and rows, each row its label and one
 // cell per column, a cell its display or null for an empty one, every grid
-// string within the table fit. Lengths count code points.
+// string within the table fit. Batch E's (task 4.6), the explainer's
+// comparison, concept-card, process-steps, timeline and image-callouts
+// content, as a report scene's expanded content holds them. Lengths count
+// code points.
 const display = () => chars(FIGURE_LIMIT);
 const itemLabel = () => chars(R.label);
 const progressSide = z.strictObject({ label: itemLabel(), display: display(), value: z.number() });
@@ -601,6 +621,11 @@ const REPORT_PROPS = {
   },
   "key-number": { display: chars(FIGURE_LIMIT), label: chars(RC["key-number"].label) },
   chart: { type: CONTENT.chart.type, title: chars(RC.chart.title), points: seriesPoints(RC.chart.points) },
+  comparison: CONTENT.comparison,
+  "concept-card": CONTENT["concept-card"],
+  "process-steps": CONTENT["process-steps"],
+  timeline: CONTENT.timeline,
+  "image-callouts": CONTENT["image-callouts"],
   summary: CONTENT.summary,
   "end-card": CONTENT["end-card"],
 };
