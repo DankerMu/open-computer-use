@@ -193,6 +193,7 @@ for f in remotion-template/package.json remotion-template/package-lock.json \
          skills/public/remotion/SKILL.md \
          skills/public/remotion/explainer-kit.md \
          skills/public/remotion/free-form.md \
+         skills/public/remotion/report-kit.md \
          skills/public/remotion/remotion-best-practices/SKILL.md \
          skills/public/remotion/remotion-best-practices/SOURCE.md; do
     if [ -f "$ROOT/$f" ]; then

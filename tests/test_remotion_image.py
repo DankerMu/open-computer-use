@@ -23,8 +23,11 @@ VENDORED = SKILL_DIR / "remotion-best-practices"
 ROUTER = SKILL_DIR / "SKILL.md"
 KIT_REFERENCE = SKILL_DIR / "explainer-kit.md"
 FREE_FORM = SKILL_DIR / "free-form.md"
-SKILL_FILES = (ROUTER, KIT_REFERENCE, FREE_FORM)
+REPORT_REFERENCE = SKILL_DIR / "report-kit.md"
+SKILL_FILES = (ROUTER, KIT_REFERENCE, FREE_FORM, REPORT_REFERENCE)
 KIT_CLI = TEMPLATE / "bin" / "kit.mjs"
+SCRIPT_SCHEMA = TEMPLATE / "bin" / "script-schema.mjs"
+REPORT_DATA = TEMPLATE / "bin" / "report-data.mjs"
 MANIFEST = ROOT / "tests" / "fixtures" / "remotion-best-practices.sha256"
 
 REMOTION_VERSION = "4.0.537"
@@ -98,6 +101,24 @@ ROUTER_STEPS = (
     ("`view`", 'on any "no"', "check again"),
     ("node bin/kit.mjs render", "node bin/kit.mjs status"),
 )
+# The report kit's steps 0-8 (spec "Content follows the user's material"):
+# the material checklist first, then the router's steps 1-8 for a report,
+# matched as ROUTER_STEPS is.
+REPORT_STEPS = (
+    ("Material checklist", "script.json"),
+    (
+        "node /opt/remotion-template/bin/kit.mjs new <name> --preset report",
+        "cd /home/assistant/videos/<name>",
+        'node bin/kit.mjs data "<path>"',
+    ),
+    ("script.json",),
+    ('node bin/kit.mjs image "<path>"',),
+    ("node bin/kit.mjs voice", "generate_speech", "node bin/kit.mjs voice-import"),
+    ("node bin/kit.mjs timeline",),
+    ("node bin/kit.mjs check", "node bin/kit.mjs status"),
+    ("`view`", "report questions", 'on any "no"', "check again"),
+    ("node bin/kit.mjs render", "node bin/kit.mjs status", ".figures.json"),
+)
 
 
 def _read(path: Path) -> str:
@@ -129,6 +150,24 @@ def _kit_usages() -> dict[str, str]:
 def _code_spans(text: str) -> list[str]:
     """The contents of the Markdown code spans in text, any fence length."""
     return [m.group(2) for m in re.finditer(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", text)]
+
+
+def _section(text: str, heading: str) -> str:
+    """The body of the `## <heading>` section: up to the next `## ` heading."""
+    match = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.DOTALL | re.MULTILINE)
+    assert match, f"no section ## {heading}"
+    return match.group(1)
+
+
+def _js_strings(path: Path, anchor: str) -> list[str]:
+    """The string literals of the array literal that starts at the one line
+    matching anchor, parsed from the module's text."""
+    source = _read(path)
+    found = re.findall(rf"^{anchor}(.*?)\];", source, re.DOTALL | re.MULTILINE)
+    assert len(found) == 1, f"{path.name}: {len(found)} matches for {anchor}"
+    strings = re.findall(r'"([^"]*)"', found[0])
+    assert strings, f"{path.name}: {anchor} holds no string"
+    return strings
 
 
 def _words(path: Path) -> str:
@@ -413,19 +452,10 @@ def test_router_names_the_workflows_and_ties_the_vendored_guidance_to_custom() -
     assert len(sentences) == 1 and "`custom`" in sentences[0], vendored
 
 
-# Kit commands the skill text does not teach yet. `data` exits when task 6.2
-# (DankerMu/open-webui#975) documents it in report-kit.md.
-UNDOCUMENTED_KIT_COMMANDS = {"data"}
-
-
 def test_skill_names_every_kit_command_and_no_other() -> None:
     usages = _kit_usages()
-    text = {path.name: _read(path) for path in (ROUTER, KIT_REFERENCE)}
-    missing = [
-        usage
-        for name, usage in usages.items()
-        if name not in UNDOCUMENTED_KIT_COMMANDS and not any(_bounded(usage).search(t) for t in text.values())
-    ]
+    text = {path.name: _read(path) for path in (ROUTER, KIT_REFERENCE, REPORT_REFERENCE)}
+    missing = [usage for usage in usages.values() if not any(_bounded(usage).search(t) for t in text.values())]
     assert missing == []
     unknown = [
         f"{name}: node bin/kit.mjs {word}"
@@ -465,6 +495,76 @@ def test_kit_reference_states_the_facts_the_kit_enforces() -> None:
     ):
         assert needle in reference, needle
     assert "ENTRANCE_FRAMES" in reference or "15-frame entrance" in reference
+
+
+# --- report kit reference ---------------------------------------------------
+
+
+def test_report_kit_lists_the_steps_material_first() -> None:
+    reference = _read(REPORT_REFERENCE)
+    head, _, _ = reference.partition("\n## Steps\n")
+    numbered = re.compile(r"(\d+)\. ")
+    assert not [line for line in head.splitlines() if numbered.match(line)], "a numbered line before ## Steps"
+    section = _section(reference, "Steps")
+    steps = [(int(m.group(1)), line) for line in section.splitlines() if (m := numbered.match(line))]
+    assert [number for number, _ in steps] == list(range(len(REPORT_STEPS))), steps
+    for (number, line), needles in zip(steps, REPORT_STEPS):
+        for needle in needles:
+            assert _bounded(needle).search(line), f"step {number} lacks {needle!r}: {line}"
+    assert "numbered as in `SKILL.md`" in section
+
+
+def test_report_kit_material_checklist() -> None:
+    section = _section(_read(REPORT_REFERENCE), "Material checklist")
+    for needle in (
+        "period",
+        "department or subject",
+        "unit and scope",
+        "table columns",
+        "causes",
+        "once, in one message",
+        "When nothing is missing, do not ask",
+        "restate",
+        "slogan",
+    ):
+        assert needle in section, needle
+
+
+def test_report_kit_lists_exactly_the_approved_report_kinds() -> None:
+    reference = _read(REPORT_REFERENCE)
+    report_kinds = _js_strings(SCRIPT_SCHEMA, r"export const REPORT_KINDS = \[")
+    no_image_kinds = _js_strings(SCRIPT_SCHEMA, r"const NO_IMAGE_KINDS = \[")
+    section = _section(reference, "Scene kinds")
+    kinds = [m.group(1) for line in section.splitlines() if (m := re.match(r"\| `([a-z-]+)` \|", line))]
+    assert kinds == report_kinds
+    no_image = [line for line in section.splitlines() if line.startswith("No image:")]
+    assert len(no_image) == 1, no_image
+    named = {span for span in _code_spans(no_image[0]) if span in report_kinds}
+    assert named == {*no_image_kinds, "chart"}, no_image[0]
+    assert not re.search(r"(?i)\bcustom\b", reference), re.findall(r"(?i).{0,30}\bcustom\b.{0,30}", reference)
+    assert "remotion-best-practices" not in reference
+
+
+def test_report_kit_states_the_script_rules() -> None:
+    reference = _read(REPORT_REFERENCE)
+    spans = set(_code_spans(reference))
+    for op in _js_strings(REPORT_DATA, r"export const OPS = \["):
+        assert op in spans, op
+    for field in ("quote", "from", "derive"):
+        assert field in spans, field
+    for needle in (
+        "{<id>}",
+        "个百分点",
+        "一半",
+        "absolute",
+        "report.schema.json",
+        "Replace every",
+        "/mnt/user-data/files/",
+        "first sheet",
+    ):
+        assert needle in reference, needle
+    script = _section(reference, "The script")
+    assert '"The script"' in script and "explainer-kit.md" in script
 
 
 # --- notices ----------------------------------------------------------------
