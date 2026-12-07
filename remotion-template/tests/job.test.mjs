@@ -581,7 +581,7 @@ function imports(path) {
 
 const bin = (name) => join(TEMPLATE, "bin", name);
 
-test("kit.mjs, check.mjs, status.mjs, render.mjs and job.mjs import only node: built-ins and the kit's own modules", () => {
+test("kit.mjs, check.mjs, status.mjs, render.mjs, job.mjs and figures.mjs import only node: built-ins and the kit's own modules", () => {
   assert.deepEqual(imports(bin("kit.mjs")), {
     static: [
       "node:crypto",
@@ -604,10 +604,12 @@ test("kit.mjs, check.mjs, status.mjs, render.mjs and job.mjs import only node: b
   assert.deepEqual(imports(bin("render.mjs")), {
     static: [
       "node:child_process",
+      "node:crypto",
       "node:fs/promises",
       "node:path",
       "./custom-index.mjs",
       "./explainer-scenes.mjs",
+      "./figures.mjs",
       "./job.mjs",
       "./kit-io.mjs",
       "./music.mjs",
@@ -620,6 +622,7 @@ test("kit.mjs, check.mjs, status.mjs, render.mjs and job.mjs import only node: b
     static: ["node:child_process", "node:crypto", "node:fs/promises", "node:path", "./kit-io.mjs", "./script-schema.mjs"],
     dynamic: [],
   });
+  assert.deepEqual(imports(bin("figures.mjs")), { static: ["./report-data.mjs", "./script-schema.mjs"], dynamic: [] });
 });
 
 test("no @remotion/* module is reachable from kit.mjs through static imports", () => {

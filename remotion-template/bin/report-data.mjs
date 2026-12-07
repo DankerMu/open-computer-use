@@ -10,7 +10,8 @@
 // magnitude and sorting. expandText puts those figures into a report
 // string by placeholder and refuses any figure written there by hand;
 // resolveSeries, resolveTable and resolveProgress give a series' points, a
-// table scene's cells and a target-progress percent. Every
+// table scene's cells and a target-progress percent; placeholderIds lists a
+// string's placeholders. Every
 // lookup is an own-property or Map lookup, so no id, table, row or column is
 // inherited, and every echoed string is escaped onto one line. The renderer bundle imports this module, so it
 // imports no node: built-in and no package.
@@ -575,6 +576,10 @@ const clearAfter = (text, at, unit) => holdsAt(CLEAR_AFTER_UNIT, text, at) && (u
 const touches = (text, { start, end, unit }) =>
   holdsAt(TOUCH_BEFORE, text, start) || holdsAt(TOUCH_COMMA, text, start) || !clearAfter(text, end, unit);
 const codePoints = (text) => [...text].length;
+
+// The ids of text's `{<id>}` placeholders, in order, with repeats; the
+// figures file (task 5.3) lists what a scene's text names through it.
+export const placeholderIds = (text) => [...text.matchAll(PLACEHOLDER)].map((m) => m[1]);
 
 // Labels allowed verbatim: each table's label_header, columns and row
 // labels that hold a letter.
