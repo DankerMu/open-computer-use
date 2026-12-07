@@ -372,7 +372,7 @@ echo ""
 # the existing grep-based pass/fail accounting handle the failure naturally.
 
 # 1. Runtime versions and executable Node tools
-echo "[1/18] Runtime versions and Node tools"
+echo "[1/19] Runtime versions and Node tools"
 NODE_PROBE=$(cat <<'PROBE'
 node <<'JS'
 const assert = require("node:assert/strict");
@@ -501,7 +501,7 @@ echo "$VERSIONS" | grep -q "Python 3" && pass "Python 3" || fail "Python version
 
 # 2. CommonJS require()
 echo ""
-echo "[2/18] CommonJS require()"
+echo "[2/19] CommonJS require()"
 for pkg in react pptxgenjs pdf-lib docx sharp react-dom/server react-icons/fa; do
     RESULT=$(run_in_container "node -e \"try { require('$pkg'); console.log('OK') } catch(e) { console.log('FAIL: ' + e.code) }\"") || RESULT=""
     echo "$RESULT" | grep -q "OK" && pass "require('$pkg')" || fail "require('$pkg'): $RESULT"
@@ -520,7 +520,7 @@ echo "$RESULT" | grep -q "OK" && pass "marked renders a heading" || fail "marked
 
 # 3. ES Modules import
 echo ""
-echo "[3/18] ES Modules import"
+echo "[3/19] ES Modules import"
 for pkg in react pptxgenjs pdf-lib; do
     RESULT=$(run_in_container "node --input-type=module -e \"import '$pkg'; console.log('OK')\"") || RESULT=""
     echo "$RESULT" | grep -q "OK" && pass "import '$pkg'" || fail "import '$pkg'"
@@ -528,7 +528,7 @@ done
 
 # 4. html2pptx import (full path)
 echo ""
-echo "[4/18] html2pptx import"
+echo "[4/19] html2pptx import"
 RESULT=$(run_in_container "node --input-type=module -e \"import { html2pptx } from '/usr/local/lib/node_modules_global/lib/node_modules/@anthropic-ai/html2pptx/dist/html2pptx.mjs'; console.log('OK')\"" 2>/dev/null || echo "SKIP")
 if echo "$RESULT" | grep -q "OK"; then
     pass "html2pptx ESM import"
@@ -540,7 +540,7 @@ fi
 
 # 5. CLI tools (Phase 6 — extended to include codex + opencode + --version smoke)
 echo ""
-echo "[5/18] CLI tools"
+echo "[5/19] CLI tools"
 for tool in mmdc tsc tsx claude codex opencode; do
     RESULT=$(run_in_container "which $tool >/dev/null 2>&1 && echo OK || echo MISSING") || RESULT=""
     echo "$RESULT" | grep -q "OK" && pass "$tool in PATH" || fail "$tool not found in PATH"
@@ -601,7 +601,7 @@ fi
 
 # 6. Python packages
 echo ""
-echo "[6/18] Python packages"
+echo "[6/19] Python packages"
 for pkg in docx pptx openpyxl; do
     RESULT=$(run_in_container "python3 -c \"import $pkg; print('OK')\"") || RESULT=""
     echo "$RESULT" | grep -q "OK" && pass "python import $pkg" || fail "python import $pkg"
@@ -629,7 +629,7 @@ echo "$RESULT" | grep -q "OK" && pass "python playwright" || fail "python playwr
 
 # 7. User npm install (lodash)
 echo ""
-echo "[7/18] User npm install"
+echo "[7/19] User npm install"
 RESULT=$(run_in_container 'cd /home/assistant && npm install lodash >/dev/null 2>&1 && if [ -d /home/assistant/node_modules/lodash ]; then echo "user=YES"; else echo "user=NO"; fi && SYS_COUNT=$(ls /home/node_modules/ 2>/dev/null | wc -l) && echo "system=$SYS_COUNT"') || RESULT=""
 echo "$RESULT" | grep -q "user=YES" && pass "lodash in /home/assistant/node_modules" || fail "lodash not in user dir"
 SYS=$(echo "$RESULT" | awk -F= '/^system=/{print $2}')
@@ -637,7 +637,7 @@ SYS=$(echo "$RESULT" | awk -F= '/^system=/{print $2}')
 
 # 8. npm prefix check
 echo ""
-echo "[8/18] npm configuration"
+echo "[8/19] npm configuration"
 RESULT=$(run_in_container 'npm config get prefix 2>/dev/null || echo "undefined"') || RESULT=""
 # Trim trailing whitespace/newlines so the anchored regex below can match
 # against a clean single-line value.
@@ -659,7 +659,7 @@ fi
 
 # 9. Volume size
 echo ""
-echo "[9/18] Volume size"
+echo "[9/19] Volume size"
 SIZE_KB=$(run_in_container "du -sk /home/assistant/ | cut -f1") || SIZE_KB=""
 if [ "${SIZE_KB:-999999}" -lt 1024 ]; then
     pass "/home/assistant < 1MB (${SIZE_KB}KB)"
@@ -669,7 +669,7 @@ fi
 
 # 10. Permissions and guard files
 echo ""
-echo "[10/18] Permissions and guard files"
+echo "[10/19] Permissions and guard files"
 RESULT=$(run_in_container '
 [ -x /home/assistant/.entrypoint.sh ] && echo "entrypoint=OK" || echo "entrypoint=FAIL"
 [ -f /home/assistant/.gitconfig ] && echo "gitconfig=OK" || echo "gitconfig=FAIL"
@@ -693,7 +693,7 @@ echo "$RESULT" | grep -q "owner=assistant" && pass "files owned by assistant" ||
 # root here matches production parity. /tmp is world-readable so the marker
 # check works regardless.
 echo ""
-echo "[11/18] Per-CLI dispatch smoke + marker gating"
+echo "[11/19] Per-CLI dispatch smoke + marker gating"
 for cli in claude codex opencode; do
     SMOKE_CONTAINER="ocu-smoke-${cli}-$$"
     # Start a long-running container (so we can exec the entrypoint twice).
@@ -783,7 +783,7 @@ done
 # (the [ -n "$PS1" ] guard would otherwise short-circuit and falsely pass).
 # Two variants: env var NO_AUTOSTART=1 and sentinel file /tmp/.no_autostart.
 echo ""
-echo "[12/18] NO_AUTOSTART escape hatch"
+echo "[12/19] NO_AUTOSTART escape hatch"
 NOAUTOSTART_OUT=$(docker run --rm --platform linux/amd64 \
     -e SUBAGENT_CLI=claude \
     -e NO_AUTOSTART=1 \
@@ -810,7 +810,7 @@ fi
 
 # 13. cli-defaults/ canonical configs present and parseable (Phase 2 D-09).
 echo ""
-echo "[13/18] cli-defaults/ canonical configs present and parseable"
+echo "[13/19] cli-defaults/ canonical configs present and parseable"
 for f in opencode.json codex.json README.md; do
     if docker run --rm --platform linux/amd64 "$IMAGE" sh -c "test -f /opt/cli-defaults/$f" 2>/dev/null; then
         pass "/opt/cli-defaults/$f exists in image"
@@ -839,7 +839,7 @@ fi
 # the image with its declared entrypoint and checks that (a) the process
 # exits 0, and (b) the expected status banner is printed.
 echo ""
-echo "[14/18] Entrypoint execution"
+echo "[14/19] Entrypoint execution"
 # Wrap the command substitution in `if` so `set -e` does not abort the
 # whole test script on a non-zero docker exit — we need to reach fail()
 # with the captured output for structured reporting.
@@ -866,7 +866,7 @@ fi
 # 15. Offline Remotion template, started the way skills/public/remotion/free-form.md
 # says: copy without node_modules, symlink the root-owned node_modules, no network.
 echo ""
-echo "[15/18] Offline Remotion template"
+echo "[15/19] Offline Remotion template"
 if REMOTION_OUT=$(run_in_container_verbose '
 [ "$(stat -c %U /opt/remotion-template/node_modules)" = root ] && echo "owner=OK"
 [ ! -w /opt/remotion-template/node_modules ] && echo "readonly=OK"
@@ -919,7 +919,7 @@ echo "$REMOTION_OUT" | grep -q "still3d=OK" && pass "ThreeCanvas still with --gl
 # ids and approvals digest come from the repository; the in-image checker uses
 # only the standard library and the image's ffmpeg, not music_library.py.
 echo ""
-echo "[16/18] Music library"
+echo "[16/19] Music library"
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 MUSIC_EXPECTED=$(python3 -I -B - "$REPO_ROOT" <<'PY'
 import hashlib
@@ -1111,7 +1111,7 @@ done
 # wall time; after the first FAIL it prints nothing more, so later steps
 # report no checker output.
 echo ""
-echo "[17/18] Offline kit path"
+echo "[17/19] Offline kit path"
 KIT_PROBE=$(cat <<'PROBE'
 # The shortest whole millisecond at which kit timeline accepts the tracked
 # script.json: 0.887 s gives 1804 frames, 0.886 s gives 1782 and is refused
@@ -1369,7 +1369,7 @@ done
 # ending with the step's wall time; after the first FAIL it prints nothing
 # more.
 echo ""
-echo "[18/18] Offline free-form render"
+echo "[18/19] Offline free-form render"
 FREE_PROBE=$(cat <<'PROBE'
 PROJECT=/home/assistant/videos/free-smoke
 FILES=/mnt/user-data/files
@@ -1539,6 +1539,303 @@ for number in 0 1 2 3 4 5 6 7; do
     case "$line" in
         "free$number=OK: "*) pass "${FREE_CHECKS[$number]} (${line#*=OK: })" ;;
         *) line=${line#"free$number=FAIL: "}; fail "${FREE_CHECKS[$number]}: ${line:-no checker output}" ;;
+    esac
+done
+
+# 19. The report kit's offline path, as remotion-template/bin/kit.mjs
+# documents it: new --preset report, data on an .xlsx written in the
+# container, voice-import of sine-tone fixture audio, timeline, check, status
+# and render of the report example, in one container with the empty-hosts
+# shape of section 17. The container prints one reportN=OK or reportN=FAIL
+# line per step, each detail ending with the step's wall time; after the
+# first FAIL it prints nothing more, so later steps report no checker output.
+echo ""
+echo "[19/19] Offline report path"
+REPORT_PROBE=$(cat <<'PROBE'
+# The shortest whole millisecond at which kit timeline accepts the report
+# example: 0.920 s gives 1802 frames, 0.919 s gives 1788 and is refused as
+# outside 60-180 s.
+REPORT_TONE_SECONDS=0.920
+PROJECT=/home/assistant/videos/report-smoke
+FILES=/mnt/user-data/files
+TABLE=三季度销售
+SHEET=三季度销售
+EXAMPLE=/opt/remotion-template/examples/report/data/$TABLE.json
+MP4=$FILES/report-smoke.mp4
+FIGURES=$FILES/report-smoke.figures.json
+QUESTION="  1. Does every figure carry its unit?"
+GROWTH="  sales_growth = growth(1260万元, 1068万元) = 18%"
+OUT=/tmp/report-out
+BLOCKS=0
+FRAMES=0
+DETAIL=""
+
+# A command output file on one line: its first six lines joined with " | ".
+flat() {
+    awk 'NR <= 6 { printf "%s%s", (NR > 1 ? " | " : ""), $0 } END { if (NR > 6) printf " | ... %d more lines", NR - 6 }' "${1:-$OUT}"
+}
+
+# Polls kit status every 2 s while it exits 3; returns its last exit code
+# with its output in OUT.
+poll() {
+    local rc
+    while :; do
+        rc=0
+        node bin/kit.mjs status > "$OUT" 2>&1 || rc=$?
+        [ "$rc" -eq 3 ] || return "$rc"
+        sleep 2
+    done
+}
+
+step0() {
+    local hosts resolv rc=0
+    hosts=$(stat -c %s /etc/hosts 2>&1) || { DETAIL="stat /etc/hosts: $hosts"; return 1; }
+    resolv=$(stat -c %s /etc/resolv.conf 2>&1) || { DETAIL="stat /etc/resolv.conf: $resolv"; return 1; }
+    getent hosts localhost > "$OUT" 2>&1 || rc=$?
+    if [ "$hosts" != 0 ] || [ "$resolv" != 0 ] || [ "$rc" -eq 0 ]; then
+        DETAIL="/etc/hosts $hosts bytes, /etc/resolv.conf $resolv bytes, getent hosts localhost exited $rc: $(flat)"; return 1
+    fi
+    DETAIL="/etc/hosts 0 bytes, /etc/resolv.conf 0 bytes, getent hosts localhost exited $rc"
+}
+
+step1() {
+    local rc=0
+    node /opt/remotion-template/bin/kit.mjs new report-smoke --preset report > "$OUT" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] || [ "$(cat "$OUT")" != "$PROJECT" ]; then
+        DETAIL="kit new --preset report exited $rc: $(flat)"; return 1
+    fi
+    cd "$PROJECT" || { DETAIL="cannot enter $PROJECT"; return 1; }
+    DETAIL="$PROJECT"
+}
+
+# The example table as an .xlsx of literal cells, no formula: the percent
+# cells are the fractions 0.96, 0.91 and 0.85 in the built-in 0% format,
+# which kit data reads as text 96 and unit %.
+step2() {
+    local rc=0 sha wrong
+    python3 -I - "$FILES/$TABLE.xlsx" "$SHEET" > "$OUT" 2>&1 <<'PY' || { DETAIL="cannot write $FILES/$TABLE.xlsx: $(flat)"; return 1; }
+import sys
+
+import openpyxl
+
+book = openpyxl.Workbook()
+sheet = book.active
+sheet.title = sys.argv[2]
+sheet.append(["地区", "销售额", "完成率"])
+for label, sales, rate in (("华东", 630, 0.96), ("华南", 380, 0.91), ("华北", 250, 0.85)):
+    sheet.append([label, sales, rate])
+    sheet.cell(sheet.max_row, 3).number_format = "0%"
+book.save(sys.argv[1])
+PY
+    node bin/kit.mjs data "$TABLE.xlsx" > "$OUT" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] || ! grep -qxF "kit data: replaced data/$TABLE.json" "$OUT"; then
+        DETAIL="kit data exited $rc, expected replaced data/$TABLE.json: $(flat)"; return 1
+    fi
+    sha=$(sha256sum "$FILES/$TABLE.xlsx" | cut -c1-64)
+    wrong=$(python3 -I -c '
+import json
+import sys
+
+table = json.load(open(sys.argv[1], encoding="utf-8"))
+example = json.load(open(sys.argv[2], encoding="utf-8"))
+dumps = lambda value: json.dumps(value, ensure_ascii=False)
+wrong = []
+for key in ("version", "label_header", "columns", "rows"):
+    got, want = table.get(key), example[key]
+    if got == want:
+        continue
+    if key == "rows" and isinstance(got, list) and len(got) == len(want):
+        got, want = next((g, w) for g, w in zip(got, want) if g != w)
+    wrong.append(f"{key} {dumps(got)}, expected {dumps(want)}")
+source = {"file": sys.argv[3], "sheet": sys.argv[4], "sha256": sys.argv[5]}
+got = table.get("source")
+if got != source:
+    wrong.append(f"source {dumps(got)}, expected {dumps(source)}")
+print("; ".join(wrong))
+sys.exit(1 if wrong else 0)
+' "data/$TABLE.json" "$EXAMPLE" "$TABLE.xlsx" "$SHEET" "$sha" 2>&1) || {
+        DETAIL="data/$TABLE.json differs from $EXAMPLE: $wrong"; return 1; }
+    DETAIL="replaced data/$TABLE.json; version, label_header, columns and rows equal $EXAMPLE; source sheet $SHEET, sha256 ${sha:0:12}"
+}
+
+step3() {
+    local rc=0 name
+    node bin/kit.mjs voice > /tmp/report-voice 2> "$OUT" || rc=$?
+    [ "$rc" -eq 0 ] || { DETAIL="kit voice exited $rc: $(flat)"; return 1; }
+    python3 -I -c 'import json, sys; [print(json.loads(line)["filename"]) for line in open(sys.argv[1], encoding="utf-8")]' /tmp/report-voice > /tmp/report-names 2> "$OUT" || {
+        DETAIL="kit voice printed a line that is not a speech call: $(flat)"; return 1; }
+    while IFS= read -r name; do
+        ffmpeg -nostdin -v error -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=$REPORT_TONE_SECONDS" -ac 1 -c:a pcm_s16le "$FILES/$name" > "$OUT" 2>&1 || {
+            DETAIL="ffmpeg for $name: $(flat)"; return 1; }
+        BLOCKS=$((BLOCKS + 1))
+    done < /tmp/report-names
+    [ "$BLOCKS" -gt 0 ] || { DETAIL="kit voice printed no blocks"; return 1; }
+    DETAIL="$BLOCKS blocks, $REPORT_TONE_SECONDS s tones"
+}
+
+step4() {
+    local rc=0
+    node bin/kit.mjs voice-import > "$OUT" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] || ! grep -qF "imported $BLOCKS of $BLOCKS" "$OUT"; then
+        DETAIL="voice-import exited $rc, expected imported $BLOCKS of $BLOCKS: $(flat)"; return 1
+    fi
+    DETAIL="$(flat)"
+}
+
+step5() {
+    local rc=0
+    node bin/kit.mjs timeline > "$OUT" 2>&1 || rc=$?
+    [ "$rc" -eq 0 ] || { DETAIL="timeline exited $rc: $(flat)"; return 1; }
+    FRAMES=$(python3 -I -c 'import json; print(json.load(open("timeline.json", encoding="utf-8"))["totalFrames"])' 2>&1) || {
+        DETAIL="cannot read timeline.json: $FRAMES"; return 1; }
+    if ! [[ $FRAMES =~ ^[0-9]+$ ]] || [ "$FRAMES" -lt 1800 ] || [ "$FRAMES" -gt 5400 ]; then
+        DETAIL="totalFrames $FRAMES is outside 1800-5400: $(flat)"; return 1
+    fi
+    DETAIL="$(flat); totalFrames $FRAMES"
+}
+
+step6() {
+    local rc=0 tiles
+    node bin/kit.mjs check > "$OUT" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] || ! grep -qF "started" "$OUT"; then DETAIL="check exited $rc: $(flat)"; return 1; fi
+    rc=0
+    poll || rc=$?
+    if [ "$rc" -ne 0 ] || ! grep -qxF "kit status: check passed" "$OUT"; then
+        DETAIL="status exited $rc: $(flat)"; return 1
+    fi
+    tiles=$(grep -c "^  tile [0-9]" "$OUT" || true)
+    [ "$tiles" = 4 ] || { DETAIL="$tiles tile lines, expected 4: $(flat)"; return 1; }
+    grep -qxF "$QUESTION" "$OUT" || { DETAIL="no line \"$QUESTION\": $(flat)"; return 1; }
+    grep -qxF "$GROWTH" "$OUT" || {
+        DETAIL="no line \"$GROWTH\"; derived lines: $(grep "^  [a-z_]* = " "$OUT" | paste -sd "|" -)"; return 1; }
+    DETAIL="check passed, $tiles tiles, report question 1, ${GROWTH#  }"
+}
+
+step7() {
+    local rc=0
+    node bin/kit.mjs render > "$OUT" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ] || ! grep -qF "started" "$OUT"; then DETAIL="render exited $rc: $(flat)"; return 1; fi
+    rc=0
+    poll || rc=$?
+    if [ "$rc" -ne 0 ] || ! grep -qxF "kit status: render succeeded: $MP4" "$OUT"; then
+        DETAIL="status exited $rc: $(flat)"; return 1
+    fi
+    DETAIL="$(flat)"
+}
+
+step8() {
+    local streams sha figures partials
+    ffprobe -v error -show_entries stream=codec_type,codec_name,pix_fmt,nb_frames -of json "$MP4" > /tmp/report-probe 2> "$OUT" || {
+        DETAIL="ffprobe: $(flat)"; return 1; }
+    streams=$(python3 -I -c '
+import json
+import sys
+
+streams = json.load(open(sys.argv[1], encoding="utf-8")).get("streams", [])
+frames = sys.argv[2]
+video = [s for s in streams if s.get("codec_type") == "video"]
+audio = [s for s in streams if s.get("codec_type") == "audio"]
+wrong = []
+if len(video) != 1 or [video[0].get(k) for k in ("codec_name", "pix_fmt", "nb_frames")] != ["h264", "yuv420p", frames]:
+    wrong.append(f"video streams {video}, expected one h264 yuv420p stream of {frames} frames")
+if len(audio) != 1 or audio[0].get("codec_name") != "aac":
+    wrong.append(f"audio streams {audio}, expected one aac stream")
+print("; ".join(wrong) or f"h264 yuv420p {frames} frames, aac")
+sys.exit(1 if wrong else 0)
+' /tmp/report-probe "$FRAMES" 2>&1) || { DETAIL="$streams"; return 1; }
+    [ -f "$FIGURES" ] || { DETAIL="$FIGURES is missing"; return 1; }
+    sha=$(sha256sum "$MP4" | cut -c1-64)
+    figures=$(python3 -I -c '
+import json
+import sys
+
+path, video, sha = sys.argv[1:4]
+try:
+    figures = json.load(open(path, encoding="utf-8"))
+except ValueError as error:
+    print(f"{path} does not parse: {error}")
+    sys.exit(1)
+scenes = len(json.load(open("timeline.json", encoding="utf-8"))["scenes"])
+growth = next((item for item in figures.get("items", []) if item.get("id") == "sales_growth"), None)
+source = {"op": "growth", "of": ["sales", "sales_ly"], "operands": ["1260万元", "1068万元"]}
+got_video, got_sha, got_scenes = figures.get("video"), figures.get("sha256"), len(figures.get("scenes", []))
+dumps = lambda value: json.dumps(value, ensure_ascii=False)
+wrong = []
+if got_video != video:
+    wrong.append(f"video {got_video}, expected {video}")
+if got_sha != sha:
+    wrong.append(f"sha256 {got_sha}, expected {sha}")
+if growth is None or growth.get("display") != "18%" or growth.get("source") != source:
+    wrong.append(f"sales_growth item {dumps(growth)}, expected display 18% and source {dumps(source)}")
+if got_scenes != scenes:
+    wrong.append(f"{got_scenes} scenes, expected {scenes} as in timeline.json")
+if wrong:
+    print(f"{path}: " + "; ".join(wrong))
+    sys.exit(1)
+print(f"video {video}, sha256 {sha[:12]}, sales_growth 18% growth(sales, sales_ly), {scenes} scenes")
+' "$FIGURES" "${MP4##*/}" "$sha" 2>&1) || { DETAIL="$figures"; return 1; }
+    partials=$(find "$FILES" -name "*.partial" | paste -sd " " -)
+    [ -z "$partials" ] || { DETAIL="partial files left: $partials"; return 1; }
+    DETAIL="$streams; ${FIGURES##*/}: $figures; no partial file"
+}
+
+# Runs one step and prints its line; the first failure ends the container.
+run_step() {
+    local number=$1 started=$EPOCHREALTIME rc=0 wall
+    DETAIL=""
+    "step$number" || rc=$?
+    wall=$(awk -v a="$started" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }')
+    if [ "$rc" -ne 0 ]; then
+        echo "report$number=FAIL: $DETAIL ($wall s)"
+        exit 1
+    fi
+    echo "report$number=OK: $DETAIL ($wall s)"
+}
+
+run_step 0
+run_step 1
+run_step 2
+run_step 3
+run_step 4
+run_step 5
+run_step 6
+run_step 7
+run_step 8
+PROBE
+)
+REPORT_ETC=$(mktemp -d)
+: > "$REPORT_ETC/hosts"
+: > "$REPORT_ETC/resolv.conf"
+chmod 644 "$REPORT_ETC/hosts" "$REPORT_ETC/resolv.conf"
+REPORT_STARTED=$SECONDS
+REPORT_STATUS=0
+REPORT_OUT=$(run_in_container_verbose "$REPORT_PROBE" 600s \
+    -v "$REPORT_ETC/hosts:/etc/hosts:ro" -v "$REPORT_ETC/resolv.conf:/etc/resolv.conf:ro") || REPORT_STATUS=$?
+REPORT_SECONDS=$((SECONDS - REPORT_STARTED))
+rm -rf "$REPORT_ETC"
+# Anything the container printed besides its reportN lines: Docker or timeout.
+REPORT_OTHER=$(printf '%s\n' "$REPORT_OUT" | grep -v '^report[0-9]*=' | tail -n 5 || true)
+if [ "$REPORT_STATUS" -eq 0 ]; then
+    pass "offline report path exits 0 (${REPORT_SECONDS} s)"
+else
+    fail "offline report path exited $REPORT_STATUS after ${REPORT_SECONDS} s${REPORT_OTHER:+: $REPORT_OTHER}"
+fi
+REPORT_CHECKS=(
+    "empty /etc/hosts and /etc/resolv.conf, getent hosts localhost fails"
+    "kit new --preset report creates /home/assistant/videos/report-smoke"
+    "kit data on a fixture .xlsx writes the example's 三季度销售 table with its source"
+    "sine-tone fixture audio written for every kit voice call"
+    "kit voice-import imports every block"
+    "kit timeline accepts the report example at 1800-5400 frames"
+    "kit check passes with four tiles, the report questions and the sales_growth derivation"
+    "kit render succeeds"
+    "published report-smoke.mp4 at totalFrames with its figures file, no partial"
+)
+for number in 0 1 2 3 4 5 6 7 8; do
+    line=$(printf '%s\n' "$REPORT_OUT" | grep -m1 "^report$number=" || true)
+    case "$line" in
+        "report$number=OK: "*) pass "${REPORT_CHECKS[$number]} (${line#*=OK: })" ;;
+        *) line=${line#"report$number=FAIL: "}; fail "${REPORT_CHECKS[$number]}: ${line:-no checker output}" ;;
     esac
 done
 
