@@ -505,12 +505,16 @@ export function resolveTable({ table, columns, rows }, tables) {
 }
 
 // A target-progress percent: actual × 100 ÷ target, exact, rounded as
-// ratio's. Paths are relative to the scene's content. Units are not
-// compared here (task 5.1).
+// ratio's. Paths are relative to the scene's content. The two items share
+// one unit (task 5.1), checked before the zero target and the figure limit.
 export function resolveProgress(actual, target, items) {
   for (const [key, id] of [["actual", actual], ["target", target]]) {
     const unknown = unknownItem(items, id);
     if (unknown) return refusal([key], unknown);
+  }
+  const { unit } = items[actual];
+  if (items[target].unit !== unit) {
+    return refusal(["target"], `names ${escapeLine(target)} in ${unitName(items[target].unit)}, not the actual's unit ${unitName(unit)}`);
   }
   const plan = rational(items[target].text);
   if (plan.n === 0n) return refusal(["target"], `target-progress divides by ${escapeLine(target)}, which is 0`);
@@ -518,6 +522,19 @@ export function resolveProgress(actual, target, items) {
   const display = `${text}${PERCENT}`;
   const over = overFigureLimit(display);
   return over ? refusal([], `shows ${over}`) : { ok: true, text, display };
+}
+
+// Share parts over their whole (task 5.1): the message tail when the parts'
+// exact sum is greater than the whole item's value, else undefined. The
+// sum keeps the parts' largest decimal count; the parts are in the whole's
+// unit, checked before this.
+export function partsOverWhole(points, whole) {
+  const parts = points.map((point) => rational(point.text));
+  const sum = parts.reduce(add);
+  const limit = rational(whole.text);
+  if (sum.n * limit.d <= limit.n * sum.d) return undefined;
+  const places = parts.reduce((most, part) => (part.places > most ? part.places : most), 0);
+  return `parts sum to ${escapeLine(`${decimalText(sum, places)}${whole.unit}`)}, more than the whole ${escapeLine(whole.id)} (${escapeLine(whole.display)})`;
 }
 
 // --- placeholders -----------------------------------------------------------

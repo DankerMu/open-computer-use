@@ -1224,3 +1224,34 @@ test("runChecks: a report's table probe target carries the table's props, read f
     ],
   });
 });
+
+// --- task 5.1 of the report kit: the report check rules (issue #971) ---------------
+
+// Each rule fails stage 1 with its full message, naming the scene, on the
+// batch-B or batch-C fixture edited to break it.
+const stageOne = (raw) => schemaRule(text(raw), TABLES, REPORT_CANDIDATES);
+
+// The share's whole becomes q3_plan (1000万元) under parts of 630, 250 and
+// 180万元, which sum to 1060万元.
+test("schemaRule: a share whose parts exceed its whole fails stage 1 at its scene", () => {
+  const raw = batchBScript((r) => (r.chapters[1].scenes[1].content.whole = "q3_plan"));
+  assert.deepEqual(stageOne(raw), {
+    reasons: ["chapter 2 区域, scene 2 (share): content.parts parts sum to 1060万元, more than the whole q3_plan (1000万元)"],
+    script: null,
+  });
+});
+
+// The ranking gains sales_growth (%) after two 万元 items.
+test("schemaRule: a series mixing units fails stage 1 at its scene", () => {
+  const raw = batchCScript((r) => (r.chapters[1].scenes[0].content.series = ["north", "east", "sales_growth"]));
+  assert.deepEqual(stageOne(raw), { reasons: ["chapter 2 区域, scene 1 (ranking): content.series mixes units: north (万元), sales_growth (%)"], script: null });
+});
+
+// The target q3_plan is in 家, the actual q3_done in 万元.
+test("schemaRule: a target-progress whose actual and target differ in unit fails stage 1 at its scene", () => {
+  const raw = batchBScript((r) => Object.assign(r.data.find((item) => item.id === "q3_plan"), { unit: "家", quote: "三季度计划1000家" }));
+  assert.deepEqual(stageOne(raw), {
+    reasons: ["chapter 2 区域, scene 1 (target-progress): content.target names q3_plan in 家, not the actual's unit 万元"],
+    script: null,
+  });
+});

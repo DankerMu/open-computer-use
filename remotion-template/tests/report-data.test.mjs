@@ -1073,3 +1073,14 @@ test("resolveProgress: a zero target, a long display, and unknown ids, first fai
   assert.deepEqual(resolveProgress("foo", "bar", known), { ok: false, path: ["actual"], problem: "names unknown item foo" });
   assert.deepEqual(resolveProgress("constructor", "plan", known), { ok: false, path: ["actual"], problem: "names unknown item constructor" });
 });
+
+test("resolveProgress: an actual and a target in different units fail at target, ahead of a zero target and the figure limit", () => {
+  const unitsOf = (actualUnit, targetUnit, target = "0") => resolveProgress("actual", "plan", resolved([quoted("actual", "84", actualUnit), quoted("plan", target, targetUnit)]));
+  assert.deepEqual(unitsOf("万元", "家"), { ok: false, path: ["target"], problem: "names plan in 家, not the actual's unit 万元" });
+  assert.deepEqual(unitsOf("", "%", "100"), { ok: false, path: ["target"], problem: "names plan in %, not the actual's unit no unit" });
+  // 1000000000000 with no unit is over the figure limit, so resolveData
+  // cannot give it; the items map is written by hand.
+  const hand = (text, unit) => ({ label: "x", unit, value: Number(text), text, display: `${text}${unit}`, source: { quote: text } });
+  const items = Object.assign(Object.create(null), { actual: hand("1000000000000", ""), plan: hand("1", "万元") });
+  assert.deepEqual(resolveProgress("actual", "plan", items), { ok: false, path: ["target"], problem: "names plan in 万元, not the actual's unit no unit" });
+});
