@@ -65,6 +65,14 @@
           "kind": "key-number",
           "narration": [["华东计划完成率{east_rate}", "完成情况较好"]],
           "content": { "figure": "east_rate", "label": "华东计划完成率" }
+        },
+        {
+          "kind": "comparison",
+          "narration": [["再看华东和华南的对比"]],
+          "content": {
+            "left": { "title": "华东", "points": ["销售额{east}", "计划完成率{east_rate}", "大客户贡献突出"] },
+            "right": { "title": "华南", "points": ["销售额{south}", "新客户增长较快"] }
+          }
         }
       ]
     },
@@ -95,6 +103,18 @@
           "kind": "key-number",
           "narration": [["回款率达到{collection}", "比去年同期提升{collection_pp}"]],
           "content": { "figure": "collection", "label": "三季度回款率" }
+        },
+        {
+          "kind": "process-steps",
+          "narration": [["回款按四个环节推进"]],
+          "content": {
+            "steps": [
+              { "label": "合同签订", "detail": "约定回款节点" },
+              { "label": "开票确认", "detail": "按节点开具发票" },
+              { "label": "账款跟进", "detail": "逾期账款每周催收" },
+              { "label": "到账核销", "detail": "财务核对后销账" }
+            ]
+          }
         }
       ]
     },
@@ -108,6 +128,27 @@
             "items": [
               { "figure": "sales", "label": "销售额", "compare": "sales_growth" },
               { "figure": "collection", "label": "回款率", "compare": "collection_pp" }
+            ]
+          }
+        },
+        {
+          "kind": "concept-card",
+          "narration": [["本季度业绩增长的动因"]],
+          "content": {
+            "kicker": "增长动因",
+            "title": "销售额同比增长{sales_growth}",
+            "points": ["华东销售额{east}", "回款率提升{collection_pp}", "大客户订单持续增加"],
+            "conclusion": "下季度继续巩固华东优势"
+          }
+        },
+        {
+          "kind": "timeline",
+          "narration": [["本季度的几个关键节点"]],
+          "content": {
+            "events": [
+              { "year": "7月", "label": "启动大客户计划" },
+              { "year": "8月", "label": "华南渠道拓展", "detail": "新增经销合作伙伴" },
+              { "year": "9月", "label": "销售额季度最高" }
             ]
           }
         }

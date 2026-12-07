@@ -1181,6 +1181,17 @@ test("a kind set without one of comparison, concept-card, process-steps, timelin
   }
 });
 
+// Task 4.6, stage 2: the user approved the five, so the production kind
+// set (validateScript with no options) accepts a report holding each, the
+// image-callouts with an image.
+test("the production kind set accepts a report holding comparison, concept-card, process-steps, timeline or image-callouts", () => {
+  for (const [kind, [sceneContent, edit]] of Object.entries(REUSED)) {
+    const result = validateScript(JSON.stringify(withScene(kind, sceneContent, edit)), TABLES);
+    assert.equal(result.ok, true, `${kind}: ${JSON.stringify(result.errors)}`);
+    assert.equal(result.playback.chapters[0].scenes[0].kind, kind);
+  }
+});
+
 test("the slot kinds equal the report preset's required kinds", () => {
   assert.deepEqual(new Set(REPORT_SLOT_KINDS), new Set(PRESETS.report.requiredKinds));
 });

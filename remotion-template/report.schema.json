@@ -780,6 +780,403 @@
                     "content"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "comparison"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(png|jpg|jpeg|webp)$"
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "left": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                              "description": "At most 8 characters after every {<id>} expands; a figure only as a placeholder."
+                            },
+                            "points": {
+                              "minItems": 1,
+                              "maxItems": 4,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                                "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+                              }
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "points"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "right": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                              "description": "At most 8 characters after every {<id>} expands; a figure only as a placeholder."
+                            },
+                            "points": {
+                              "minItems": 1,
+                              "maxItems": 4,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                                "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+                              }
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "points"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "left",
+                        "right"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "concept-card"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(png|jpg|jpeg|webp)$"
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "kicker": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 8 characters after every {<id>} expands; a figure only as a placeholder."
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+                        },
+                        "points": {
+                          "minItems": 1,
+                          "maxItems": 4,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                            "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                          }
+                        },
+                        "conclusion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 20 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "points"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "process-steps"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(png|jpg|jpeg|webp)$"
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "steps": {
+                          "minItems": 2,
+                          "maxItems": 5,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                                "description": "At most 8 characters after every {<id>} expands; a figure only as a placeholder."
+                              },
+                              "detail": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                                "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                              }
+                            },
+                            "required": [
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "steps"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "timeline"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(png|jpg|jpeg|webp)$"
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "events": {
+                          "minItems": 2,
+                          "maxItems": 6,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "year": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                                "description": "At most 8 characters after every {<id>} expands; a figure only as a placeholder."
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                                "description": "At most 12 characters after every {<id>} expands; a figure only as a placeholder."
+                              },
+                              "detail": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                                "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                              }
+                            },
+                            "required": [
+                              "year",
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "events"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "image-callouts"
+                    },
+                    "narration": {
+                      "minItems": 1,
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                          "description": "At most 16 characters after every {<id>} expands; a figure only as a placeholder."
+                        }
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(png|jpg|jpeg|webp)$"
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "callouts": {
+                          "minItems": 1,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "x": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "y": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              "label": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Default_Ignorable_Code_Point}]*$",
+                                "description": "At most 10 characters after every {<id>} expands; a figure only as a placeholder."
+                              }
+                            },
+                            "required": [
+                              "x",
+                              "y",
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "callouts"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "narration",
+                    "image",
+                    "content"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             }

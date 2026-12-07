@@ -64,6 +64,19 @@
 // values come from the fixture's q3-销售 rows (华东 630, 93%; 华南 250,
 // 87.5%; 华北 180, 78.0%) and the grid of c + 1 equal columns of
 // 1728 / (c + 1) px from x 96, the row-label column first.
+//
+// Task 4.6 (stage 2) adds a probe of its own: the report fixture with
+// comparison, concept-card, process-steps and timeline in a third chapter
+// and an image-callouts over sample.png (served from gallery/public) in its
+// second, each with a placeholder in its text. It is validated with the
+// production kind set (no reportKinds), so it is red at the candidate head
+// at validation; its props are built by explainerScenes and rendered
+// through the kit registry (not the gallery entry) in the report's theme.
+// The registry's entries for the five are the explainer map's, unchanged
+// since 9002c7c, so the render half characterizes them. Expected values
+// come from the fixture's items (sales 1260万元, sales_ly 1068万元,
+// sales_growth 18%, east 630万元 from q3-销售): every text field is marked
+// with its expanded text verbatim, and no { reaches the screen.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -246,6 +259,61 @@ function tableTarget() {
   return target("report-table-q3", table.kind, { ...table.props, theme: REPORT_THEME }, { durationInFrames: table.durationInFrames, entranceFrames: ENTRANCE_FRAMES.table });
 }
 
+// Batch E's five kinds in the report fixture, each scene's text with
+// placeholders, and the expanded text of each field, written out from the
+// fixture's item displays.
+const BATCH_E_SCENES = {
+  comparison: {
+    narration: "区域对比",
+    content: { left: { title: "华东", points: ["销售{east}", "增长稳定"] }, right: { title: "全国", points: ["销售{sales}", "去年{sales_ly}"] } },
+    shown: ["华东", "销售630万元", "增长稳定", "全国", "销售1260万元", "去年1068万元"],
+  },
+  "concept-card": {
+    narration: "增长动因",
+    content: { kicker: "动因", title: "同比增长{sales_growth}", points: ["销售额{sales}", "华东{east}"], conclusion: "继续保持" },
+    shown: ["动因", "同比增长18%", "销售额1260万元", "华东630万元", "继续保持"],
+  },
+  "process-steps": {
+    narration: "回款流程",
+    content: { steps: [{ label: "签约", detail: "金额{sales}" }, { label: "回款", detail: "华东{east}" }] },
+    shown: ["签约", "金额1260万元", "回款", "华东630万元"],
+  },
+  timeline: {
+    narration: "季度节点",
+    content: { events: [{ year: "7月", label: "华东{east}" }, { year: "9月", label: "全年{sales}", detail: "去年{sales_ly}" }] },
+    shown: ["7月", "华东630万元", "9月", "全年1260万元", "去年1068万元"],
+  },
+  "image-callouts": {
+    narration: "门店分布",
+    image: IMAGE,
+    content: { callouts: [{ x: 0.3, y: 0.4, label: "华东{east}" }, { x: 0.7, y: 0.6, label: "重点区域" }] },
+    shown: ["华东630万元", "重点区域"],
+  },
+};
+const BATCH_E_KINDS = Object.keys(BATCH_E_SCENES);
+const batchEScene = (kind) => {
+  const { narration, image, content } = BATCH_E_SCENES[kind];
+  return { kind, narration: [[narration]], ...(image === undefined ? {} : { image }), content };
+};
+
+// The batch E fixture validated with the production kind set, and its
+// five scenes' probe targets in the report's theme through the kit
+// registry.
+function batchETargets() {
+  const raw = reportScript((r) => {
+    r.chapters[1].scenes.push(batchEScene("image-callouts"));
+    r.chapters.push({ name: "专题", scenes: ["comparison", "concept-card", "process-steps", "timeline"].map(batchEScene) });
+  });
+  const result = validateScript(JSON.stringify(raw), TABLES);
+  assert.equal(result.ok, true, `the production kind set refuses the batch E fixture: ${JSON.stringify(result.errors)}`);
+  const scenes = explainerScenes(result.playback, reportTimeline(result.playback), result.items, TABLES);
+  return BATCH_E_KINDS.map((kind) => {
+    const scene = scenes.find((s) => s.kind === kind);
+    assert.ok(scene, `the batch E fixture has no ${kind}`);
+    return target(`report-batch-e-${kind}`, scene.kind, { ...scene.props, theme: REPORT_THEME }, { durationInFrames: scene.durationInFrames, entranceFrames: ENTRANCE_FRAMES[kind] });
+  });
+}
+
 // --- steps ---------------------------------------------------------------------
 
 const timings = {};
@@ -311,6 +379,7 @@ const coverProbed = once("cover probe", () => {
 
 const trendProbed = once("trend probe", () => probeKit([trendTarget()]));
 const tableProbed = once("table probe", () => probeKit([tableTarget()]));
+const batchEProbed = once("batch E probe", () => probeKit(batchETargets()));
 
 const kitBundle = once("kit bundle", () =>
   bundle({ entryPoint: ENTRY(), outDir: join(root, "bundles", "kit"), enableCaching: false, publicDir: GALLERY_PUBLIC(), symlinkPublicDir: true }),
@@ -613,6 +682,24 @@ test("report table: the example's table over the fixture's q3-销售, through th
       for (const { glyphBox: g } of recordsOf(frame, text)) {
         assert.ok(g.x >= left - TOLERANCE.x && g.x + g.width <= right + TOLERANCE.x, `${table.id} ${frame.role}: "${text}" at ${JSON.stringify(g)} is outside column ${j}, ${left}–${right}`);
       }
+    }
+  }
+});
+
+// --- red (task 4.6, stage 2): batch E's five kinds, through the registry ----------
+
+test("report batch E: comparison, concept-card, process-steps, timeline and image-callouts validate under the production kind set and, through the registry, mark every text field with its expanded text verbatim, with no { on screen", async () => {
+  const result = await batchEProbed();
+  const targets = batchETargets();
+  assert.deepEqual(targets.map(({ scene }) => scene), BATCH_E_KINDS);
+  assert.equal(targets.find(({ scene }) => scene === "image-callouts").props.image, IMAGE);
+  for (const t of targets) {
+    const { shown } = BATCH_E_SCENES[t.scene];
+    assert.equal(new Set(shown).size, shown.length, `${t.id}: the expected texts are distinct`);
+    for (const frame of framesOf(result, t.id)) {
+      for (const mark of frame.marked) assert.equal(mark.rendered, mark.input, `${t.id} ${frame.role}: ${mark.input} rendered`);
+      for (const record of frame.texts) assert.equal(record.text.includes("{"), false, `${t.id} ${frame.role}: "${record.text}" shows a brace`);
+      if (frame.role === "entrance-end") assert.deepEqual(inputsOf(frame), [...shown].sort(), `${t.id} ${frame.role}`);
     }
   }
 });

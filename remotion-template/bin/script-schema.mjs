@@ -111,7 +111,24 @@ export const REPORT_CANDIDATES = [
   "summary",
   "end-card",
 ];
-export const REPORT_KINDS = ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "table", "key-number", "chart", "summary", "end-card"];
+export const REPORT_KINDS = [
+  "cover",
+  "kpi-grid",
+  "target-progress",
+  "share",
+  "trend",
+  "ranking",
+  "table",
+  "key-number",
+  "chart",
+  "comparison",
+  "concept-card",
+  "process-steps",
+  "timeline",
+  "image-callouts",
+  "summary",
+  "end-card",
+];
 const REPORT_BODY_KINDS = REPORT_CANDIDATES.filter((kind) => !REPORT_SLOT_KINDS.includes(kind));
 
 // The kinds whose every string is text; the report reuses them, with the

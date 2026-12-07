@@ -33,14 +33,15 @@
 // of src/kit/presets.ts, one row of tests per preset. The explainer row holds
 // the assertions above over the explainer view of loadApprovals. The report
 // row holds the report's approved set (task 4.2, stage 2; task 4.3, stage
-// 2; task 4.4, stage 2; task 4.5, stage 2): the user's decisions approve
-// cover, key-number, summary and end-card (batch A), kpi-grid,
-// target-progress and share (batch B), trend, ranking and chart (batch C)
-// and table (batch D), and pick report-light. REPORT_KINDS, the registry's
-// report kinds (those whose entry resolves to the report map's component),
-// report.schema.json's kinds and examples/report/script.json's image-free
-// kinds each equal the approved set, and approvals that drop a kind make
-// each surface name it as extra.
+// 2; task 4.4, stage 2; task 4.5, stage 2; task 4.6, stage 2): the user's
+// decisions approve cover, key-number, summary and end-card (batch A),
+// kpi-grid, target-progress and share (batch B), trend, ranking and chart
+// (batch C), table (batch D) and comparison, concept-card, process-steps,
+// timeline and image-callouts (batch E), and pick report-light.
+// REPORT_KINDS, the registry's report kinds (those whose entry resolves to
+// the report map's component), report.schema.json's kinds and
+// examples/report/script.json's image-free kinds each equal the approved
+// set, and approvals that drop a kind make each surface name it as extra.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -314,10 +315,28 @@ const EXPLAINER_ROW = [
 // The user's report decisions (gallery/exports/2026-12-04-report-batch-a.json,
 // then gallery/exports/2026-12-05-report-batch-b.json, then
 // gallery/exports/2026-12-06-report-batch-c.json, then
-// gallery/exports/2026-12-06-report-batch-d.json): the approved kinds in the
+// gallery/exports/2026-12-06-report-batch-d.json, then
+// gallery/exports/2026-12-07-report-batch-e.json): the approved kinds in the
 // approvals' insertion order, batch A's four, batch B's three, batch C's
-// three, then batch D's table, and the theme pick.
-const REPORT_APPROVED = ["cover", "key-number", "summary", "end-card", "kpi-grid", "target-progress", "share", "trend", "ranking", "chart", "table"];
+// three, batch D's table, then batch E's five, and the theme pick.
+const REPORT_APPROVED = [
+  "cover",
+  "key-number",
+  "summary",
+  "end-card",
+  "kpi-grid",
+  "target-progress",
+  "share",
+  "trend",
+  "ranking",
+  "chart",
+  "table",
+  "comparison",
+  "concept-card",
+  "process-steps",
+  "timeline",
+  "image-callouts",
+];
 const REPORT_PICK = "report-light";
 
 // The registry's report kinds: each kind whose registry entry names the
@@ -382,7 +401,7 @@ function dropRoot(t, dropped) {
 
 // The report row after the user's report approvals (task 4.2, stage 2).
 const REPORT_ROW = [
-  ["the report view approves exactly cover, key-number, summary, end-card, kpi-grid, target-progress, share, trend, ranking, chart and table, the required kinds among them", () => {
+  ["the report view approves exactly cover, key-number, summary, end-card, kpi-grid, target-progress, share, trend, ranking, chart, table, comparison, concept-card, process-steps, timeline and image-callouts, the required kinds among them", () => {
     assert.deepEqual(approvedOf("report"), REPORT_APPROVED);
     const { decisions } = loadApprovals(TEMPLATE).presets.report;
     assert.deepEqual(PRESETS.report.requiredKinds.filter((kind) => decisions.get(kind) !== "approve"), []);
@@ -403,9 +422,25 @@ const REPORT_ROW = [
     assert.deepEqual(await reportBinding(TEMPLATE), []);
   }],
   // A kind shared with the explainer keeps its registry entry, so it is
-  // extra on the other three surfaces only (task 4.4).
-  ["a dropped kind: approvals that drop it make each of the four surfaces have it extra, the registry only for a report-only kind", async (t) => {
-    assert.deepEqual(REPORT_APPROVED.filter((kind) => SHARED.has(kind)), ["key-number", "summary", "end-card", "chart"]);
+  // extra on the other three surfaces only (task 4.4). The example holds
+  // only the image-free approved kinds, so a kind whose report.schema.json
+  // scene object requires image (image-callouts) is never in it, and
+  // dropping that kind leaves the example as it is (task 4.6).
+  ["a dropped kind: approvals that drop it make each of the four surfaces have it extra, the registry only for a report-only kind, the example only for an image-free kind", async (t) => {
+    assert.deepEqual(REPORT_APPROVED.filter((kind) => SHARED.has(kind)), [
+      "key-number",
+      "summary",
+      "end-card",
+      "chart",
+      "comparison",
+      "concept-card",
+      "process-steps",
+      "timeline",
+      "image-callouts",
+    ]);
+    const scenes = schemaScenes(JSON.parse(readFileSync(REPORT_JSON_SCHEMA, "utf8")));
+    const withImage = new Set(scenes.filter(({ required }) => required.includes("image")).map(({ kind }) => kind));
+    assert.deepEqual(REPORT_APPROVED.filter((kind) => withImage.has(kind)), ["image-callouts"]);
     for (const kind of REPORT_APPROVED) {
       assert.deepEqual(
         await reportBinding(dropRoot(t, kind)),
@@ -413,7 +448,7 @@ const REPORT_ROW = [
           `the schema (REPORT_KINDS) has extra ${kind}`,
           ...(SHARED.has(kind) ? [] : [`the registry has extra ${kind}`]),
           `the JSON Schema (report.schema.json) has extra ${kind}`,
-          `examples/report/script.json has extra ${kind}`,
+          ...(withImage.has(kind) ? [] : [`examples/report/script.json has extra ${kind}`]),
         ],
         kind,
       );
