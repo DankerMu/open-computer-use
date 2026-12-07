@@ -920,6 +920,65 @@ test("status prints the passed output: the sheet's absolute path, the four tiles
   assert.equal(lines(shown.out).length, 17);
 });
 
+// --- the report questions and the derived listing (report kit task 5.2, issue #972) ---
+
+// The lines a report's pass adds after the image output, from the task 5.2
+// fixture; the questions are literal, as passedOutput's are.
+const reportBlock = (derived) =>
+  [
+    "answer each report question yes or no against the user's message and attachments; on any no, fix the project and run node bin/kit.mjs check again:",
+    "  1. Does every figure carry its unit?",
+    "  2. Do compared figures share their scope?",
+    "  3. Is every statement backed by the material?",
+    ...derived,
+  ]
+    .map((line) => `${line}\n`)
+    .join("");
+
+test("status after a report's pass prints the image output, the three report questions and each derived line", async (t) => {
+  const box = await project(t);
+  const token = "4e".repeat(16);
+  const derived = ["sales_growth = growth(1260万元, 1068万元) = 18%", "sales_diff = diff(1260万元, 1068万元) = 192万元"];
+  jobFiles(box.root, { token, pid: 4242, startedAt: 0 }, { token, outcome: "passed", reasons: [], count: 0, ...PASS, report: { derived } });
+  const shown = await kit(["status"], box.root, box);
+  const listing = ["derived items (id = operation(operands' display) = display):", ...derived.map((line) => `  ${line}`)];
+  assert.deepEqual(shown, { code: 0, out: `${passedOutput(box.root)}${reportBlock(listing)}`, err: "" });
+  assert.equal(lines(shown.out).length, 24);
+  assert.equal(shown.out.includes("\n\n"), false);
+});
+
+test("status after a report's pass with no derived item prints derived items: none", async (t) => {
+  const box = await project(t);
+  const token = "3d".repeat(16);
+  jobFiles(box.root, { token, pid: 4242, startedAt: 0 }, { token, outcome: "passed", reasons: [], count: 0, ...PASS, report: { derived: [] } });
+  assert.deepEqual(await kit(["status"], box.root, box), {
+    code: 0,
+    out: `${passedOutput(box.root)}${reportBlock(["derived items: none"])}`,
+    err: "",
+  });
+});
+
+test("status on a passed result whose report is not exactly {derived: [string, …]} asks for a new check and exits 1", async (t) => {
+  const box = await project(t);
+  const token = "2c".repeat(16);
+  for (const report of [{}, { derived: "x" }, { derived: [1] }, { derived: [], x: 1 }, null]) {
+    jobFiles(box.root, { token, pid: 4242, startedAt: 0 }, { token, outcome: "passed", reasons: [], count: 0, ...PASS, report });
+    assert.deepEqual(
+      await kit(["status"], box.root, box),
+      { code: 1, out: "kit status: check passed\nno report listing from this run; run node bin/kit.mjs check again\n", err: "" },
+      JSON.stringify(report),
+    );
+  }
+});
+
+// Imported here, so the file still loads where checklist.mjs has no
+// REPORT_CHECKLIST.
+test("REPORT_CHECKLIST is the spec's three report questions, frozen", async () => {
+  const { REPORT_CHECKLIST } = await import("../bin/checklist.mjs");
+  assert.deepEqual(REPORT_CHECKLIST, ["Does every figure carry its unit?", "Do compared figures share their scope?", "Is every statement backed by the material?"]);
+  assert.equal(Object.isFrozen(REPORT_CHECKLIST), true);
+});
+
 test("status on a passed result without a sheet or tiles (a 5.1 result) asks for a new check and exits 1", async (t) => {
   const box = await project(t);
   const token = "6c".repeat(16);

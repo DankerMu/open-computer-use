@@ -29,6 +29,7 @@ import { Refusal, explainerInputProps, isReportText, lstatOrNull, notFound, read
 import { MUSIC_DIR, musicReasons } from "./music.mjs";
 import { formatViolation, probe as kitProbe, violations } from "./probe.mjs";
 import { projectHash } from "./project-hash.mjs";
+import { derivedLines } from "./report-data.mjs";
 import { ENTRANCE_FRAMES, NoSceneTiming, REST_FRAMES, REVEALS, layout, revealsOf } from "./scene-timing.mjs";
 import { REPORT_KINDS, escapeLine, fieldPath, playbackOf, playbackWhere, validateScript } from "./script-schema.mjs";
 import { lengthError } from "./timeline.mjs";
@@ -395,7 +396,9 @@ async function sheetRule(state) {
 
 // Hashes the project again with the texts as they are now. Only when it
 // matches the snapshot does the sheet move into place and the run carry its
-// pass; otherwise, or when this throws, the next sheet is removed.
+// pass; otherwise, or when this throws, the next sheet is removed. A
+// report's pass (stage 1 returned items) also carries its derived-item
+// listing, which kit status prints without validating the script again.
 async function hashRule(state) {
   const next = join(state.root, SHEET_NEXT);
   let moved = false;
@@ -414,6 +417,7 @@ async function hashRule(state) {
     await rename(next, join(state.root, SHEET));
     moved = true;
     state.pass = { hash: again.hash, sheet: SHEET, tiles: state.tiles };
+    if (state.items !== undefined) state.pass.report = { derived: derivedLines(state.items) };
     return [];
   } finally {
     if (!moved) await rm(next, { force: true });
@@ -488,7 +492,8 @@ export const RULES = [
 ];
 
 // Runs the stages over the project at root and resolves to {reasons, pass}:
-// pass is {hash, sheet, tiles} when the reasons are empty, null otherwise.
+// pass is {hash, sheet, tiles}, with report: {derived} for a report, when the
+// reasons are empty, null otherwise.
 // log receives `check: stage <n> <name>` before each stage and `check:
 // snapshot` before the snapshot. sheet renders the contact sheet (tests
 // inject a stub). musicDir is the music library that the music stage and

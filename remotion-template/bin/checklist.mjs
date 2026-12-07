@@ -7,7 +7,9 @@
 // self-check questions of video-shotcraft's aesthetic rules: translated to
 // English and reduced to what four still frames can answer. Each ends with
 // the rule it comes from. No code is copied. The checklist is advisory: the
-// kit records no answers.
+// kit records no answers. After a report's passing check, status also prints
+// REPORT_CHECKLIST, to be answered against the user's message and
+// attachments.
 
 export const CHECKLIST = Object.freeze([
   "Does each tile have one main subject that the eye goes to first? (Q5)",
@@ -22,4 +24,12 @@ export const CHECKLIST = Object.freeze([
   // P1 asks for one's own frame check before delivery; this is that check's
   // blank-frame item, the one the existing skill's contact-sheet step names.
   "Is every tile free of blank, black or unfinished-looking areas? (P1)",
+]);
+
+// The report questions of the report kit spec ("Report questions printed"),
+// verbatim; written for this kit, not adapted from the source above.
+export const REPORT_CHECKLIST = Object.freeze([
+  "Does every figure carry its unit?",
+  "Do compared figures share their scope?",
+  "Is every statement backed by the material?",
 ]);
