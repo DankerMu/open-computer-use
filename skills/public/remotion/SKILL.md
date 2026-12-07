@@ -1,6 +1,6 @@
 ---
 name: remotion
-description: Make videos with Remotion (React) in the sandbox. Science explainers use the explainer kit; course, promo, report and other videos use the free-form template. Offline, with background MP4 renders to /mnt/user-data/files/.
+description: Make videos with Remotion (React) in the sandbox. Science explainers use the explainer kit, work reports use the report kit, and course, promo and other videos use the free-form template. Offline, with background MP4 renders to /mnt/user-data/files/.
 ---
 
 <!-- SPDX-License-Identifier: MIT -->
@@ -15,7 +15,8 @@ Every tool call starts in `/home/assistant`. Never install packages.
 ## Choose the workflow
 
 - **Science explainer (科普讲解)**: a video that explains a science topic, a concept or how something works. Follow "Science explainers" below.
-- **Every other video** (course, promo, report and anything else): read `/mnt/skills/public/remotion/free-form.md` and follow it. Do not use the kit for these.
+- **Work report (工作汇报)**: a video that reports work results, figures or progress from the user's material. Read `/mnt/skills/public/remotion/report-kit.md` and follow its steps, starting with its material checklist.
+- **Every other video** (course, promo and anything else): read `/mnt/skills/public/remotion/free-form.md` and follow it. Do not use the kit for these.
 
 ## Science explainers
 
