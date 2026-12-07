@@ -727,7 +727,7 @@ test("share parts name distinct items in the whole's unit", () => {
     inFirst("share", ["content.parts[0] names b in 家, not the whole's unit 万元", "content.parts[2] names c in no unit, not the whole's unit 万元"]),
   );
   assert.deepEqual(sceneMessages("share", share(["a", "b"], "foo")), inFirst("share", ["content.whole names unknown item foo"]));
-  passes(withScene("share", share(["a", "sales_ly"])));
+  passes(withScene("share", share(["a", "sales_ly"], "total")));
 });
 
 const SERIES_KINDS = [
@@ -803,6 +803,93 @@ test("a report key-number, chart and image-callouts refuse the explainer's field
   const callouts = { callouts: [{ x: 0.5, y: 0.5, label: "重点" }] };
   assert.deepEqual(sceneMessages("image-callouts", callouts), inFirst("image-callouts", ["image is missing (limit required)"]));
   passes(withScene("image-callouts", callouts, (r) => (r.chapters[0].scenes[0].image = "a.png")));
+});
+
+// --- the report check rules (task 5.1, issue #971) ---------------------------------
+//
+// Every expected tail is the fixture's pinned text, the sums worked out by
+// hand in exact decimals.
+
+// A share of whole `w` over parts p1, p2, …, every item in `unit`.
+function shareOver(whole, parts, unit) {
+  const ids = parts.map((_, i) => `p${i + 1}`);
+  return withScene("share", { whole: "w", parts: ids, title: "构成" }, (r) =>
+    r.data.push(valueItem("w", "整体", unit, whole, `整体${whole}${unit}`), ...parts.map((value, i) => valueItem(ids[i], "分项", unit, value, `分项${value}${unit}`))),
+  );
+}
+
+test("share parts summing to more than the whole fail at content.parts, stating the exact sum and the whole", () => {
+  assert.deepEqual(messagesOf(shareOver("100", ["70", "50"], "万元")), inFirst("share", ["content.parts parts sum to 120万元, more than the whole w (100万元)"]));
+  assert.deepEqual(messagesOf(shareOver("0.3", ["0.1", "0.21"], "万元")), inFirst("share", ["content.parts parts sum to 0.31万元, more than the whole w (0.3万元)"]));
+  assert.deepEqual(messagesOf(shareOver("100", ["70", "50"], "")), inFirst("share", ["content.parts parts sum to 120, more than the whole w (100)"]));
+});
+
+// Characterization: green before task 5.1 too.
+test("share parts summing exactly to the whole pass, where a float sum would not; a part in another unit gives only the unit error", () => {
+  passes(shareOver("0.3", ["0.1", "0.2"], "万元"));
+  passes(shareOver("100", ["70", "30"], ""));
+  // The numbers 1260 and 3 sum to more than a's 500, yet only the unit error is reported.
+  const share = (parts) => ({ whole: "a", parts, title: "构成" });
+  assert.deepEqual(sceneMessages("share", share(["sales", "b"])), inFirst("share", ["content.parts[1] names b in 家, not the whole's unit 万元"]));
+});
+
+// A table column whose stored cells carry % and no unit.
+const pct = (text) => ({ value: Number(text), text, unit: "%" });
+const MIXED = {
+  label_header: "地区",
+  columns: ["完成率"],
+  rows: [
+    { label: "华东", cells: [pct("93")] },
+    { label: "华南", cells: [cell("87")] },
+    { label: "华北", cells: [pct("78")] },
+  ],
+};
+
+test("a trend, ranking or chart series whose points mix units fails at the field, naming each unit once by its first point", () => {
+  for (const [kind, key, make] of SERIES_KINDS) {
+    assert.deepEqual(sceneMessages(kind, make(["sales", "b", "plan"])), inFirst(kind, [`content.${key} mixes units: sales (万元), b (家)`]), kind);
+    assert.deepEqual(
+      sceneMessages(kind, make(["b", "sales", "c", "plan", "a"])),
+      inFirst(kind, [`content.${key} mixes units: b (家), sales (万元), c (no unit)`]),
+      kind,
+    );
+    assert.deepEqual(
+      sceneMessages(kind, make({ table: "mixed", column: "完成率" }), { ...TABLES, mixed: MIXED }),
+      inFirst(kind, [`content.${key} mixes units: 华东 (%), 华南 (no unit)`]),
+      kind,
+    );
+  }
+});
+
+// Characterization: green before task 5.1 too.
+test("a trend, ranking or chart series in one unit passes, a list or a table column", () => {
+  for (const [kind, , make] of SERIES_KINDS) {
+    passes(withScene(kind, make(["a", "plan", "sales"])));
+    passes(withScene(kind, make({ table: "q3-销售", column: "完成率", rows: ["华东", "华南", "华北"] })));
+  }
+});
+
+test("a target-progress whose actual and target differ in unit fails at content.target", () => {
+  const tp = (actual, target) => ({ actual, target, label: "计划完成率" });
+  assert.deepEqual(sceneMessages("target-progress", tp("sales", "b")), inFirst("target-progress", ["content.target names b in 家, not the actual's unit 万元"]));
+  assert.deepEqual(sceneMessages("target-progress", tp("c", "plan")), inFirst("target-progress", ["content.target names plan in 万元, not the actual's unit no unit"]));
+});
+
+// Characterization: green before task 5.1 too.
+test("a target-progress with mixed units still reports an unknown item first", () => {
+  const tp = (actual, target) => ({ actual, target, label: "计划完成率" });
+  assert.deepEqual(sceneMessages("target-progress", tp("foo", "b")), inFirst("target-progress", ["content.actual names unknown item foo"]));
+  assert.deepEqual(sceneMessages("target-progress", tp("b", "foo")), inFirst("target-progress", ["content.target names unknown item foo"]));
+});
+
+// Characterization: green before task 5.1 too. Validation stops at the
+// shape stage, so a kind outside the set gets no data check.
+test("a share whose parts exceed its whole, under a kind set without share, reports only the unapproved kind", () => {
+  const reportKinds = REPORT_CANDIDATES.filter((kind) => kind !== "share");
+  const others = BODY_KINDS.filter((kind) => kind !== "share").join(" | ");
+  assert.deepEqual(messagesOf(shareOver("100", ["70", "50"], "万元"), TABLES, { reportKinds }), [
+    `chapter 1 业绩, scene 1 (share): kind is not an allowed kind (limit ${others})`,
+  ]);
 });
 
 // --- the placeholder rule in batch E's kinds (task 4.6) ----------------------------

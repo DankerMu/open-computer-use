@@ -33,6 +33,7 @@ import {
   UNIT,
   VALUE_TEXT,
   expandText,
+  partsOverWhole,
   resolveData,
   resolveProgress,
   resolveSeries,
@@ -393,21 +394,35 @@ const compare = reads(id.clone(), (value, key, _, { items }) =>
 );
 const unitText = (unit) => (unit === "" ? "no unit" : escapeLine(unit));
 
-// A list of item ids, or a strict {table, column, rows?}; resolveSeries
-// reads it.
-function series(limits) {
-  const options = [list(id, limits, "points"), z.strictObject({ table: ref, column: ref, rows: list(ref, limits, "points").optional() })];
-  return reads(z.union(options), (value, key, _, { items, tables }) => failed(resolveSeries(value, items, tables, limits), [key]));
+// A series' points in more than one unit (task 5.1): each unit once, in
+// the order first seen, named by its first point, an item id or a row label.
+function seriesUnits(points) {
+  const first = new Map();
+  for (const point of points) if (!first.has(point.unit)) first.set(point.unit, point.source.item ?? point.label);
+  if (first.size === 1) return undefined;
+  return `mixes units: ${[...first].map(([unit, name]) => `${escapeLine(name)} (${unitText(unit)})`).join(", ")}`;
 }
 
-// Share parts resolve as a series, then each is in the whole's unit.
+// A list of item ids, or a strict {table, column, rows?}; resolveSeries
+// reads it, and its points share one unit.
+function series(limits) {
+  const options = [list(id, limits, "points"), z.strictObject({ table: ref, column: ref, rows: list(ref, limits, "points").optional() })];
+  return reads(z.union(options), (value, key, _, { items, tables }) => {
+    const resolved = resolveSeries(value, items, tables, limits);
+    return resolved.ok ? named(key, seriesUnits(resolved.points)) : failed(resolved, [key]);
+  });
+}
+
+// Share parts resolve as a series, then each is in the whole's unit, then
+// their sum is at most the whole (task 5.1).
 const shareParts = reads(list(id, RC.share.parts, "parts"), (parts, key, { whole }, { items, tables }) => {
   const resolved = resolveSeries(parts, items, tables, RC.share.parts);
   if (!resolved.ok || !Object.hasOwn(items, whole)) return failed(resolved, [key]);
   const { unit } = items[whole];
-  return resolved.points.flatMap((point, i) =>
+  const units = resolved.points.flatMap((point, i) =>
     point.unit === unit ? [] : [{ path: [key, i], problem: `names ${escapeLine(parts[i])} in ${unitText(point.unit)}, not the whole's unit ${unitText(unit)}` }],
   );
+  return units.length > 0 ? units : named(key, partsOverWhole(resolved.points, items[whole]));
 });
 const dataItem = z.strictObject({
   id,
