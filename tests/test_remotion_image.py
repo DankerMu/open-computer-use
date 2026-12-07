@@ -444,12 +444,30 @@ def test_router_lists_the_kit_steps_in_order() -> None:
 
 def test_router_names_the_workflows_and_ties_the_vendored_guidance_to_custom() -> None:
     router = _read(ROUTER)
-    for needle in ("free-form.md", "explainer-kit.md", "course", "promo", "report"):
+    for needle in ("free-form.md", "explainer-kit.md", "report-kit.md", "course", "promo", "report"):
         assert _bounded(needle).search(router), needle
     vendored = [line for line in router.splitlines() if "remotion-best-practices" in line]
     assert len(vendored) == 1 and router.count("remotion-best-practices") == 1, vendored
     sentences = [s for s in re.split(r"(?<=[.!?])\s+", vendored[0]) if "remotion-best-practices" in s]
     assert len(sentences) == 1 and "`custom`" in sentences[0], vendored
+
+
+def test_router_routes_reports_to_the_report_kit() -> None:
+    router = _read(ROUTER)
+    match = re.match(r"---\n(.*?)\n---\n", router, re.DOTALL)
+    assert match, "SKILL.md has no frontmatter"
+    description = [line for line in match.group(1).splitlines() if line.startswith("description: ")]
+    assert len(description) == 1 and "report kit" in description[0], description
+    body = router[match.end():].splitlines()
+    routes = [line for line in body if "report-kit.md" in line]
+    assert len(routes) == 1, routes
+    for needle in ("/mnt/skills/public/remotion/report-kit.md", "工作汇报", "material checklist"):
+        assert needle in routes[0], f"the report route lacks {needle!r}: {routes[0]}"
+    free_form = [line for line in body if "free-form.md" in line]
+    assert len(free_form) == 1, free_form
+    for needle in ("course", "promo"):
+        assert _bounded(needle).search(free_form[0]), f"the free-form route lacks {needle!r}: {free_form[0]}"
+    assert "report" not in free_form[0].lower(), free_form[0]
 
 
 def test_skill_names_every_kit_command_and_no_other() -> None:
