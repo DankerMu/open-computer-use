@@ -227,6 +227,38 @@ A failed run keeps its MP4 files and their figures files. An `infra` outcome is 
 
 The driver never sends the same chat request twice. When the answer to a sent request is lost, it finds the chat through the chat list. If the lookup finds none, the attempt is `infra` with reason `post lost`, or `POST /api/chat/completions: HTTP <status>` when WebUI answered with an error. If the lookup itself fails, the driver writes no manifest and stops the batch with a non-zero exit. The chat may exist outside the ledger, so the next run's recovery repeats the lookup from `pending.json`. The driver repeats the request only when the connection was refused before anything was sent. When it stops following a chat after a failed WebUI call, it asks WebUI once to stop that chat's task. The first sign-in of a batch is retried up to five times, 3 seconds apart, while WebUI refuses or resets the connection.
 
+## Material check
+
+`material_check.py` checks the figures of a report run (task 7.1). It runs on a run directory copied from the host, with `python3` 3.10 or newer. It needs `openpyxl` for an `.xlsx` attachment.
+
+```bash
+python3 deploy/eval/material_check.py <run dir> [--requests <path>] [--fixtures <dir>]
+```
+
+- `--requests` and `--fixtures` default to this checkout's `requests.json` and `fixtures/`. Attachment cells come only from this checkout's `remotion-template/bin/read_table.py`, run under `-I` by the same Python. The script parses no table and writes no file.
+- It checks the `mp4` entries with `valid` true. Each one's figures file is `<name>.figures.json` beside it. A video without one is reported with status `no figures file`, and counts as unmatched. A figures file the manifest does not list is checked and reported with `"listed": false`.
+- A figure is `matched` by the first rule that holds:
+  - `derivation`: an item computed by the kit (`source` holds `op`), or a target-progress percent. Its operands are checked as items of their own.
+  - `request`: the item's number text and unit occur in the request's prompt, by the kit's quote rule. The prompt's format and default-ignorable characters are deleted and its thousands separators removed. `一半` matches `50%`.
+  - `cell`: an attachment cell's number text, with the cell's own unit or, when it has none, the unit in parentheses at the end of its column header (`产量（吨）` → `吨`). A scene's table cell matches only at the same row label and column header, as number text plus the cell's own unit.
+
+  A unit also agrees with a longer unit it starts, unless the rest starts with a magnitude character (十百千万亿兆): `866万` matches `866万元`, and not `866万亿元`. A figure with no unit agrees only with no unit.
+- A figure whose number text equals a cell for which neither the cell nor its header states a unit is `review`. Any other figure is `unmatched`.
+- Chinese-numeral quantities in item labels and narration (`两成`, `三倍`, `一半`, `二十多家`, `百分之十二`, `三分之一`, `两千万`, `翻一番` …) are listed under `flags` for hand review. A numeral after an ASCII digit, `.` or `第` is never flagged.
+- stdout is one JSON object with the per-video `results` (`figure`, `where`, `match`, `status`), the `unmatched` and `review` counts and the `flags`. stderr has one line per video: `<video>: <m> matched, <r> review, <u> unmatched, <f> flagged`.
+- It exits 0 when no video has an unmatched figure or a missing figures file, and 1 otherwise. Review figures and flags do not change it; they are decided by hand.
+- A fault in any input is a refusal: one line `material check: <reason>` on stderr, nothing on stdout, exit 2. The checks, in order:
+  1. the manifest and its fields;
+  2. at least one valid MP4;
+  3. a listed figures file's sha256;
+  4. the figures file's shape;
+  5. its `sha256` against its MP4's;
+  6. the request entry;
+  7. each attachment's manifest entry and its file's sha256 against the uploaded bytes;
+  8. the reader's result.
+
+  An unexpected error is also exit 2, as `material check: internal error: <class>: <message>`.
+
 ## Cleanup
 
 `cleanup.sh` removes the evaluation's Docker objects by exact name. It exits 0 only when every target is gone. Running it again after a partial failure finishes the rest.
