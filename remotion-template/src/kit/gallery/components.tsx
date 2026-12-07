@@ -12,8 +12,10 @@
 // EndCard under the same identifiers as the explainer map's entries, which
 // the report gallery renders with report props; batch B (task 4.3) adds
 // KpiGrid, TargetProgress and Share, batch C (task 4.4) the explainer's
-// Chart under three keys, trend, ranking and chart, and batch D (task 4.5)
-// Table. In REPORT_CANDIDATES order, as the report catalog.
+// Chart under three keys, trend, ranking and chart, batch D (task 4.5)
+// Table, and batch E (task 4.6) the explainer's Comparison, ConceptCard,
+// ProcessSteps, Timeline and ImageCallouts under the explainer map's
+// identifiers. In REPORT_CANDIDATES order, as the report catalog.
 
 import type React from 'react';
 import {CauseEffect} from '../scenes/CauseEffect.tsx';
@@ -61,6 +63,11 @@ export const components: Record<string, Record<string, React.ComponentType<any>>
 		table: Table,
 		'key-number': KeyNumber,
 		chart: Chart,
+		comparison: Comparison,
+		'concept-card': ConceptCard,
+		'process-steps': ProcessSteps,
+		timeline: Timeline,
+		'image-callouts': ImageCallouts,
 		summary: Summary,
 		'end-card': EndCard,
 	},

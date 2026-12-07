@@ -25,8 +25,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
-import { resolveProgress } from "../bin/report-data.mjs";
-import { BODY_KINDS, contentSchema, scriptJsonSchema } from "../bin/script-schema.mjs";
+import { expandText, resolveProgress } from "../bin/report-data.mjs";
+import { BODY_KINDS, contentSchema, reportPropsSchema, scriptJsonSchema } from "../bin/script-schema.mjs";
 import * as catalogModule from "../src/kit/gallery/catalog.ts";
 
 const { candidates, validateCatalog } = catalogModule;
@@ -206,11 +206,16 @@ const REPORT_SAMPLES = [
   ["table", "table", ["max", "min", "two", "one"]],
   ["key-number", "key-number", ["max", "image", "min", "long"]],
   ["chart", "chart", ["bar-max", "line-max", "min", "near"]],
+  ["comparison", "comparison", ["max", "image", "min"]],
+  ["concept-card", "concept-card", ["max", "image", "min"]],
+  ["process-steps", "process-steps", ["max", "image", "min"]],
+  ["timeline", "timeline", ["max", "image", "min"]],
+  ["image-callouts", "image-callouts", ["max", "image", "min"]],
   ["summary", "summary", ["max", "image", "min"]],
   ["end-card", "end-card", ["max", "image", "min"]],
 ];
 
-test("the report catalog passes validateCatalog under the report props schema: cover, kpi-grid, target-progress, share, trend, ranking, table, key-number, chart, summary and end-card with their samples", () => {
+test("the report catalog passes validateCatalog under the report props schema: cover, kpi-grid, target-progress, share, trend, ranking, table, key-number, chart, comparison, concept-card, process-steps, timeline, image-callouts, summary and end-card with their samples", () => {
   const report = catalogModule.catalogs?.report;
   assert.ok(Array.isArray(report), "catalog.ts exports no catalogs.report");
   assert.deepEqual(
@@ -219,7 +224,8 @@ test("the report catalog passes validateCatalog under the report props schema: c
   );
   assert.equal(validateCatalog(report, "report"), undefined);
   for (const c of report) {
-    for (const s of c.samples) assert.equal(s.image, s.id === "image" ? "sample.png" : null, `${c.id}/${s.id}`);
+    // image-callouts requires an image, so all three of its samples carry it.
+    for (const s of c.samples) assert.equal(s.image, s.id === "image" || c.id === "image-callouts" ? "sample.png" : null, `${c.id}/${s.id}`);
   }
   const long = report.find((c) => c.id === "key-number").samples.find((s) => s.id === "long");
   assert.deepEqual(Object.keys(long.content).sort(), ["display", "label"]);
@@ -468,6 +474,104 @@ test("the report props schema refuses a table cell past the fit table and a row 
     one(table([{ label: "华南", cells: ["250", "87.5%", null] }, { label: "华东", cells: ["630", "93%"] }])),
     "table/max: content: rows[1].cells: 3 cells, one per column",
   );
+});
+
+// --- batch E's samples (task 4.6) ---------------------------------------------------
+
+// The explainer kinds the report reuses, with each string field's limit and
+// each list's count limit, as the fixture states them (LIMITS.content).
+const BATCH_E = {
+  comparison: { strings: { title: 8, points: 12 }, lists: { "left.points": "1–4 points", "right.points": "1–4 points" } },
+  "concept-card": { strings: { kicker: 8, title: 12, points: 16, conclusion: 20 }, lists: { points: "1–4 points" } },
+  "process-steps": { strings: { label: 8, detail: 16 }, lists: { steps: "2–5 steps" } },
+  timeline: { strings: { year: 8, label: 12, detail: 16 }, lists: { events: "2–6 events" } },
+  "image-callouts": { strings: { label: 10 }, lists: { callouts: "1–3 callouts" } },
+};
+const BATCH_E_KINDS = Object.keys(BATCH_E);
+const batchE = (kind) => {
+  const c = catalogModule.catalogs.report.find((candidate) => candidate.id === kind);
+  assert.ok(c, `the report catalog has no ${kind}`);
+  return c;
+};
+// Every string of a sample's content as [path, key, text], the key the
+// field's own name (a list's for a list item), depth-first.
+const stringFields = (value, path = [], key = null) =>
+  typeof value === "string"
+    ? [[path, key, value]]
+    : value !== null && typeof value === "object"
+      ? Object.entries(value).flatMap(([k, v]) => stringFields(v, [...path, Array.isArray(value) ? Number(k) : k], Array.isArray(value) ? key : k))
+      : [];
+const at = (content, path) => path.reduce((node, key) => node[key], content);
+const dotted = (path) => path.reduce((text, key) => (typeof key === "number" ? `${text}[${key}]` : text === "" ? key : `${text}.${key}`), "");
+const listCount = (limit) => limit.split(/[–\s]/).slice(0, 2).map(Number);
+
+test("the report props schema accepts batch E's samples; at max each string one code point over and each list one entry over is refused with the zod message, and min holds every list at its minimum", () => {
+  for (const kind of BATCH_E_KINDS) {
+    const { strings, lists } = BATCH_E[kind];
+    const schema = reportPropsSchema(kind);
+    for (const s of batchE(kind).samples) assert.equal(schema.safeParse(s.content).success, true, `${kind}/${s.id}`);
+    const sample = (id) => batchE(kind).samples.find((s) => s.id === id).content;
+    const max = sample("max");
+    const fields = stringFields(max);
+    assert.deepEqual([...new Set(fields.map(([, key]) => key))].sort(), Object.keys(strings).sort(), `${kind}: max's fields`);
+    for (const [path, key, text] of fields) {
+      const limit = strings[key];
+      assert.equal(points(text), limit, `${kind}/max ${dotted(path)}: ${text}`);
+      const over = structuredClone(max);
+      at(over, path.slice(0, -1))[path.at(-1)] = `${text}一`;
+      const { success, error } = schema.safeParse(over);
+      assert.equal(success, false, `${kind}/max ${dotted(path)} + 1`);
+      assert.deepEqual(error.issues.map(({ path: p, message }) => [p, message]), [[path, `${limit} characters`]], `${kind}/max ${dotted(path)} + 1`);
+    }
+    for (const [name, limit] of Object.entries(lists)) {
+      const [least, most] = listCount(limit);
+      const path = name.split(".");
+      assert.equal(at(max, path).length, most, `${kind}/max ${name}`);
+      assert.equal(at(sample("min"), path).length, least, `${kind}/min ${name}`);
+      const over = structuredClone(max);
+      at(over, path).push(structuredClone(at(over, path)[0]));
+      const { success, error } = schema.safeParse(over);
+      assert.equal(success, false, `${kind}/max ${name} + 1`);
+      assert.deepEqual(error.issues.map(({ path: p, message }) => [p, message]), [[path, limit]], `${kind}/max ${name} + 1`);
+    }
+  }
+});
+
+test("the report catalog refuses a batch-E sample one code point over a limit, as kit gallery: <id>/<sample>: content: <path>: <message>", () => {
+  const cases = [
+    ["comparison", ["right", "points", 3], "right.points[3]: 12 characters"],
+    ["concept-card", ["conclusion"], "conclusion: 20 characters"],
+    ["process-steps", ["steps", 4, "label"], "steps[4].label: 8 characters"],
+    ["timeline", ["events", 0, "year"], "events[0].year: 8 characters"],
+    ["image-callouts", ["callouts", 2, "label"], "callouts[2].label: 10 characters"],
+  ];
+  for (const [kind, path, problem] of cases) {
+    const c = structuredClone(batchE(kind));
+    assert.equal(validateCatalog([c], "report"), undefined, kind);
+    const max = c.samples.find((s) => s.id === "max").content;
+    at(max, path.slice(0, -1))[path.at(-1)] += "一";
+    rejectsIn("report", [c], `${kind}/max: content: ${problem}`);
+  }
+});
+
+test("batch E's samples obey the placeholder rule: every string passes expandText with no data and no tables, unchanged", () => {
+  for (const kind of BATCH_E_KINDS) {
+    for (const s of batchE(kind).samples) {
+      for (const [path, , text] of stringFields(s.content)) {
+        assert.deepEqual(expandText(text, {}, {}), { ok: true, text }, `${kind}/${s.id} ${dotted(path)}`);
+      }
+    }
+  }
+});
+
+test("batch E's samples: every drawn string within a sample is distinct, so each marks once", () => {
+  for (const kind of BATCH_E_KINDS) {
+    for (const s of batchE(kind).samples) {
+      const texts = stringFields(s.content).map(([, , text]) => text);
+      assert.ok(texts.length > 0, `${kind}/${s.id}`);
+      assert.equal(new Set(texts).size, texts.length, `${kind}/${s.id}: ${JSON.stringify(texts)}`);
+    }
+  }
 });
 
 // --- contentSchema ------------------------------------------------------------

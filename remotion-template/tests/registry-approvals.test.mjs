@@ -444,6 +444,11 @@ test("the gate has one row per preset of the table, and the catalog one list per
     ["table", "table"],
     ["key-number", "key-number"],
     ["chart", "chart"],
+    ["comparison", "comparison"],
+    ["concept-card", "concept-card"],
+    ["process-steps", "process-steps"],
+    ["timeline", "timeline"],
+    ["image-callouts", "image-callouts"],
     ["summary", "summary"],
     ["end-card", "end-card"],
   ]);
@@ -473,7 +478,24 @@ test("registry import binding: every report candidate's registry entry resolves 
     candidates.map(({ id }) => [id, maps.explainer[id]]),
   );
   const ids = catalogs.report.map(({ id }) => id);
-  assert.deepEqual(ids, ["cover", "kpi-grid", "target-progress", "share", "trend", "ranking", "table", "key-number", "chart", "summary", "end-card"]);
+  assert.deepEqual(ids, [
+    "cover",
+    "kpi-grid",
+    "target-progress",
+    "share",
+    "trend",
+    "ranking",
+    "table",
+    "key-number",
+    "chart",
+    "comparison",
+    "concept-card",
+    "process-steps",
+    "timeline",
+    "image-callouts",
+    "summary",
+    "end-card",
+  ]);
   assert.deepEqual(Object.keys(maps.report), ids);
   const entries = registryTargets();
   for (const { id, kind } of catalogs.report) {

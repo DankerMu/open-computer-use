@@ -85,6 +85,20 @@
 //   - min: 1 column × 1 row;
 //   - two: 2 columns × 5 rows at 10 code points;
 //   - one: 1 column × 5 rows at 12 code points.
+// Batch E (task 4.6) adds the explainer's comparison, concept-card,
+// process-steps, timeline and image-callouts after the report chart, in
+// REPORT_CANDIDATES order, with report content (a sales report) as a
+// report scene's expanded content holds it. No sample shows a figure, and
+// an Arabic digit appears only in a period token (a timeline year), so
+// every string passes the placeholder rule:
+//   - the four text kinds: max, every field at its LIMITS.report.content
+//     length and every list at its maximum, in Han text ending in a
+//     full-width closing mark but the timeline's years, each an 8-code-point
+//     period token (2026年1月份); image, max with sample.png; min, the
+//     required fields only, two code points each (a timeline year 7月),
+//     every list at its minimum;
+//   - image-callouts: max, image and min with sample.png, placed as the
+//     explainer's (calloutsCandidate), its labels at 10 code points.
 // Every text within a sample is distinct, so each marks once.
 
 import {ENTRANCE_FRAMES, MIN_SCENE_FRAMES} from '../../../bin/scene-timing.mjs';
@@ -161,6 +175,20 @@ function chart(max: Content, min: Content): Candidate {
 	const base = candidate('chart', 'Chart', max, min);
 	const asLine = (s: Sample): Sample => ({...s, id: `line-${s.id}`, content: {...s.content, type: 'line'}});
 	return {...base, samples: [...base.samples, ...base.samples.map(asLine)]};
+}
+
+// The image-callouts candidate, in either catalog: max, image and min, all
+// with sample.png, `labels` placed at the corners in max and spread inside
+// the picture in image, and min's one callout `min` at the corner (0, 0).
+function calloutsCandidate(labels: string[], min: string): Candidate {
+	return entry('image-callouts', 'ImageCallouts', (timing) => {
+		const at = (points: Array<[number, number]>) => ({callouts: points.map(([x, y], i) => ({x, y, label: labels[i]}))});
+		return [
+			{id: 'max', content: at([[0, 0], [1, 0], [1, 1]]), image: SAMPLE_IMAGE, timing: timing.max},
+			{id: 'image', content: at([[0.2, 0.25], [0.8, 0.3], [0.3, 0.9]]), image: SAMPLE_IMAGE, timing: timing.max},
+			{id: 'min', content: {callouts: [{x: 0, y: 0, label: min}]}, image: SAMPLE_IMAGE, timing: timing.min},
+		];
+	});
 }
 
 export const candidates: Candidate[] = [
@@ -294,15 +322,7 @@ export const candidates: Candidate[] = [
 		},
 		{type: 'bar', title: '对比', points: [{label: '甲地', value: 36}, {label: '乙地', value: 64}]},
 	),
-	entry('image-callouts', 'ImageCallouts', (timing) => {
-		const labels = ['入射光线照到水面上，', '折射光线进入水中去，', '水中的筷子看似折断。'];
-		const at = (points: Array<[number, number]>) => ({callouts: points.map(([x, y], i) => ({x, y, label: labels[i]}))});
-		return [
-			{id: 'max', content: at([[0, 0], [1, 0], [1, 1]]), image: SAMPLE_IMAGE, timing: timing.max},
-			{id: 'image', content: at([[0.2, 0.25], [0.8, 0.3], [0.3, 0.9]]), image: SAMPLE_IMAGE, timing: timing.max},
-			{id: 'min', content: {callouts: [{x: 0, y: 0, label: '水面'}]}, image: SAMPLE_IMAGE, timing: timing.min},
-		];
-	}),
+	calloutsCandidate(['入射光线照到水面上，', '折射光线进入水中去，', '水中的筷子看似折断。'], '水面'),
 ];
 
 // A report candidate of `kind`: max, image (unless `image` is false), min,
@@ -567,6 +587,67 @@ const reportCandidates: Candidate[] = [
 		['min', {type: 'bar', title: '对比', points: points(['甲地', '乙地'], ['36', '64'])}],
 		['near', {type: 'bar', title: '区域对比', points: points(NEAR, ['1000', '990', '980'])}],
 	]),
+	reportCandidate(
+		'comparison',
+		'Comparison',
+		{
+			left: {
+				title: '华东大区本季度，',
+				points: ['销售额稳步增长超出预期，', '老客户复购率保持在高位，', '新开门店全部实现了盈利，', '回款周期比上季明显缩短，'],
+			},
+			right: {
+				title: '华南大区本季度，',
+				points: ['销售额与上一季基本持平，', '新客户数量增长较为明显，', '部分门店仍处于亏损状态，', '回款进度比上季有所放缓，'],
+			},
+		},
+		{left: {title: '华东', points: ['增长']}, right: {title: '华南', points: ['持平']}},
+	),
+	reportCandidate(
+		'concept-card',
+		'ConceptCard',
+		{
+			kicker: '本季度经营重点：',
+			title: '老客户带动新客户的增长。',
+			points: [
+				'老客户推荐带来大量的新客户线索，',
+				'推荐成交的订单平均金额明显更高，',
+				'门店为推荐人提供积分和专属服务，',
+				'下季度将把这一做法推广到华南区。',
+			],
+			conclusion: '所以口碑推荐是本季度销售增长的重要来源。',
+		},
+		{title: '口碑', points: ['推荐']},
+	),
+	reportCandidate(
+		'process-steps',
+		'ProcessSteps',
+		{
+			steps: [
+				{label: '收集客户的需求，', detail: '销售顾问上门了解客户的采购计划，'},
+				{label: '制定报价的方案，', detail: '根据采购数量和交付周期给出报价，'},
+				{label: '与客户签订合同，', detail: '法务审核条款后双方盖章确认生效，'},
+				{label: '由仓库安排发货，', detail: '由物流全程跟踪直到客户签收为止，'},
+				{label: '财务跟进回款项。', detail: '按合同约定的账期催收货款并对账。'},
+			],
+		},
+		{steps: [{label: '签约'}, {label: '回款'}]},
+	),
+	reportCandidate(
+		'timeline',
+		'Timeline',
+		{
+			events: [
+				{year: '2026年1月份', label: '华东大区启动全年的计划，', detail: '各区经理在年会上明确全年的任务，'},
+				{year: '2026年2月份', label: '南京和杭州新门店开业了，', detail: '新门店开业首月的客流量超出预期，'},
+				{year: '2026年4月份', label: '线上商城正式上线试运营，', detail: '线上订单由华东仓库统一负责配送，'},
+				{year: '2026年6月份', label: '完成上半年度的销售目标，', detail: '上半年各项销售指标均已顺利完成，'},
+				{year: '2026年7月份', label: '华南市场的开拓工作启动，', detail: '华南团队开始拜访当地的重点客户，'},
+				{year: '2026年9月份', label: '三季度销售额创历史新高。', detail: '新客户贡献的销售额占比明显提升。'},
+			],
+		},
+		{events: [{year: '7月', label: '启动'}, {year: '9月', label: '完成'}]},
+	),
+	calloutsCandidate(['新品陈列在入口位置，', '收银台旁摆放促销品，', '休息区延长顾客停留。'], '入口'),
 	reportCandidate(
 		'summary',
 		'Summary',
