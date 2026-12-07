@@ -944,6 +944,14 @@ function textErrors(schema, script, context) {
   });
 }
 
+// A report scene's content strings as written, in the order the kind's
+// content schema declares its keys, depth first: every report string, and
+// no field that reads data or a table. The figures file (task 5.3) reads
+// their placeholders.
+export function contentTexts(kind, content) {
+  return walkReport(z.strictObject(REPORT_CONTENT[kind]), content, (field, value) => (TEXT_LIMITS.has(field) ? [value] : []));
+}
+
 // After stage 3 passed: a copy of the script with every report string
 // replaced by its expansion, and the items with each label from it, in a
 // null-prototype map as resolveData gives them.

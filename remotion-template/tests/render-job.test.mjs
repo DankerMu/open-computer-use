@@ -15,6 +15,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   copyFileSync,
@@ -974,4 +975,181 @@ test("an explainer project with a malformed data/x.json starts and renders as be
   plantBroken(w.p.root);
   assert.equal(await w.go(), 0, JSON.stringify(resultOf(w.p.root)));
   assert.deepEqual(Object.keys(w.calls[0]).filter((key) => key !== "stemAtCall").sort(), ["log", "output", "root", "script", "timeline"]);
+});
+
+// --- task 5.3: the figures file (issue #973) ------------------------------------------
+
+const FIGURES = "demo.figures.json";
+const FIGURES_PARTIAL = `.demo.figures.json.${TOKEN}.partial`;
+const PREVIOUS_FIGURES = Buffer.from(`${JSON.stringify({ version: 1, video: "demo.mp4", sha256: "00".repeat(32) }, null, 2)}\n`);
+const sha256Of = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+const published = (files) => readdirSync(files).sort();
+
+// The figures file text a report worker's project should publish: the
+// stub video's sha256, over the script and tables on disk.
+async function expectedFigures(w) {
+  const { figuresText } = await import("../bin/figures.mjs");
+  const { tables } = await w.readTables(w.p.root);
+  return figuresText(validateScript(w.scriptText, tables, REPORT), tables, "demo.mp4", sha256Of(video("report")));
+}
+
+// A copy seam that records whether the figures partial existed when the
+// video's copy began, then copies.
+function recordingCopy(seen, files) {
+  return async (from, to) => {
+    seen.push(existsSync(join(files, FIGURES_PARTIAL)));
+    copyFileSync(from, to);
+  };
+}
+
+test("a report render publishes the MP4 and its figures file, which is figuresText with the stub video's sha256", async (t) => {
+  const w = await reportWorker(t);
+  assert.equal(await w.go(), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.deepEqual(published(w.p.files), [FIGURES, "demo.mp4"]);
+  assert.deepEqual(readFileSync(w.p.target), readFileSync(video("report")));
+  const text = readFileSync(join(w.p.files, FIGURES), "utf8");
+  assert.equal(text, await expectedFigures(w));
+  const file = JSON.parse(text);
+  assert.equal(file.video, "demo.mp4");
+  assert.equal(file.sha256, sha256Of(w.p.target));
+  assert.deepEqual(file.items.find((item) => item.id === "sales_growth"), {
+    id: "sales_growth",
+    label: "销售额同比增长",
+    text: "18",
+    unit: "%",
+    display: "18%",
+    source: { op: "growth", of: ["sales", "sales_ly"], operands: ["1260万元", "1068万元"] },
+  });
+  assert.equal(file.scenes.length, 6);
+  // The result keys are unchanged: the target is the MP4.
+  assert.equal(resultOf(w.p.root).target, w.p.target);
+});
+
+// Characterization: neither file is published before the render verifies.
+test("a failed report render publishes neither file: the renderer throws, and separately the verify fails", async (t) => {
+  const cases = [
+    ["render throws", async () => {
+      throw new Error("the browser closed");
+    }, ["render: the browser closed"]],
+    ["verify fails", async (args) => copyFileSync(video("silent"), args.output), null],
+  ];
+  for (const [name, render, reasons] of cases) {
+    const w = await reportWorker(t);
+    assert.equal(await w.go({ ...CANDIDATE_IO, render }), 1, name);
+    if (reasons !== null) expectFailed(w, reasons);
+    else assert.ok(resultOf(w.p.root).reasons.every((reason) => reason.startsWith("verify: ")), name);
+    assert.deepEqual(published(w.p.files), [], name);
+  }
+});
+
+// Characterization: an explainer's publish is unchanged.
+test("an explainer render publishes no figures file and leaves an existing one untouched", async (t) => {
+  const w = await worker(t);
+  assert.equal(await w.go(), 0);
+  assert.deepEqual(published(w.p.files), ["demo.mp4"]);
+  const v = await worker(t);
+  writeFileSync(join(v.p.files, FIGURES), PREVIOUS_FIGURES);
+  assert.equal(await v.go(), 0);
+  assert.deepEqual(published(v.p.files), [FIGURES, "demo.mp4"]);
+  assert.deepEqual(readFileSync(join(v.p.files, FIGURES)), PREVIOUS_FIGURES);
+});
+
+test("a report stop after the copy publishes neither file and leaves no partial", async (t) => {
+  const w = await reportWorker(t);
+  let stop = false;
+  const seen = [];
+  const copy = recordingCopy(seen, w.p.files);
+  const stopping = async (from, to) => {
+    await copy(from, to);
+    stop = true;
+  };
+  assert.equal(await w.go({ ...CANDIDATE_IO, copy: stopping, stopRequested: () => stop }), null);
+  assert.deepEqual(seen, [true], "the figures partial is written before the video's copy");
+  assert.deepEqual(published(w.p.files), []);
+  assert.equal(existsSync(join(w.p.root, ".kit", "render", "result.json")), false);
+});
+
+test("a symlinked figures target is refused with its message, and neither file is published", async (t) => {
+  const w = await reportWorker(t);
+  const elsewhere = join(w.p.base, "elsewhere.json");
+  writeFileSync(elsewhere, PREVIOUS_FIGURES);
+  const figures = join(w.p.files, FIGURES);
+  symlinkSync(elsewhere, figures);
+  assert.equal(await w.go(), 1);
+  expectFailed(w, [`publish: ${figures} is a symlink; not replaced`]);
+  assert.deepEqual(published(w.p.files), [FIGURES]);
+  assert.equal(readlinkSync(figures), elsewhere);
+  assert.deepEqual(readFileSync(elsewhere), PREVIOUS_FIGURES);
+});
+
+test("a report render replaces a previous MP4 and a figures file that names another sha256", async (t) => {
+  const w = await reportWorker(t);
+  writeFileSync(w.p.target, PREVIOUS);
+  writeFileSync(join(w.p.files, FIGURES), PREVIOUS_FIGURES);
+  assert.equal(await w.go(), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.deepEqual(published(w.p.files), [FIGURES, "demo.mp4"]);
+  assert.deepEqual(readFileSync(w.p.target), readFileSync(video("report")));
+  assert.equal(readFileSync(join(w.p.files, FIGURES), "utf8"), await expectedFigures(w));
+});
+
+test("a stale figures partial is removed at the start, for a report and an explainer, and in a report's publish", async (t) => {
+  const stale = `.demo.figures.json.${"0f".repeat(16)}.partial`;
+  const notes = ".demo.figures.json.notes.partial";
+  const p = await fixtureProject(t);
+  writeFileSync(join(p.files, stale), "half a figures file");
+  await started(t, p);
+  assert.equal(existsSync(join(p.files, stale)), false, "the explainer start left the figures partial");
+
+  const r = await reportWorker(t);
+  writeFileSync(join(r.p.files, stale), "half a figures file");
+  await started(t, r.p);
+  assert.equal(existsSync(join(r.p.files, stale)), false, "the report start left the figures partial");
+
+  const w = await reportWorker(t);
+  writeFileSync(join(w.p.files, stale), "half a figures file");
+  writeFileSync(join(w.p.files, notes), "left over");
+  assert.equal(await w.go(), 0, JSON.stringify(resultOf(w.p.root)));
+  assert.equal(existsSync(join(w.p.files, stale)), false, "the publish left the figures partial");
+  assert.equal(readFileSync(join(w.p.files, notes), "utf8"), "left over");
+});
+
+test("a report whose MP4 copy fails leaves no figures partial, and the previous files stay byte-identical", async (t) => {
+  const w = await reportWorker(t);
+  writeFileSync(w.p.target, PREVIOUS);
+  writeFileSync(join(w.p.files, FIGURES), PREVIOUS_FIGURES);
+  const seen = [];
+  const copy = async (from, to) => {
+    seen.push(existsSync(join(w.p.files, FIGURES_PARTIAL)));
+    const bytes = readFileSync(from);
+    writeFileSync(to, bytes.subarray(0, bytes.length >> 1));
+    throw new Error("ENOSPC: no space left on device, write");
+  };
+  assert.equal(await w.go({ ...CANDIDATE_IO, copy }), 1);
+  assert.deepEqual(seen, [true], "the figures partial is written before the video's copy");
+  expectFailed(w, ["publish: ENOSPC: no space left on device, write"]);
+  assert.deepEqual(published(w.p.files), [FIGURES, "demo.mp4"]);
+  assert.deepEqual(readFileSync(w.p.target), PREVIOUS);
+  assert.deepEqual(readFileSync(join(w.p.files, FIGURES)), PREVIOUS_FIGURES);
+});
+
+test("when the figures rename fails, the result is publish: <message>, the MP4 is replaced and no partial is left", async (t) => {
+  const w = await reportWorker(t);
+  writeFileSync(w.p.target, PREVIOUS);
+  const figures = join(w.p.files, FIGURES);
+  // After step 2's check: a directory at the figures target, which the
+  // rename cannot replace.
+  const copy = async (from, to) => {
+    copyFileSync(from, to);
+    mkdirSync(figures);
+    writeFileSync(join(figures, "inside"), "kept");
+  };
+  assert.equal(await w.go({ ...CANDIDATE_IO, copy }), 1);
+  const { reasons } = resultOf(w.p.root);
+  assert.equal(reasons.length, 1, JSON.stringify(reasons));
+  // The bounded reason names the figures partial; the target may be cut.
+  assert.match(reasons[0], /^publish: E[A-Z]+: /);
+  assert.ok(reasons[0].includes(FIGURES_PARTIAL), reasons[0]);
+  assert.deepEqual(readFileSync(w.p.target), readFileSync(video("report")));
+  assert.deepEqual(partials(w.p.files), []);
+  assert.equal(readFileSync(join(figures, "inside"), "utf8"), "kept");
 });

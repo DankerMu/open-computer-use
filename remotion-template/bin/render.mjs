@@ -15,15 +15,20 @@
 // .<name>.mp4.<token>.partial and renames it over the target, so the
 // target is complete or untouched. The files directory is another
 // filesystem in production, so the video is copied, never renamed, across.
+// A report also publishes <name>.figures.json (bin/figures.mjs, task 5.3),
+// written as .<name>.figures.json.<token>.partial and renamed after the
+// video, so it is published only with the video it names by sha256.
 // Imports only node: built-ins and the kit's Remotion-free modules; the
 // worker loads the real render (bin/render-video.mjs), and through it
 // Remotion, by dynamic import.
 
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { constants, copyFile, lstat, open, readFile, readdir, rename, rm, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { writeCustomIndex } from "./custom-index.mjs";
 import { explainerScenes } from "./explainer-scenes.mjs";
+import { figuresText } from "./figures.mjs";
 import { handleStopSignals, jobState, startJob, stopRequested as jobStopRequested, writeResult } from "./job.mjs";
 import { PROJECT_NAME, Refusal, explainerInputProps, lstatOrNull, notFound, tablesFor } from "./kit-io.mjs";
 import { MUSIC_DIR, buildStem, musicReasons, readLibrary } from "./music.mjs";
@@ -54,10 +59,10 @@ async function readText(root, path) {
 }
 
 // script.json, timeline.json and a report's tables as the check judged
-// them: both texts parse and validate with the tables and reportKinds, and
-// src/custom/index.ts is written again for the playback copy. Null when
-// either does not, or when the custom index is refused; a table refusal
-// propagates.
+// them, with validateScript's result: both texts parse and validate with
+// the tables and reportKinds, and src/custom/index.ts is written again for
+// the playback copy. Null when either does not, or when the custom index
+// is refused; a table refusal propagates.
 async function readProject(root, reportKinds) {
   const scriptText = await readText(root, "script.json");
   const timelineText = await readText(root, "timeline.json");
@@ -80,7 +85,7 @@ async function readProject(root, reportKinds) {
     if (thrown instanceof Refusal) return null;
     throw thrown;
   }
-  return { script, timeline, scriptText, timelineText, tables, tableBytes };
+  return { script, timeline, scriptText, timelineText, tables, tableBytes, validated };
 }
 
 // The project the last passing check vouched for, with its hash. Refuses
@@ -107,17 +112,23 @@ async function stillChecked(root, project, musicDir) {
   return again.hash === project.hash;
 }
 
-// The hidden partial copies of name's video that publish() leaves while it
-// copies: .<name>.mp4.<token>.partial.
-const stalePartial = (name) => new RegExp(`^\\.${escapeRegExp(name)}\\.mp4\\.[0-9a-f]{32}\\.partial$`);
+// The published files' suffixes: the video, and a report's figures file.
+const VIDEO_FILE = "mp4";
+const FIGURES_FILE = "figures.json";
+
+// The hidden partial copies that publish() leaves while it writes name's
+// files with these suffixes: .<name>.<suffix>.<token>.partial.
+const stalePartial = (name, suffixes) =>
+  new RegExp(`^\\.${escapeRegExp(name)}\\.(?:${suffixes.map(escapeRegExp).join("|")})\\.[0-9a-f]{32}\\.partial$`);
 
 // Under the start lock, once the check's pass still holds: the partials a
-// stopped render left in filesRoot go, as publish() sweeps them. An absent
-// filesRoot is skipped; the worker's publish reports it.
+// stopped render left in filesRoot go, as publish() sweeps them, a figures
+// partial for every preset. An absent filesRoot is skipped; the worker's
+// publish reports it.
 async function startPrecondition(root, filesRoot, reportKinds) {
   await checkedProject(root, MUSIC_DIR, reportKinds);
   try {
-    await removeStale(filesRoot, stalePartial(basename(root)));
+    await removeStale(filesRoot, stalePartial(basename(root), [VIDEO_FILE, FIGURES_FILE]));
   } catch (thrown) {
     if (!notFound(thrown)) throw thrown;
   }
@@ -200,31 +211,78 @@ async function copyPartial(source, partial) {
   }
 }
 
-// Steps 7.1–7.5: resolves to true once the partial is renamed over the
-// target, false when a stop arrived before the rename. Before the rename
-// any error removes the partial and propagates.
-async function publish({ source, filesRoot, name, token, copy, stopRequested }) {
-  await removeStale(filesRoot, stalePartial(name));
-  const target = join(filesRoot, `${name}.mp4`);
+// A report's figures partial: created exclusively, as the video's copy
+// is, written and flushed to disk.
+async function writePartial(partial, text) {
+  const handle = await open(partial, "wx");
+  try {
+    await handle.writeFile(text);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+// The hex sha256 of a file's bytes, read a mebibyte at a time.
+async function fileSha256(path) {
+  const hash = createHash("sha256");
+  const handle = await open(path, "r");
+  try {
+    const buffer = Buffer.alloc(1024 * 1024);
+    for (let read; (read = (await handle.read(buffer, 0, buffer.length, null)).bytesRead) > 0; ) hash.update(buffer.subarray(0, read));
+  } finally {
+    await handle.close();
+  }
+  return hash.digest("hex");
+}
+
+// Refuses a target that is a symlink or not a regular file.
+async function refuseTarget(target) {
   const existing = await lstatOrNull(target);
   if (existing?.isSymbolicLink()) throw new Error(`${target} is a symlink; not replaced`);
   if (existing !== null && !existing.isFile()) throw new Error(`${target} is not a regular file; not replaced`);
-  const partial = join(filesRoot, `.${name}.mp4.${token}.partial`);
+}
+
+// Steps 7.1–7.5: resolves to true once the partial is renamed over the
+// target, false when a stop arrived before the rename. Before the rename
+// any error removes the partial and propagates. figures is a report's
+// figures file text, or null for an explainer: it is written as its own
+// partial before the video's copy, goes with the video's partial on a
+// failure or a stop, and is renamed over its target after the video. A
+// failure of that last rename removes its partial and propagates; the
+// video is already published.
+async function publish({ source, filesRoot, name, token, copy, stopRequested, figures }) {
+  const suffixes = figures === null ? [VIDEO_FILE] : [VIDEO_FILE, FIGURES_FILE];
+  await removeStale(filesRoot, stalePartial(name, suffixes));
+  const targets = suffixes.map((suffix) => join(filesRoot, `${name}.${suffix}`));
+  for (const target of targets) await refuseTarget(target);
+  const partials = suffixes.map((suffix) => join(filesRoot, `.${name}.${suffix}.${token}.partial`));
+  const removePartials = () => Promise.all(partials.map((partial) => rm(partial, { force: true })));
+  const [target, figuresTarget] = targets;
+  const [partial, figuresPartial] = partials;
   const size = (await lstat(source)).size;
   try {
+    if (figures !== null) await writePartial(figuresPartial, figures);
     await copy(source, partial);
     const copied = (await lstat(partial)).size;
     if (copied !== size) throw new Error(`copied ${copied} of ${size} bytes`);
     if (stopRequested()) {
-      await rm(partial, { force: true });
+      await removePartials();
       return false;
     }
     await rename(partial, target);
-    return true;
   } catch (thrown) {
-    await rm(partial, { force: true });
+    await removePartials();
     throw thrown;
   }
+  if (figures === null) return true;
+  try {
+    await rename(figuresPartial, figuresTarget);
+  } catch (thrown) {
+    await rm(figuresPartial, { force: true });
+    throw thrown;
+  }
+  return true;
 }
 
 // The music step, for a project that names a track: the check's music
@@ -280,7 +338,10 @@ async function attempt(root, { token, filesRoot, render: renderVideo, log, copy,
   log("render: publish");
   const name = basename(root);
   try {
-    if (!(await publish({ source, filesRoot, name, token, copy, stopRequested }))) return null;
+    // A report's figures file names the video by the sha256 of the bytes
+    // rendered here, taken before the copy.
+    const figures = project.script.preset === "report" ? figuresText(project.validated, project.tables, `${name}.mp4`, await fileSha256(source)) : null;
+    if (!(await publish({ source, filesRoot, name, token, copy, stopRequested, figures }))) return null;
   } catch (thrown) {
     return { reasons: [`publish: ${messageOf(thrown)}`] };
   }
