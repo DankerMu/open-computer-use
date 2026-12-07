@@ -15,7 +15,7 @@ Every tool call starts in `/home/assistant`. Never install packages.
 ## Choose the workflow
 
 - **Science explainer (科普讲解)**: a video that explains a science topic, a concept or how something works. Follow "Science explainers" below.
-- **Work report (工作汇报)**: a video that reports work results, figures or progress from the user's material. Read `/mnt/skills/public/remotion/report-kit.md` and follow its steps, starting with its material checklist.
+- **Work report (工作汇报)**: a video that reports work results, figures or progress, also when the user has not given the material yet. Read `/mnt/skills/public/remotion/report-kit.md` and follow its steps, starting with its material checklist.
 - **Every other video** (course, promo and anything else): read `/mnt/skills/public/remotion/free-form.md` and follow it. Do not use the kit for these.
 
 ## Science explainers
