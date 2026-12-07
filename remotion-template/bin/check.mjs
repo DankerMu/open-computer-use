@@ -22,9 +22,10 @@ export async function check(ctx) {
 }
 
 // The worker: every stage, then the result, which carries the pass's hash,
-// sheet and tiles when it passed. A thrown system error (EACCES, a module
-// that cannot load, ...) is the one reason `check: <message>`; anything else
-// is a bug, which ends the worker without a result.
+// sheet and tiles, and a report's report (its derived-item listing), when it
+// passed. A thrown system error (EACCES, a module that cannot load, ...) is
+// the one reason `check: <message>`; anything else is a bug, which ends the
+// worker without a result.
 // No deadline (#897): kit status shows a hung check, and kill -KILL -<pid> ends its group.
 async function worker(token) {
   handleStopSignals();

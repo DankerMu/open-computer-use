@@ -1255,3 +1255,50 @@ test("schemaRule: a target-progress whose actual and target differ in unit fails
     script: null,
   });
 });
+
+// --- task 5.2 of the report kit: the report listing in the pass (issue #972) --------
+
+// The report fixture with a second derived item, sales_diff = diff(sales,
+// sales_ly), written under the root, runs to a pass with the stub probe and
+// sheet. The pass gains report: {derived}, the derived items in data order
+// with their operands' display text: 1260 − 1068 = 192万元, and 18% as
+// tests/report-data.test.mjs's derivedLines case states it. The tiles are
+// the hook, chapter 1's and chapter 2's key-numbers and the summary
+// (candidates round(i × 4 / 3) of five), each one frame before its
+// 15-frame transition out: the fixture header's scenes end at 325, 827,
+// 1614 and 1874.
+test("runChecks: a report's pass carries its derived-item listing", async (t) => {
+  const { projectHash } = await import("../bin/project-hash.mjs");
+  const raw = reportScript((r) => r.data.push({ id: "sales_diff", label: "销售额同比增加", unit: "万元", derive: { op: "diff", of: ["sales", "sales_ly"] } }));
+  const files = reportFiles(raw);
+  const bytes = Object.fromEntries([...files].filter(([path]) => path.startsWith("data/")));
+  const root = customRoot(t);
+  writeFiles(root, files);
+  const { probe } = stubProbe();
+  const { sheet, calls } = stubSheet();
+  const result = await runChecks(root, {
+    reportKinds: REPORT_CANDIDATES,
+    probe,
+    sheet,
+    files: { ...stubFiles(files), tables: async () => ({ tables: TABLES, bytes }) },
+  });
+  assert.deepEqual(result.reasons, []);
+  const playback = reportPlayback(raw);
+  const texts = { scriptText: readFileSync(join(root, "script.json"), "utf8"), timelineText: readFileSync(join(root, "timeline.json"), "utf8") };
+  const { hash } = await projectHash(root, { script: playback, timeline: reportTimeline(playback), ...texts });
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  const tiles = [
+    { where: "hook", frame: 309 },
+    { where: "chapter 1 业绩, scene 1 (key-number)", frame: 811 },
+    { where: "chapter 2 区域, scene 1 (key-number)", frame: 1598 },
+    { where: "summary", frame: 1858 },
+  ];
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].tiles, tiles);
+  assert.deepEqual(result.pass, {
+    hash,
+    sheet: ".kit/check/contact.png",
+    tiles,
+    report: { derived: ["sales_growth = growth(1260万元, 1068万元) = 18%", "sales_diff = diff(1260万元, 1068万元) = 192万元"] },
+  });
+});

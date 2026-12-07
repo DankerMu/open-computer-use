@@ -246,8 +246,9 @@ function bounded(reason) {
 
 // Writes result.json with at most MAX_REASONS bounded reasons, followed by
 // `… and <n> more` when there are others, then count (every reason) and
-// extra's fields (a passed check's hash, sheet and tiles). Writes nothing
-// once a stop signal arrived; returns whether it wrote.
+// extra's fields (a passed check's hash, sheet and tiles, and a report's
+// report). Writes nothing once a stop signal arrived; returns whether it
+// wrote.
 export async function writeResult(root, name, token, outcome, reasons, extra = {}) {
   if (stopping) return false;
   const shown = reasons.slice(0, MAX_REASONS).map(bounded);
