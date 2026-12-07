@@ -112,6 +112,7 @@ A figure displays its number text followed by its unit, as supplied: never resca
 - In narration and in every on-screen text field, write each figure as `{<id>}`. It expands to the item's display, number and unit: `销售额{sales}` reads `销售额1260万元`. Do not write the unit again after it.
 - Every length limit, the 16-character block included, counts the expanded text.
 - The only digits allowed bare are the period tokens: a four-digit year followed by `年` or `年度` (`2026年`), a one- or two-digit month followed by `月` or `月份` (`9月`), `Q1` to `Q4`, `H1`, `H2`, and `第1季度` to `第4季度`. Labels shown as written from an imported table are also allowed: its header and row labels that hold a letter or a Chinese character. Any other digit fails `kit check`; the reason names the item whose display matches it, if there is one.
+- Dates and ordinals follow the same rule. Write a year as `2026年`, not `2026`, and a day or an ordinal in Chinese numerals, as in `九月十五日` and `第一步`. Do not add a data item for them: a data item is a figure from the material, with its quote. Never write a quantity in Chinese numerals to avoid a placeholder.
 - Put words or punctuation between a placeholder and another figure, and write `{` and `}` only in placeholders.
 
 ### A share's parts
