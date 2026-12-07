@@ -123,7 +123,20 @@ test("placeholderIds gives the ids in order with repeats, and [] for text withou
   assert.deepEqual(placeholderIds(""), []);
 });
 
-test("a placeholder in a named item's raw label joins the scene's items after its figure fields", async () => {
+test("a placeholder in a named item's raw label joins the scene's items after its figure fields, and the item lists its expanded label", async () => {
   const { file } = await figuresOf(batchBScript((raw) => (raw.data.find((item) => item.id === "q3_plan").label = "计划{sales}")));
   assert.deepEqual(sceneOf(file, "target-progress").items, ["q3_done", "q3_plan", "sales"]);
+  const plan = file.items.find((item) => item.id === "q3_plan");
+  assert.equal(plan.label, "计划1260万元");
+});
+
+test("a scene's items: its figure fields, then its content text's placeholders, then its narration's, each once", async () => {
+  const { file } = await figuresOf(
+    batchBScript((raw) => {
+      const share = raw.chapters[1].scenes[1];
+      share.content.title = "区域{sales_ly}";
+      share.narration = [["华东{east}", "增长{sales_growth}"]];
+    }),
+  );
+  assert.deepEqual(sceneOf(file, "share").items, ["sales", "east", "south", "north", "sales_ly", "sales_growth"]);
 });
