@@ -236,7 +236,7 @@ python3 deploy/eval/material_check.py <run dir> [--requests <path>] [--fixtures 
 ```
 
 - `--requests` and `--fixtures` default to this checkout's `requests.json` and `fixtures/`. Attachment cells come only from this checkout's `remotion-template/bin/read_table.py`, run under `-I` by the same Python. The script parses no table and writes no file.
-- It checks the `mp4` entries with `valid` true. Each one's figures file is `<name>.figures.json` beside it. A video without one is reported with status `no figures file`, and counts as unmatched. A figures file the manifest does not list is checked and reported with `"listed": false`.
+- It checks the `mp4` entries with `valid` true. Each one's figures file is `<name>.figures.json` beside it. A video without one is reported with status `no figures file`, and counts as unmatched. `listed` says whether the manifest's `figures` lists the file, whether or not the file is present. A figures file the manifest does not list is still checked.
 - A figure is `matched` by the first rule that holds:
   - `derivation`: an item computed by the kit (`source` holds `op`), or a target-progress percent. Its operands are checked as items of their own.
   - `request`: the item's number text and unit occur in the request's prompt, by the kit's quote rule. The prompt's format and default-ignorable characters are deleted and its thousands separators removed. `一半` matches `50%`.
@@ -248,16 +248,16 @@ python3 deploy/eval/material_check.py <run dir> [--requests <path>] [--fixtures 
 - stdout is one JSON object with the per-video `results` (`figure`, `where`, `match`, `status`), the `unmatched` and `review` counts and the `flags`. stderr has one line per video: `<video>: <m> matched, <r> review, <u> unmatched, <f> flagged`.
 - It exits 0 when no video has an unmatched figure or a missing figures file, and 1 otherwise. Review figures and flags do not change it; they are decided by hand.
 - A fault in any input is a refusal: one line `material check: <reason>` on stderr, nothing on stdout, exit 2. The checks, in order:
-  1. the manifest and its fields;
+  1. the manifest and its fields, naming every missing or wrong field;
   2. at least one valid MP4;
   3. a listed figures file's sha256;
-  4. the figures file's shape;
+  4. the figures file's shape, including the kit's item invariants: item ids, units, operations, operand counts, and no derivation that depends on itself;
   5. its `sha256` against its MP4's;
   6. the request entry;
   7. each attachment's manifest entry and its file's sha256 against the uploaded bytes;
   8. the reader's result.
 
-  An unexpected error is also exit 2, as `material check: internal error: <class>: <message>`.
+  An unexpected error is also exit 2, as `material check: internal error: <class>: <message>`. So is a failed write to stdout or stderr, such as a closed stdout or a broken pipe. Text the output cannot encode, such as a lone surrogate, is written as a backslash escape.
 
 ## Cleanup
 

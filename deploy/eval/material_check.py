@@ -72,6 +72,12 @@ FLAG = re.compile("|".join((
     "一半|过半|大半|近半|半数|减半",
 )))
 
+# The kit's item invariants (remotion-template/bin/report-data.mjs): ITEM_ID, OPS, OF_LIMIT and
+# UNIT, which a figures file from the model-writable outputs directory must still hold.
+ITEM_ID = re.compile(r"[a-z][a-z0-9_]{0,31}")
+OPS = ("sum", "diff", "product", "ratio", "growth", "pp-diff")
+OF_LIMIT = 50
+UNIT_START = ".．+−±"
 SOURCE_KEYS = ({"quote"}, {"table", "row", "column"}, {"op", "of", "operands"})
 CELL_KEYS = {"table", "row", "column", "display"}
 PROGRESS_KEYS = {"actual", "target", "display"}
@@ -107,14 +113,16 @@ def read_manifest(run_dir: Path) -> dict:
     manifest = load_json(run_dir / "manifest.json", "manifest.json")
     if not isinstance(manifest, dict):
         raise Refusal("manifest.json is not an object")
+    faults = []
     for key, kind, noun in (("request_id", str, "a string"), ("mp4", list, "a list"),
                             ("figures", list, "a list"), ("attachments", list, "a list")):
         if key not in manifest:
-            raise Refusal(f"manifest.json: {key} is missing")
-        if not isinstance(manifest[key], kind):
-            raise Refusal(f"manifest.json: {key} is not {noun}")
+            faults.append(f"{key} is missing")
+        elif not isinstance(manifest[key], kind):
+            faults.append(f"{key} is not {noun}")
+    if faults:
+        raise Refusal(f"manifest.json: {'; '.join(faults)}")
     return manifest
-
 
 def valid_videos(manifest: dict, run_dir: Path) -> list:
     """(name, sha256) of each mp4 entry with valid true, in manifest order."""
@@ -145,102 +153,155 @@ def listed_figures(manifest: dict) -> dict:
     return listed
 
 
-def check_shape(file, name: str, video: str) -> dict:
-    """The figures file's items by id; raises a Refusal naming the first fault and its path."""
+class Shape:
+    """The shape check of one figures file; each check raises a Refusal naming the first fault and
+    its path."""
 
-    def fault(path: str, problem: str) -> Refusal:
-        return Refusal(f"{name}: {path}: {problem}")
+    def __init__(self, name: str):
+        self.name = name
 
-    def strings(value, path: str):
+    def fault(self, path: str, problem: str) -> Refusal:
+        return Refusal(f"{self.name}: {path}: {problem}")
+
+    def strings(self, value, path: str):
         if not isinstance(value, list):
-            raise fault(path, "is not a list")
+            raise self.fault(path, "is not a list")
         for i, entry in enumerate(value):
             if not isinstance(entry, str):
-                raise fault(f"{path}[{i}]", "is not a string")
+                raise self.fault(f"{path}[{i}]", "is not a string")
 
-    if not isinstance(file, dict):
-        raise Refusal(f"{name}: is not an object")
-    if type(file.get("version")) is not int or file["version"] != 1:
-        raise fault("version", "is not 1")
-    if file.get("video") != video:
-        raise fault("video", f"is not {video}")
-    if not isinstance(file.get("sha256"), str):
-        raise fault("sha256", "is not a string")
-    for key in ("items", "scenes"):
-        if not isinstance(file.get(key), list):
-            raise fault(key, "is not a list")
+    def check(self, file, video: str) -> dict:
+        """The file's items by id."""
+        if not isinstance(file, dict):
+            raise Refusal(f"{self.name}: is not an object")
+        if type(file.get("version")) is not int or file["version"] != 1:
+            raise self.fault("version", "is not 1")
+        if file.get("video") != video:
+            raise self.fault("video", f"is not {video}")
+        if not isinstance(file.get("sha256"), str):
+            raise self.fault("sha256", "is not a string")
+        for key in ("items", "scenes"):
+            if not isinstance(file.get(key), list):
+                raise self.fault(key, "is not a list")
+        items = {}
+        for i, entry in enumerate(file["items"]):
+            self.item(entry, f"items[{i}]", items)
+            items[entry["id"]] = entry
+        self.derivations(file["items"], items)
+        for k, scene in enumerate(file["scenes"]):
+            self.scene(scene, f"scenes[{k}]", items)
+        return items
 
-    items = {}
-    for i, entry in enumerate(file["items"]):
-        at = f"items[{i}]"
+    def item(self, entry, at: str, items: dict):
         if not isinstance(entry, dict):
-            raise fault(at, "is not an object")
+            raise self.fault(at, "is not an object")
         for key in ("id", "label", "text", "unit", "display"):
             if not isinstance(entry.get(key), str):
-                raise fault(f"{at}.{key}", "is not a string")
+                raise self.fault(f"{at}.{key}", "is not a string")
+        if ITEM_ID.fullmatch(entry["id"]) is None:
+            raise self.fault(f"{at}.id", "is not a kit item id")
         if entry["id"] in items:
-            raise fault(f"{at}.id", f"repeats {entry['id']}")
+            raise self.fault(f"{at}.id", f"repeats {entry['id']}")
         if DECIMAL.fullmatch(entry["text"]) is None:
-            raise fault(f"{at}.text", "is not a decimal")
+            raise self.fault(f"{at}.text", "is not a decimal")
+        problem = unit_problem(entry["unit"])
+        if problem:
+            raise self.fault(f"{at}.unit", problem)
         if entry["display"] != entry["text"] + entry["unit"]:
-            raise fault(f"{at}.display", "is not text + unit")
+            raise self.fault(f"{at}.display", "is not text + unit")
         source = entry.get("source")
         if not isinstance(source, dict) or set(source) not in SOURCE_KEYS:
-            raise fault(f"{at}.source", "is not {quote}, {table, row, column} or {op, of, operands}")
-        if "op" in source:
-            if not isinstance(source["op"], str):
-                raise fault(f"{at}.source.op", "is not a string")
-            strings(source["of"], f"{at}.source.of")
-            strings(source["operands"], f"{at}.source.operands")
-            if len(source["of"]) != len(source["operands"]):
-                raise fault(f"{at}.source.operands", "does not have one entry per entry of of")
-        else:
+            raise self.fault(f"{at}.source", "is not {quote}, {table, row, column} or {op, of, operands}")
+        if "op" not in source:
             for key in source:
                 if not isinstance(source[key], str):
-                    raise fault(f"{at}.source.{key}", "is not a string")
-        items[entry["id"]] = entry
-    for i, entry in enumerate(file["items"]):
-        source = entry["source"]
-        for j, (id_, operand) in enumerate(zip(source.get("of", []), source.get("operands", []))):
-            if id_ not in items:
-                raise fault(f"items[{i}].source.of[{j}]", "names no item")
-            if operand != items[id_]["display"]:
-                raise fault(f"items[{i}].source.operands[{j}]", f"is not the display of {id_}")
+                    raise self.fault(f"{at}.source.{key}", "is not a string")
+            return
+        if source["op"] not in OPS:
+            raise self.fault(f"{at}.source.op", f"is not one of {', '.join(OPS)}")
+        self.strings(source["of"], f"{at}.source.of")
+        self.strings(source["operands"], f"{at}.source.operands")
+        count = len(source["of"])
+        if count > OF_LIMIT or (count < 2 if source["op"] == "sum" else count != 2):
+            takes = f"2 to {OF_LIMIT}" if source["op"] == "sum" else "exactly 2"
+            raise self.fault(f"{at}.source.of", f"has {count} items; {source['op']} takes {takes}")
+        if len(source["operands"]) != count:
+            raise self.fault(f"{at}.source.operands", "does not have one entry per entry of of")
 
-    for k, scene in enumerate(file["scenes"]):
-        at = f"scenes[{k}]"
+    def derivations(self, entries: list, items: dict):
+        """Every operand names another item with that display, and no derivation depends on itself."""
+        index = {}
+        for i, entry in enumerate(entries):
+            source = entry["source"]
+            if "op" not in source:
+                continue
+            index[entry["id"]] = i
+            for j, (id_, operand) in enumerate(zip(source["of"], source["operands"])):
+                if id_ not in items:
+                    raise self.fault(f"items[{i}].source.of[{j}]", "names no item")
+                if id_ == entry["id"]:
+                    raise self.fault(f"items[{i}].source.of[{j}]", "names the item itself")
+                if operand != items[id_]["display"]:
+                    raise self.fault(f"items[{i}].source.operands[{j}]", f"is not the display of {id_}")
+        # Kahn's algorithm over the derivation edges: what never resolves lies on or behind a cycle.
+        waiting = {id_: {o for o in items[id_]["source"]["of"] if o in index} for id_ in index}
+        ready = [id_ for id_, needs in waiting.items() if not needs]
+        while ready:
+            done = ready.pop()
+            del waiting[done]
+            for id_, needs in waiting.items():
+                if done in needs:
+                    needs.discard(done)
+                    if not needs:
+                        ready.append(id_)
+        if waiting:
+            first = min(waiting, key=index.get)
+            raise self.fault(f"items[{index[first]}].source.of", "depends on itself through a cycle")
+
+    def scene(self, scene, at: str, items: dict):
         if not isinstance(scene, dict):
-            raise fault(at, "is not an object")
+            raise self.fault(at, "is not an object")
         for key in ("where", "kind"):
             if not isinstance(scene.get(key), str):
-                raise fault(f"{at}.{key}", "is not a string")
+                raise self.fault(f"{at}.{key}", "is not a string")
         if not isinstance(scene.get("narration"), list):
-            raise fault(f"{at}.narration", "is not a list")
+            raise self.fault(f"{at}.narration", "is not a list")
         for s, sentence in enumerate(scene["narration"]):
-            strings(sentence, f"{at}.narration[{s}]")
-        strings(scene.get("items"), f"{at}.items")
+            self.strings(sentence, f"{at}.narration[{s}]")
+        self.strings(scene.get("items"), f"{at}.items")
         for j, id_ in enumerate(scene["items"]):
             if id_ not in items:
-                raise fault(f"{at}.items[{j}]", "names no item")
+                raise self.fault(f"{at}.items[{j}]", "names no item")
         if not isinstance(scene.get("cells"), list):
-            raise fault(f"{at}.cells", "is not a list")
+            raise self.fault(f"{at}.cells", "is not a list")
         for j, entry in enumerate(scene["cells"]):
             if not isinstance(entry, dict) or set(entry) != CELL_KEYS \
                     or not all(isinstance(value, str) for value in entry.values()):
-                raise fault(f"{at}.cells[{j}]", "is not {table, row, column, display} of strings")
+                raise self.fault(f"{at}.cells[{j}]", "is not {table, row, column, display} of strings")
         if "progress" not in scene:
-            raise fault(f"{at}.progress", "is missing")
+            raise self.fault(f"{at}.progress", "is missing")
         progress = scene["progress"]
-        if progress is not None:
-            if not isinstance(progress, dict) or set(progress) != PROGRESS_KEYS:
-                raise fault(f"{at}.progress", "is not null or {actual, target, display}")
-            for key in ("actual", "target"):
-                if not isinstance(progress[key], str) or progress[key] not in items:
-                    raise fault(f"{at}.progress.{key}", "names no item")
-            if not isinstance(progress["display"], str):
-                raise fault(f"{at}.progress.display", "is not a string")
-    return items
+        if progress is None:
+            return
+        if not isinstance(progress, dict) or set(progress) != PROGRESS_KEYS:
+            raise self.fault(f"{at}.progress", "is not null or {actual, target, display}")
+        for key in ("actual", "target"):
+            if not isinstance(progress[key], str) or progress[key] not in items:
+                raise self.fault(f"{at}.progress.{key}", "names no item")
+        if not isinstance(progress["display"], str):
+            raise self.fault(f"{at}.progress.display", "is not a string")
 
+
+def unit_problem(unit: str) -> str | None:
+    """The kit's UNIT rule: no leading space, point or sign, and no number, control, format,
+    private-use, surrogate or default-ignorable character."""
+    if unit and (unit[0].isspace() or unit[0] in UNIT_START or unicodedata.category(unit[0]) == "Pd"):
+        return "starts with a space, a point or a sign"
+    for ch in unit:
+        category = unicodedata.category(ch)
+        if category[0] == "N" or category in ("Cc", "Cf", "Co", "Cs") or ignorable(ch):
+            return "holds a number, control, format, private-use, surrogate or default-ignorable character"
+    return None
 
 def read_request(path: Path, request_id: str) -> tuple:
     """The request's prompt and attachment names."""
@@ -466,7 +527,7 @@ def material_check(run_dir: Path, requests_path: Path, fixtures: Path) -> tuple:
         try:
             raw = (run_dir / name).read_bytes()
         except FileNotFoundError:
-            files.append((video, name, None, None, False))
+            files.append((video, name, None, None, name in listed))
             continue
         except OSError as error:
             raise Refusal(f"{name} cannot be read: {error.strerror or error}") from None
@@ -476,7 +537,7 @@ def material_check(run_dir: Path, requests_path: Path, fixtures: Path) -> tuple:
             file = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as error:
             raise Refusal(f"{name}: does not parse: {error}") from None
-        items = check_shape(file, name, video)
+        items = Shape(name).check(file, video)
         if file["sha256"] != video_sha:
             raise Refusal(f"{name}: sha256 differs from {video} in the manifest")
         files.append((video, name, file, items, name in listed))
@@ -502,25 +563,50 @@ def material_check(run_dir: Path, requests_path: Path, fixtures: Path) -> tuple:
     return report, lines, 1 if any(r["unmatched"] for r in reports) else 0
 
 
+def write(stream, text: str):
+    """Writes text to a standard stream as UTF-8; a lone surrogate is written escaped."""
+    if stream is None:
+        raise OSError("the stream is closed")
+    stream.buffer.write(text.encode("utf-8", "backslashreplace"))
+    stream.buffer.flush()
+
+
+def discard(stream):
+    """Points a standard stream at /dev/null, so that what a failed write left in its buffer cannot
+    fail again at exit and turn exit 2 into exit 120."""
+    try:
+        null = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(null, stream.fileno())
+        os.close(null)
+    except (OSError, ValueError, AttributeError):
+        # None, closed or without a descriptor: such a stream has nothing left to flush.
+        pass
+
+
 def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description="Material check of one report run directory (task 7.1).")
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--requests", type=Path, default=REQUESTS_PATH)
     parser.add_argument("--fixtures", type=Path, default=FIXTURES_PATH)
     args = parser.parse_args(argv)
+    # Exit 1 means only an unmatched figure or a missing figures file: every other end, a failed
+    # write included, is exit 2.
     try:
         report, lines, code = material_check(args.run_dir, args.requests, args.fixtures)
+        write(sys.stdout, json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+        write(sys.stderr, "".join(f"{line}\n" for line in lines))
+        return code
     except Refusal as refusal:
-        sys.stderr.buffer.write(f"material check: {refusal}\n".encode("utf-8"))
-        return 2
+        reason = str(refusal)
     except Exception as error:  # noqa: BLE001 - exit 1 must always mean an unmatched figure
-        sys.stderr.buffer.write(f"material check: internal error: {type(error).__name__}: {error}\n".encode("utf-8"))
-        return 2
-    sys.stdout.buffer.write((json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8"))
-    sys.stdout.buffer.flush()
-    sys.stderr.buffer.write("".join(f"{line}\n" for line in lines).encode("utf-8"))
-    return code
-
+        reason = f"internal error: {type(error).__name__}: {error}"
+    # A refusal leaves stdout empty; a report half written to it is dropped.
+    discard(sys.stdout)
+    try:
+        write(sys.stderr, f"material check: {reason}\n")
+    except Exception:  # noqa: BLE001 - stderr itself failed; exit 2 still reports the refusal
+        discard(sys.stderr)
+    return 2
 
 if __name__ == "__main__":
     sys.exit(main())

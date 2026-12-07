@@ -92,22 +92,26 @@ class Case:
         stem = name.removesuffix(".mp4")
         if raw is None:
             file = dict(file, video=name, sha256=binding if binding is not None else mp4_sha)
-            raw = (json.dumps(file, ensure_ascii=False, indent=2) + "\n").encode()
+            # ASCII JSON, so a lone surrogate is written as an escape.
+            raw = (json.dumps(file, indent=2) + "\n").encode()
         figures_name = f"{stem}.figures.json"
         (self.run_dir / figures_name).write_bytes(raw)
         if listed:
             self.manifest["figures"].append({"name": figures_name, "size": len(raw),
                                              "sha256": listed_sha if listed_sha is not None else sha256(raw)})
 
-    def run(self, *extra: str, manifest_raw: bytes | None = None, env: dict | None = None):
+    def run(self, *extra: str, manifest_raw: bytes | None = None, env: dict | None = None, prefix=(),
+            **streams):
+        """Runs the script; streams replaces the captured stdout and stderr, prefix comes before it."""
         (self.run_dir / "manifest.json").write_bytes(
-            manifest_raw if manifest_raw is not None else json.dumps(self.manifest, ensure_ascii=False).encode())
+            manifest_raw if manifest_raw is not None else json.dumps(self.manifest).encode())
         args = [sys.executable, str(SCRIPT), str(self.run_dir)]
         if not self.use_defaults:
             self.requests.write_text(json.dumps({"version": 1, "requests": [self.request]}, ensure_ascii=False))
             args += ["--requests", str(self.requests), "--fixtures", str(self.fixtures)]
-        return subprocess.run([*args, *extra], capture_output=True, text=True, encoding="utf-8",
-                              env={**os.environ, **(env or {})}, check=False)
+        streams = streams or {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+        return subprocess.run([*prefix, *args, *extra], text=True, encoding="utf-8",
+                              env={**os.environ, **(env or {})}, check=False, **streams)
 
 
 def real_request(request_id: str) -> dict:
@@ -249,6 +253,13 @@ class Refusals(Base):
         case.manifest["request_id"] = 7
         self.refused(case.run(), "manifest.json: request_id is not a string")
 
+    def test_manifest_names_every_bad_field(self):
+        case = self.case()
+        del case.manifest["request_id"]
+        del case.manifest["figures"]
+        case.manifest["mp4"] = {}
+        self.refused(case.run(), "manifest.json: request_id is missing; mp4 is not a list; figures is missing")
+
     def test_no_valid_mp4(self):
         case = self.case()
         case.video("r.mp4", plain_figures(), valid=False)
@@ -343,6 +354,100 @@ class Refusals(Base):
         self.refused(case.run(env={"MATERIAL_CHECK_READER": str(missing)}), "the table reader failed: ", prefix=True)
 
 
+def with_item(extra: dict) -> dict:
+    """plain_figures() with one more item after sales."""
+    file = plain_figures()
+    file["items"].append(extra)
+    return file
+
+
+SALES = item("sales", "1260", "万元", quote("销售额1260万元"))
+
+
+class KitInvariants(Base):
+    """A figures file must hold the kit's item invariants (remotion-template/bin/report-data.mjs)."""
+
+    def refuses(self, file: dict, reason: str):
+        case = Case(self, "三季度完成销售额1260万元。")
+        case.video("r.mp4", file)
+        self.refused(case.run(), f"r.figures.json: {reason}")
+
+    def test_id_not_kit_id(self):
+        self.refuses(with_item(item("Growth", "18", "%", quote("增长18%"))), "items[1].id: is not a kit item id")
+
+    def test_unit_with_digit(self):
+        self.refuses(with_item(item("n", "12", "6", quote("126"))),
+                     "items[1].unit: holds a number, control, format, private-use, surrogate or default-ignorable "
+                     "character")
+
+    def test_unit_starting_with_space(self):
+        self.refuses(with_item(item("n", "12", " 元", quote("12 元"))),
+                     "items[1].unit: starts with a space, a point or a sign")
+
+    def test_unknown_op(self):
+        self.refuses(with_item(item("g", "18", "%", {"op": "mean", "of": ["sales", "sales"],
+                                                     "operands": ["1260万元", "1260万元"]})),
+                     "items[1].source.op: is not one of sum, diff, product, ratio, growth, pp-diff")
+
+    def test_empty_of(self):
+        self.refuses(with_item(item("total", "0", "万元", {"op": "sum", "of": [], "operands": []})),
+                     "items[1].source.of: has 0 items; sum takes 2 to 50")
+
+    def test_three_operands_for_growth(self):
+        self.refuses(with_item(item("g", "18", "%", derive("growth", SALES, SALES, SALES))),
+                     "items[1].source.of: has 3 items; growth takes exactly 2")
+
+    def test_self_reference(self):
+        self.refuses(with_item(item("g", "18", "%", {"op": "growth", "of": ["g", "sales"],
+                                                     "operands": ["18%", "1260万元"]})),
+                     "items[1].source.of[0]: names the item itself")
+
+    def test_cycle(self):
+        x_source = {"op": "growth", "of": ["y", "sales"], "operands": ["2%", "1260万元"]}
+        y_source = {"op": "growth", "of": ["x", "sales"], "operands": ["1%", "1260万元"]}
+        file = with_item(item("x", "1", "%", x_source))
+        file["items"].append(item("y", "2", "%", y_source))
+        self.refuses(file, "items[1].source.of: depends on itself through a cycle")
+
+
+CLOSE_STDOUT = "import os, sys; os.close(1); os.execv(sys.argv[1], sys.argv[1:])"
+
+
+class ExitCodes(Base):
+    """Exit 1 means only an unmatched figure or a missing figures file."""
+
+    def passing(self) -> Case:
+        case = Case(self, "三季度完成销售额1260万元。")
+        case.video("r.mp4", plain_figures())
+        return case
+
+    def test_lone_surrogate_item_id(self):
+        case = Case(self, "三季度完成销售额1260万元。")
+        case.video("r.mp4", with_item(item("\ud800", "1260", "万元", quote("1260万元"))))
+        self.refused(case.run(), "r.figures.json: items[1].id: is not a kit item id")
+
+    def test_lone_surrogate_request_id(self):
+        case = self.passing()
+        case.manifest["request_id"] = "\ud800"
+        self.refused(case.run(), f"request \\ud800 is not in {case.requests}")
+
+    def test_stdout_closed(self):
+        result = self.passing().run(prefix=[sys.executable, "-c", CLOSE_STDOUT], stderr=subprocess.PIPE)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stderr, "material check: internal error: OSError: the stream is closed\n")
+
+    def test_stdout_broken_pipe(self):
+        read_end, write_end = os.pipe()
+        os.close(read_end)
+        try:
+            result = self.passing().run(stdout=write_end, stderr=subprocess.PIPE)
+        finally:
+            os.close(write_end)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stderr.splitlines(), ["material check: internal error: BrokenPipeError: "
+                                                      "[Errno 32] Broken pipe"])
+
+
 class Coverage(Base):
     def test_video_without_figures_file(self):
         case = Case(self, "三季度完成销售额1260万元。")
@@ -354,6 +459,7 @@ class Coverage(Base):
         self.assertEqual((a["video"], a["figures"], [r["status"] for r in a["results"]]),
                          ("a.mp4", "a.figures.json", ["matched"]))
         self.assertEqual((b["video"], b["figures"]), ("b.mp4", None))
+        self.assertFalse(b["listed"])
         self.assertEqual([r["status"] for r in b["results"]], ["no figures file"])
         self.assertEqual(b["unmatched"], 1)
         self.assertEqual(result.stderr.splitlines(), ["a.mp4: 1 matched, 0 review, 0 unmatched, 0 flagged",
@@ -364,6 +470,15 @@ class Coverage(Base):
         case.video("r.mp4", plain_figures(), listed=False)
         report = self.report(case.run(), 0)
         self.assertEqual((report["videos"][0]["figures"], report["videos"][0]["listed"]), ("r.figures.json", False))
+
+    def test_listed_figures_file_absent(self):
+        case = Case(self, "三季度完成销售额1260万元。")
+        case.video("r.mp4", plain_figures())
+        (case.run_dir / "r.figures.json").unlink()
+        report = self.report(case.run(), 1)
+        [video] = report["videos"]
+        self.assertEqual((video["figures"], video["listed"], [r["status"] for r in video["results"]]),
+                         (None, True, ["no figures file"]))
 
     def test_two_figures_files_reported_separately(self):
         case = Case(self, "三季度完成销售额1260万元。")
@@ -417,6 +532,31 @@ class RequestRule(Base):
     def test_unit_prefix(self):
         self.check("完成销售额1260万元。", "1260", "万", "request")
 
+    def test_format_character_outside_default_ignorable(self):
+        # U+0600 ARABIC NUMBER SIGN is Cf and not default-ignorable, so only the Cf deletion removes it.
+        self.check("完成销售额12\u060060万元。", "1260", "万元", "request")
+
+    def test_sign_before(self):
+        self.check("利润率为-5%。", "5", "%", None)
+
+    def test_point_before(self):
+        self.check("占比为0.5%。", "5", "%", None)
+
+    def test_grouping_after_digit_before(self):
+        self.check("完成销售额1 260万元。", "260", "万元", None)
+
+    def test_year_range(self):
+        self.check("2025-2026年的计划。", "2026", "年", None)
+
+    def test_empty_unit_before_point_and_digit(self):
+        self.check("合格率为97.2。", "97", "", None)
+
+    def test_empty_unit_before_percent_sign(self):
+        self.check("同比增长50%。", "50", "", None)
+
+    def test_empty_unit_before_space_and_digit(self):
+        self.check("编号为18 5。", "18", "", None)
+
 
 def csv_bytes(header: str, row: str) -> bytes:
     return f"区域,{header}\n华东,{row}\n".encode()
@@ -452,6 +592,15 @@ class CellRule(Base):
 
     def test_empty_unit_against_no_unit_header(self):
         self.check("门店数", "36", "36", "", "matched", 0)
+
+    def test_ascii_parenthesis_header(self):
+        self.check("销售额(万元)", "866", "866", "万元", "matched", 0)
+
+    def test_prefix_before_magnitude_in_header_unit(self):
+        self.check("销售额（万亿元）", "866", "866", "万", "unmatched", 1)
+
+    def test_no_unit_against_header_unit(self):
+        self.check("销售额（万元）", "866", "866", "", "unmatched", 1)
 
     def test_scene_cell_at_row_and_column_of_no_attachment(self):
         case = Case(self, "请根据附件做汇报。")
