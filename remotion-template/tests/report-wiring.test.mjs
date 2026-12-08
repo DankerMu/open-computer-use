@@ -339,6 +339,22 @@ test("kit timeline after a changed value asks for exactly the new stems of the c
   );
 });
 
+// Issue #1012: the trend over monthly draws its row labels, so a line
+// break in one is refused before any stem is read.
+test("kit timeline refuses a report whose trend draws a table row label holding a line break, naming its path", async (t) => {
+  const monthly = structuredClone(TABLES.monthly);
+  monthly.rows[1].label = "8\n月";
+  const root = reportProject(t, reportScript(), { ...TABLES, monthly });
+  voiceFiles(root, blockStems(reportPlayback()).map((entry) => entry.stem));
+  assert.deepEqual(await kit(["timeline"], root, CANDIDATE_IO), {
+    code: 1,
+    out: "",
+    err:
+      "kit timeline: script.json is invalid\n" +
+      "  chapter 1 业绩, scene 2 (trend): content.series[1] label 8\\n月 holds a control character (limit no control characters)\n",
+  });
+});
+
 // --- the explainer keeps its stems (acceptance 3) ---------------------------------------------
 
 // An explainer project at root holding script.json only.

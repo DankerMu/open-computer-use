@@ -127,6 +127,8 @@ A series is a list of item ids or `{table, column, rows?}`; without `rows`, it t
 
 In a `table` scene, every header, row label and cell shows in at most 12 characters with 1 column, 10 with 2 and 7 with 3.
 
+A table string that a `table` scene or a series shows must not hold a line break, tab or other control character. To fix one, edit the cell in the source file, then run `kit data` on it again.
+
 | Kind | Use |
 | --- | --- |
 | `cover` | The opening title. In `hook` only. Content: `title` 16, `subject` 12, `period` 12. |
