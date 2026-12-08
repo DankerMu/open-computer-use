@@ -1205,11 +1205,125 @@ test("Table cell too wide for its column: at 3 columns the text cell 华东区�
   q3.rows[0].cells[2] = textCell("华东区重点客户回款");
   const raw = withScene("table", { table: "q3-销售", columns: ["销售额", "完成率", "备注"], rows: ["华南", "华东"], title: "明细" });
   assert.deepEqual(check(raw, { ...TABLES, "q3-销售": q3 }).errors, [tableError("content.rows[1]", "备注 cell 华东区重点客户回款", 3)]);
-  // The echoed text is escaped.
+  // The echoed text is escaped: U+2028 is no control character, so the cell
+  // still gets the fit error.
+  q3.rows[0].cells[2] = textCell("华东 重点客户回款");
+  assert.deepEqual(check(raw, { ...TABLES, "q3-销售": q3 }).errors.map(({ message }) => message), [
+    "chapter 1 业绩, scene 1 (table): content.rows[1] 备注 cell 华东\\u2028重点客户回款 is too long for a table of 3 columns (limit 7 code points)",
+  ]);
+  // A tab is a control character, which wins over the fit (issue #1012).
   q3.rows[0].cells[2] = textCell("华东\t重点客户回款");
   assert.deepEqual(check(raw, { ...TABLES, "q3-销售": q3 }).errors.map(({ message }) => message), [
-    "chapter 1 业绩, scene 1 (table): content.rows[1] 备注 cell 华东\\t重点客户回款 is too long for a table of 3 columns (limit 7 code points)",
+    "chapter 1 业绩, scene 1 (table): content.rows[1] 备注 cell 华东\\t重点客户回款 holds a control character (limit no control characters)",
   ]);
+});
+
+// --- control characters in drawn table strings (issue #1012) ------------------
+
+// One control-character error at `field` of the first scene, a `kind`
+// scene; `shown` is the string as the message escapes it.
+const controlError = (field, shown, kind = "table") => ({
+  chapter: "1 业绩",
+  scene: 1,
+  field,
+  limit: "no control characters",
+  message: `chapter 1 业绩, scene 1 (${kind}): ${field} ${shown} holds a control character (limit no control characters)`,
+});
+
+test("a table scene refuses a line break in its label header at content.table", () => {
+  assert.deepEqual(fitOf(wideScene(3, 5, 7, (w) => (w.label_header = "地区\n指标"))), [controlError("content.table", "label header 地区\\n指标")]);
+});
+
+test("a table scene refuses a line break in a column header at content.columns[j]", () => {
+  assert.deepEqual(fitOf(wideScene(3, 5, 7, (w) => (w.columns[1] = "销售\n额"))), [controlError("content.columns[1]", "销售\\n额")]);
+});
+
+test("a table scene refuses a line break in a row label at content.rows[i]", () => {
+  assert.deepEqual(fitOf(wideScene(3, 5, 7, (w) => (w.rows[2].label = "华东\n区"))), [controlError("content.rows[2]", "华东\\n区")]);
+});
+
+test("a table scene refuses a line break in a text cell at content.rows[i], naming the column header and the cell", () => {
+  assert.deepEqual(fitOf(wideScene(3, 5, 7, (w) => (w.rows[1].cells[2] = textCell("多\n行")))), [controlError("content.rows[1]", `${named(2, 7)} cell 多\\n行`)]);
+});
+
+test("a table scene refuses a tab and a U+0007 in a row label", () => {
+  assert.deepEqual(fitOf(wideScene(3, 5, 7, (w) => (w.rows[0].label = "华东\t区"))), [controlError("content.rows[0]", "华东\\t区")]);
+  assert.deepEqual(fitOf(wideScene(3, 5, 7, (w) => (w.rows[3].label = "华东\u0007区"))), [controlError("content.rows[3]", "华东\\u0007区")]);
+});
+
+test("a row label over the table fit that also holds a line break gets only the control-character error", () => {
+  const label = `华东\n${han(7)}`;
+  assert.deepEqual(fitOf(wideScene(3, 5, 7, (w) => (w.rows[0].label = label))), [controlError("content.rows[0]", `华东\\n${han(7)}`)]);
+});
+
+test("within a row, cells are checked in column order: a cell with a line break before an over-long cell gives the control-character error", () => {
+  const errors = fitOf(
+    wideScene(3, 5, 7, (w) => {
+      w.rows[1].cells[0] = textCell("多\n行");
+      w.rows[1].cells[1] = textCell(`丑${han(7)}`);
+    }),
+  );
+  assert.deepEqual(errors, [controlError("content.rows[1]", `${named(0, 7)} cell 多\\n行`)]);
+});
+
+// Passes before and after #1012: the first problem in a row is its label's.
+test("a row whose label is over the table fit and whose cell holds a line break gets the label's fit error", () => {
+  const label = `甲${han(7)}`;
+  const errors = fitOf(
+    wideScene(3, 5, 7, (w) => {
+      w.rows[0].label = label;
+      w.rows[0].cells[1] = textCell("多\n行");
+    }),
+  );
+  assert.deepEqual(errors, [tableError("content.rows[0]", label, 3)]);
+});
+
+// monthly with its second row label `8\n月`.
+const brokenMonthly = () => {
+  const table = structuredClone(monthly);
+  table.rows[1].label = "8\n月";
+  return table;
+};
+
+for (const [kind, key, make] of SERIES_KINDS) {
+  test(`a ${kind} over a table refuses a row label holding a line break at content.${key}[index]`, () => {
+    const raw = withScene(kind, make({ table: "monthly", column: "销售额" }));
+    assert.deepEqual(check(raw, { ...TABLES, monthly: brokenMonthly() }).errors, [fitError(kind, key, 1, "label 8\\n月 holds a control character", "no control characters")]);
+  });
+}
+
+// A table of 7 one-column rows, each a 1- to 2-code-point label and a
+// 3-digit cell, with row 3's label `label`.
+const sevenRows = (label) => ({
+  label_header: "地区",
+  columns: ["数量"],
+  rows: repeat(7, (i) => ({ label: i === 3 ? label : `${"甲乙丙丁戊己庚"[i]}地`, cells: [cell(`${100 + i}`)] })),
+});
+const sevenLine = () => withScene("trend", { type: "line", series: { table: "seven", column: "数量" }, title: "走势" });
+
+// Passes before and after #1012: the label limit of a line of 7 points is 4.
+test("a line trend of 7 points over a table refuses a 5-code-point row label with the label-length error", () => {
+  assert.deepEqual(check(sevenLine(), { ...TABLES, seven: sevenRows("华东区域一") }).errors, [
+    fitError("trend", "series", 3, "label 华东区域一 is too long for a line of 7 points", "4 code points"),
+  ]);
+});
+
+test("a line trend of 7 points refuses the 5-code-point row label 华东\\n区域 with the control-character error, not the label-length error", () => {
+  assert.deepEqual(check(sevenLine(), { ...TABLES, seven: sevenRows("华东\n区域") }).errors, [
+    fitError("trend", "series", 3, "label 华东\\n区域 holds a control character", "no control characters"),
+  ]);
+});
+
+// Passes before and after #1012: a string no scene draws is not checked.
+test("an undrawn table string with a line break validates: a column, its cells and a row no table scene shows, and a label header under a series", () => {
+  const q3 = structuredClone(Q3);
+  q3.columns[2] = "备\n注";
+  for (const row of q3.rows) row.cells[2] = textCell("多\n行");
+  q3.rows[4].label = "西\n南";
+  passes(withScene("table", { table: "q3-销售", columns: ["销售额", "完成率"], rows: ["华东", "华南"], title: "明细" }), { ...TABLES, "q3-销售": q3 });
+  const headed = structuredClone(monthly);
+  headed.label_header = "月\n份";
+  for (const [kind, , make] of SERIES_KINDS) passes(withScene(kind, make({ table: "monthly", column: "销售额" })), { ...TABLES, monthly: headed });
 });
 
 // --- kind sets ---------------------------------------------------------------

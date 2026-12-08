@@ -476,6 +476,22 @@ test("the report props schema refuses a table cell past the fit table and a row 
   );
 });
 
+// Issue #1012: each drawn table string refuses a control character.
+for (const [field, edit] of [
+  ["labelHeader", (c) => (c.labelHeader = "地\n区")],
+  ["columns[1]", (c) => (c.columns[1] = "完成\n率")],
+  ["rows[0].label", (c) => (c.rows[0].label = "华\n南")],
+  ["rows[0].cells[1]", (c) => (c.rows[0].cells[1] = "87\n%")],
+]) {
+  test(`the report props schema refuses a table's ${field} holding a line break, with no control characters`, () => {
+    const content = { title: "明细", labelHeader: "地区", columns: ["销售额", "完成率", "备注"], rows: [{ label: "华南", cells: ["250", "87.5%", null] }] };
+    const one = () => [candidate({ id: "table", kind: "table", samples: [{ id: "max", content, image: null, timing: timing() }] })];
+    assert.equal(validateCatalog(one(), "report"), undefined);
+    edit(content);
+    rejectsIn("report", one(), `table/max: content: ${field}: no control characters`);
+  });
+}
+
 // --- batch E's samples (task 4.6) ---------------------------------------------------
 
 // The explainer kinds the report reuses, with each string field's limit and

@@ -492,13 +492,21 @@ const SERIES_FIELD = { trend: "series", ranking: "series", chart: "points" };
 const typeOf = (kind, content) => (kind === "ranking" ? "bar" : content.type);
 const codePoints = (text) => Array.from(text).length;
 
+// A drawn string's control-character refusal (issue #1012), shown as
+// `shown`; an imported table string reaches a scene unchecked.
+const controlProblem = (text, shown) =>
+  NO_CONTROL.test(text) ? undefined : { problem: `${shown} holds a control character`, limit: NO_CONTROL_LIMIT };
+
 // The points of a `type` series that do not fit, as {index, problem, limit}:
-// one per point, its label first, then (a line's) its display.
+// one per point, its label first (a control character, then its length),
+// then (a line's) its display.
 function unfitPoints(type, points) {
   const n = points.length;
   const line = type === "line";
   const labelLimit = line ? LINE_FIT[n].label : SERIES_LABEL;
   return points.flatMap(({ label, display }, index) => {
+    const control = controlProblem(label, `label ${escapeLine(label)}`);
+    if (control) return [{ index, ...control }];
     if (codePoints(label) > labelLimit) {
       const dense = labelLimit === SERIES_LABEL ? "" : ` for a line of ${n} points`;
       return [{ index, problem: `label ${escapeLine(label)} is too long${dense}`, limit: `${labelLimit} code points` }];
@@ -538,28 +546,31 @@ export function tableGrid(content, tables) {
 
 // The strings of a grid that do not fit, as {path, problem, limit}: the
 // label header (at headerKey), each column header in order, then one per
-// row, its label first, else its first cell over the limit.
+// row, its label first, else its first cell with a problem. A string's
+// problem is a control character, else its length over the limit.
 function unfitGrid({ labelHeader, columns, rows }, headerKey) {
   const k = TABLE_FIT[columns.length];
-  const over = (text) => text !== null && codePoints(text) > k;
   const tail = ` is too long for a table of ${columns.length === 1 ? "1 column" : `${columns.length} columns`}`;
-  const found = (path, shown) => ({ path, problem: `${shown}${tail}`, limit: `${k} code points` });
+  const problemOf = (text, shown) =>
+    controlProblem(text, shown) ?? (codePoints(text) > k ? { problem: `${shown}${tail}`, limit: `${k} code points` } : undefined);
   const errors = [];
-  if (over(labelHeader)) errors.push(found([headerKey], `label header ${escapeLine(labelHeader)}`));
-  columns.forEach((header, j) => {
-    if (over(header)) errors.push(found(["columns", j], escapeLine(header)));
-  });
+  const add = (path, found) => found && errors.push({ path, ...found });
+  add([headerKey], problemOf(labelHeader, `label header ${escapeLine(labelHeader)}`));
+  columns.forEach((header, j) => add(["columns", j], problemOf(header, escapeLine(header))));
   rows.forEach(({ label, cells }, i) => {
-    const j = cells.findIndex(over);
-    if (over(label)) errors.push(found(["rows", i], escapeLine(label)));
-    else if (j >= 0) errors.push(found(["rows", i], `${escapeLine(columns[j])} cell ${escapeLine(cells[j])}`));
+    let found = problemOf(label, escapeLine(label));
+    for (let j = 0; !found && j < cells.length; j++) {
+      if (cells[j] !== null) found = problemOf(cells[j], `${escapeLine(columns[j])} cell ${escapeLine(cells[j])}`);
+    }
+    add(["rows", i], found);
   });
   return errors;
 }
 
 // The fit errors of a valid report's series and table scenes, over its
 // playback copy and expanded items, so a label is measured as it is drawn.
-// A point is named by its index in the series' resolved order; a table
+// A drawn string holding a control character, which an imported table
+// keeps, is refused before its length is measured. A point is named by its index in the series' resolved order; a table
 // string by its content field: the label header at content.table.
 function fitErrors(root, playback, items, tables) {
   return playback.chapters.flatMap((chapterValue, c) =>
@@ -598,6 +609,8 @@ function fitErrors(root, playback, items, tables) {
 // content, as a report scene's expanded content holds them. Lengths count
 // code points.
 const display = () => chars(FIGURE_LIMIT);
+// A table grid string: any length the table fit allows, no control character.
+const drawn = () => z.string().regex(NO_CONTROL, NO_CONTROL_LIMIT);
 const itemLabel = () => chars(R.label);
 const progressSide = z.strictObject({ label: itemLabel(), display: display(), value: z.number() });
 const seriesPoints = (limits) =>
@@ -630,9 +643,9 @@ const REPORT_PROPS = {
   ranking: { type: z.literal("bar"), title: chars(RC.ranking.title), points: seriesPoints(RC.ranking.points) },
   table: {
     title: chars(RC.table.title),
-    labelHeader: z.string(),
-    columns: list(z.string(), RC.table.columns, "columns"),
-    rows: list(z.strictObject({ label: z.string(), cells: z.array(z.string().nullable()) }), RC.table.rows, "rows"),
+    labelHeader: drawn(),
+    columns: list(drawn(), RC.table.columns, "columns"),
+    rows: list(z.strictObject({ label: drawn(), cells: z.array(drawn().nullable()) }), RC.table.rows, "rows"),
   },
   "key-number": { display: chars(FIGURE_LIMIT), label: chars(RC["key-number"].label) },
   chart: { type: CONTENT.chart.type, title: chars(RC.chart.title), points: seriesPoints(RC.chart.points) },
