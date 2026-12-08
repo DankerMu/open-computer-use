@@ -25,7 +25,7 @@ import { themeFor } from "../src/kit/theme.ts";
 import { contactSheet, sheetTiles } from "./contact-sheet.mjs";
 import { writeCustomIndex } from "./custom-index.mjs";
 import { explainerScenes } from "./explainer-scenes.mjs";
-import { Refusal, explainerInputProps, isReportText, lstatOrNull, notFound, readTables } from "./kit-io.mjs";
+import { Refusal, explainerInputProps, isReportText, lstatOrNull, notFound, readRequest, readTables } from "./kit-io.mjs";
 import { MUSIC_DIR, musicReasons } from "./music.mjs";
 import { formatViolation, probe as kitProbe, violations } from "./probe.mjs";
 import { projectHash } from "./project-hash.mjs";
@@ -68,11 +68,13 @@ function timelineBlocks(script, timeline) {
 // --- 1. schema ---------------------------------------------------------------
 
 // text: script.json's text, or null when it is absent; tables: the
-// imported tables; reportKinds: the report kind set. Returns the reasons and
-// the validated script, a report's playback copy with its items.
-export function schemaRule(text, tables = {}, reportKinds = REPORT_KINDS) {
+// imported tables; reportKinds: the report kind set; request: a report's
+// request.txt text, null when there is none, undefined to skip its check.
+// Returns the reasons and the validated script, a report's playback copy
+// with its items.
+export function schemaRule(text, tables = {}, reportKinds = REPORT_KINDS, request) {
   if (text === null) return { reasons: ["script.json: not found"], script: null };
-  const result = validateScript(text, tables, { reportKinds });
+  const result = validateScript(text, tables, { reportKinds, request });
   if (!result.ok) return { reasons: result.errors.map((error) => error.message), script: null };
   const valid = { reasons: [], script: playbackOf(result) };
   return Object.hasOwn(result, "items") ? { ...valid, items: result.items } : valid;
@@ -346,9 +348,9 @@ export async function probeRule(root, script, timeline, { probe, theme, items, t
 // --- the snapshot ---------------------------------------------------------------
 
 // After stage 2: writes src/custom/index.ts, then hashes the project with
-// the texts and the table bytes stages 1 and 2 judged. A writeCustomIndex
-// refusal records no snapshot and no reason: the probe stage's own call
-// reports it.
+// the texts, the table bytes and the request bytes stages 1 and 2 judged. A
+// writeCustomIndex refusal records no snapshot and no reason: the probe
+// stage's own call reports it.
 async function snapshot(state) {
   try {
     await writeCustomIndex(state.root, state.script);
@@ -362,6 +364,7 @@ async function snapshot(state) {
     scriptText: state.scriptText,
     timelineText: state.timelineText,
     tableBytes: state.tableBytes,
+    requestBytes: state.requestBytes,
     musicDir: state.musicDir,
   });
   if (taken.reasons) return taken.reasons;
@@ -428,7 +431,7 @@ async function hashRule(state) {
 
 // The project's files, read from root: text() follows symlinks and gives
 // null for an absent file; regular() gives null for anything but a regular
-// file; tables() is readTables'.
+// file; tables() is readTables' and request() readRequest's.
 function projectFiles(root) {
   return {
     async text(path) {
@@ -444,6 +447,7 @@ function projectFiles(root) {
       return stat?.isFile() ? readFile(join(root, path)) : null;
     },
     tables: () => readTables(root),
+    request: () => readRequest(root),
   };
 }
 
@@ -456,13 +460,15 @@ export const RULES = [
     stops: true,
     async run(state) {
       state.scriptText = await state.files.text("script.json");
+      const report = isReportText(state.scriptText);
       try {
-        ({ tables: state.tables, bytes: state.tableBytes } = isReportText(state.scriptText) ? await state.files.tables() : { tables: {}, bytes: {} });
+        ({ tables: state.tables, bytes: state.tableBytes } = report ? await state.files.tables() : { tables: {}, bytes: {} });
+        ({ text: state.requestText, bytes: state.requestBytes } = report ? await state.files.request() : { text: undefined, bytes: undefined });
       } catch (thrown) {
         if (thrown instanceof Refusal) return [thrown.message];
         throw thrown;
       }
-      const { reasons, script, items } = schemaRule(state.scriptText, state.tables, state.reportKinds);
+      const { reasons, script, items } = schemaRule(state.scriptText, state.tables, state.reportKinds, state.requestText);
       state.script = script;
       state.items = items;
       if (script === null) return reasons;

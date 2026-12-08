@@ -10,8 +10,10 @@
 // timing, which only a doctored playback copy holds, is laid out as
 // key-number (the kit-wide 60-frame floor), every block 8 s long, and then
 // carries its real kind again. It totals 1964 frames, scenes 325, 502, 285,
-// 502, 260 and 90 frames long. Imports only exports that exist at OCU
-// 804b0f8, so the red run loads it.
+// 502, 260 and 90 frames long. REQUEST_TEXT is the user's request the model
+// saves as request.txt (issue #1022): it holds every quote of reportScript
+// and batchBScript, with the spacing and grouping a user writes. Imports
+// only exports that exist at OCU 804b0f8, so the red run loads it.
 
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -46,6 +48,9 @@ export const TABLES = {
   other: stored("other.csv", "项目", "数量", [["甲", "1"]]),
   "q3-销售": JSON.parse(readFileSync(new URL("../data/q3-销售.json", import.meta.url), "utf8")),
 };
+
+export const REQUEST_TEXT =
+  "请根据下面的材料做一个三季度销售汇报视频。\n\n三季度销售额 1,260 万元，去年同期1068万元。\n三季度计划1000万元，三季度完成额1064万元。\n";
 
 const valueItem = (id, label, unit, value, quote) => ({ id, label, unit, value, quote });
 
@@ -168,18 +173,20 @@ export function reportPlayback(raw = reportScript(), tables = TABLES) {
   return result.playback;
 }
 
-// What the model writes: the raw script.json and every table under data/.
-export function reportSources(raw = reportScript(), tables = TABLES) {
+// What the model writes: the raw script.json, request.txt holding request
+// (none when it is null) and every table under data/.
+export function reportSources(raw = reportScript(), tables = TABLES, request = REQUEST_TEXT) {
   const files = new Map([["script.json", Buffer.from(JSON.stringify(raw))]]);
+  if (request !== null) files.set("request.txt", Buffer.from(request));
   for (const [name, table] of Object.entries(tables)) files.set(`data/${name}.json`, tableFileBytes(table));
   return files;
 }
 
 // The project's files, by path relative to the project root: the check
 // fixture's files for the playback copy and its timeline, with the sources.
-export function reportFiles(raw = reportScript(), tables = TABLES) {
+export function reportFiles(raw = reportScript(), tables = TABLES, request = REQUEST_TEXT) {
   const playback = reportPlayback(raw, tables);
-  return new Map([...checkFiles(playback, reportTimeline(playback)), ...reportSources(raw, tables)]);
+  return new Map([...checkFiles(playback, reportTimeline(playback)), ...reportSources(raw, tables, request)]);
 }
 
 // Writes each file of `files` under root.

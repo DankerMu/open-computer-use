@@ -62,11 +62,16 @@ export function checkFiles(script = checkScript(), timeline = checkTimeline(scri
 
 // The stub file reader of check-rules.mjs over such a map: text() for
 // script.json and timeline.json, regular() for an asset, each null when
-// the path is absent.
+// the path is absent, and request() for request.txt, as kit-io.mjs's
+// readRequest gives it: {text, bytes}, both null when it is absent.
 export function stubFiles(files) {
   return {
     text: async (path) => (files.has(path) ? files.get(path).toString("utf8") : null),
     regular: async (path) => files.get(path) ?? null,
+    request: async () => {
+      const bytes = files.get("request.txt") ?? null;
+      return { text: bytes?.toString("utf8") ?? null, bytes };
+    },
   };
 }
 

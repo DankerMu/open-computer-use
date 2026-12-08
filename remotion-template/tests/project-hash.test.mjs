@@ -72,6 +72,7 @@ async function hashNow({ root, script, timeline }, texts = {}) {
     ...(texts.list ? { list: texts.list } : {}),
     ...(texts.musicDir ? { musicDir: texts.musicDir } : {}),
     ...(texts.tableBytes ? { tableBytes: texts.tableBytes } : {}),
+    ...(Object.hasOwn(texts, "requestBytes") ? { requestBytes: texts.requestBytes } : {}),
   });
 }
 
@@ -360,7 +361,7 @@ function reportProject(t) {
   return { root, script, timeline: reportTimeline(script), stems: blockStems(script).map((entry) => entry.stem) };
 }
 
-const REPORT_PATHS = (stems) => [...PLAIN_PATHS(stems), "data/monthly.json", "data/q3-销售.json"];
+const REPORT_PATHS = (stems) => [...PLAIN_PATHS(stems), "data/monthly.json", "data/q3-销售.json", "request.txt"];
 
 test("a report's hash adds the tables the script references, and only those", async (t) => {
   const p = reportProject(t);
@@ -403,6 +404,57 @@ test("an explainer with a data/x.json beside it hashes as without it", async (t)
   const paths = ["script.json", "timeline.json", "src/custom/Orbit.tsx", "src/kit/theme.ts", "public/images/light.webp", "public/narration.wav", ...voicePaths(p.stems)];
   assert.deepEqual(await hashNow(p, { tableBytes: { "data/x.json": Buffer.from("{") } }), { hash: expectedHash(p.root, paths) });
   assert.deepEqual(await hashNow(p), { hash: expectedHash(p.root, paths) });
+});
+
+// --- issue #1022: request.txt -----------------------------------------------------------
+
+test("a report's hash covers request.txt: the judged bytes when given, null when judged absent, else the bytes on disk", async (t) => {
+  const p = reportProject(t);
+  const judged = readFileSync(join(p.root, "request.txt"));
+  const others = REPORT_PATHS(p.stems).filter((path) => path !== "request.txt");
+  const base = (await hashNow(p)).hash;
+  assert.equal(base, expectedHash(p.root, REPORT_PATHS(p.stems)));
+  assert.deepEqual(await hashNow(p, { requestBytes: judged }), { hash: base });
+  // The disk changes once the judged bytes were read, as between the
+  // check's stage 1 and its snapshot.
+  writeFileSync(join(p.root, "request.txt"), Buffer.concat([judged, Buffer.from("补充。")]));
+  assert.notEqual((await hashNow(p)).hash, base, "an edit to request.txt");
+  assert.deepEqual(await hashNow(p, { requestBytes: judged }), { hash: base });
+  assert.deepEqual(await hashNow(p, { requestBytes: null }), { hash: expectedHash(p.root, others, [], [["request.txt", null]]) });
+  rmSync(join(p.root, "request.txt"));
+  assert.deepEqual(await hashNow(p), { hash: expectedHash(p.root, others, [], [["request.txt", null]]) });
+});
+
+test("a request.txt that is a symlink or not a regular file is a reason when the hash reads it", async (t) => {
+  const reason = { reasons: ["request.txt: is not a regular file"] };
+  const p = reportProject(t);
+  renameSync(join(p.root, "request.txt"), join(p.root, "saved.txt"));
+  symlinkSync(join(p.root, "saved.txt"), join(p.root, "request.txt"));
+  assert.deepEqual(await hashNow(p), reason);
+  rmSync(join(p.root, "request.txt"));
+  mkdirSync(join(p.root, "request.txt"));
+  assert.deepEqual(await hashNow(p), reason);
+  rmSync(join(p.root, "request.txt"), { recursive: true });
+  execFileSync("mkfifo", [join(p.root, "request.txt")]);
+  assert.deepEqual(await hashNow(p), reason);
+});
+
+test("an explainer with a stray request.txt hashes as without it, the request bytes ignored", async (t) => {
+  const p = project(t, { image: true });
+  const paths = ["script.json", "timeline.json", "src/custom/Orbit.tsx", "src/kit/theme.ts", "public/images/light.webp", "public/narration.wav", ...voicePaths(p.stems)];
+  const expected = { hash: expectedHash(p.root, paths) };
+  assert.deepEqual(await hashNow(p), expected);
+  for (const plant of [
+    () => writeFileSync(join(p.root, "request.txt"), "无关的文字"),
+    () => symlinkSync(join(p.root, "script.json"), join(p.root, "request.txt")),
+    () => mkdirSync(join(p.root, "request.txt")),
+  ]) {
+    rmSync(join(p.root, "request.txt"), { recursive: true, force: true });
+    plant();
+    assert.deepEqual(await hashNow(p), expected);
+    assert.deepEqual(await hashNow(p, { requestBytes: Buffer.from("无关的文字") }), expected);
+    assert.deepEqual(await hashNow(p, { requestBytes: null }), expected);
+  }
 });
 
 // --- task 6.5: the music pair ---------------------------------------------------------

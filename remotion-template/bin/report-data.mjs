@@ -56,7 +56,8 @@ const isPercentLike = (unit) => unit === PERCENT || unit === POINTS;
 // or `’`.
 // Before the match: no digit, point or sign (a sign the user wrote is never
 // dropped), and no run of grouping characters after a digit (the tail of a
-// grouped number: `1 260`, `1, 260`, `1,26`, `1'260`).
+// grouped number: `1 260`, `1, 260`, `1,26`, `1'260`). The quote source
+// rule uses it too.
 const CLEAR_BEFORE = new RegExp(`(?<![\\p{Nd}.．\\p{Pd}−⁻₋±负])(?<!\\p{Nd}[${GROUPING},，]+)`, "uy");
 const SPACE_RUN = new RegExp(`[${SPACE}]*`, "uy");
 // After a non-empty unit, no magnitude, even after whitespace (`3万 亿元`).
@@ -90,6 +91,34 @@ function quoteHolds(quote, value, unit) {
     }
     const unitAt = spacesEnd(text, end);
     if (text.startsWith(unit, unitAt) && holdsAt(CLEAR_AFTER_UNIT, text, unitAt + unit.length)) return true;
+  }
+  return false;
+}
+
+// --- the quote source (issue #1022) ------------------------------------------
+
+// A quote and the request text are compared with the quote rule's invisible
+// characters and thousands separators deleted, then every whitespace
+// character and line break. Digits are not folded.
+const BLANK = new RegExp(`[${SPACE}\\r\\n]`, "gu");
+const sourceForm = (text) => text.replace(INVISIBLE, "").replace(SEPARATOR, "").replace(BLANK, "");
+// In that form, before a quote that starts with a digit: CLEAR_BEFORE, in
+// full; after one that ends with a digit: no digit, and no point before a
+// digit.
+const SOURCE_AFTER = /(?!\p{Nd}|[.．]\p{Nd})/uy;
+const STARTS_WITH_DIGIT = /^\p{Nd}/u;
+const ENDS_WITH_DIGIT = /\p{Nd}$/u;
+
+// True when quote occurs in source, a request text in sourceForm, on
+// number boundaries.
+function occursIn(quote, source) {
+  const text = sourceForm(quote);
+  const start = STARTS_WITH_DIGIT.test(text);
+  const end = ENDS_WITH_DIGIT.test(text);
+  for (let at = source.indexOf(text); at !== -1; at = source.indexOf(text, at + 1)) {
+    if (start && !holdsAt(CLEAR_BEFORE, source, at)) continue;
+    if (end && !holdsAt(SOURCE_AFTER, source, at + text.length)) continue;
+    return true;
   }
   return false;
 }
@@ -313,7 +342,9 @@ function operandsProblem({ op, of }, firstIndex) {
 
 // --- resolveData ------------------------------------------------------------
 
-export function resolveData(data, tables) {
+// request: undefined skips the quote source check; a string is the request
+// text every quote must occur in.
+export function resolveData(data, tables, request) {
   if (data.length > DATA_LIMIT) {
     return { ok: false, errors: [{ index: DATA_LIMIT, id: data[DATA_LIMIT].id, message: `data: has ${data.length} items; the limit is ${DATA_LIMIT}` }] };
   }
@@ -321,6 +352,7 @@ export function resolveData(data, tables) {
   data.forEach((item, index) => {
     if (!firstIndex.has(item.id)) firstIndex.set(item.id, index);
   });
+  const source = request === undefined ? undefined : sourceForm(request);
   const messages = new Map();
   // undefined: not yet resolved; null: failed; else the resolved item.
   const results = new Array(data.length);
@@ -355,10 +387,12 @@ export function resolveData(data, tables) {
       const { problem, text } = cellText(item.from, item.unit, tables);
       if (problem) fail(index, problem);
       else finish(index, text, { table: item.from.table, row: item.from.row, column: item.from.column });
-    } else if (quoteHolds(item.quote, item.value, item.unit)) {
-      finish(index, item.value, { quote: item.quote });
-    } else {
+    } else if (!quoteHolds(item.quote, item.value, item.unit)) {
       fail(index, `${escapeLine(`${item.value}${item.unit}`)} does not occur in its quote`);
+    } else if (source !== undefined && !occursIn(item.quote, source)) {
+      fail(index, "quote does not occur in request.txt");
+    } else {
+      finish(index, item.value, { quote: item.quote });
     }
   });
 

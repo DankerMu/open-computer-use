@@ -5,8 +5,8 @@
 // kit render compares before it starts. It covers the texts of script.json
 // and timeline.json that the check judged, every regular file under src/,
 // the public/ files the check's assets stage reads, the data/ tables a
-// report references, and, for a project that names a music track, that
-// track's library file. It depends on paths
+// report references, a report's request.txt, and, for a project that names
+// a music track, that track's library file. It depends on paths
 // and contents only, never on mtime or mode, and follows no symlink: every
 // file is opened with O_NOFOLLOW | O_NONBLOCK and judged by fstat. Imports
 // only node: built-ins and the kit's own Remotion-free modules, so render's
@@ -23,6 +23,7 @@ import { referencedTables } from "./script-schema.mjs";
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const NON_REGULAR = "is not a regular file or directory; the check hashes regular files only";
+const REQUEST = "request.txt";
 
 // script: validated; timeline: one that passed the check's stage 2. The
 // sorted, de-duplicated project-relative paths of each scene's image, each
@@ -124,10 +125,13 @@ async function trackHash(id, musicDir) {
 // readHashed and list replaces readdir (tests interleave a removal). Each
 // referenced table adds ["data/<name>.json", sha256 | null]: from tableBytes
 // (data/<name>.json to the bytes judged, a path it lacks null) when given,
-// else read as the public/ files. A project that names a music track adds
+// else read as the public/ files. A report adds ["request.txt", sha256 |
+// null]: from requestBytes (the bytes judged, null when it was absent) when
+// given, else read through read, where absent is null and a symlink or a
+// non-regular file a reason. A project that names a music track adds
 // ["music:<id>", sha256 | null]; a "none" project reads nothing under
 // musicDir.
-export async function projectHash(root, { script, timeline, scriptText, timelineText, tableBytes, read = readHashed, list = readdir, musicDir = MUSIC_DIR }) {
+export async function projectHash(root, { script, timeline, scriptText, timelineText, tableBytes, requestBytes, read = readHashed, list = readdir, musicDir = MUSIC_DIR }) {
   const src = await lstatOrNull(join(root, "src"));
   if (src === null) return { reasons: ["src: is missing"] };
   if (src.isSymbolicLink()) return { reasons: ["src: is a symlink"] };
@@ -149,6 +153,15 @@ export async function projectHash(root, { script, timeline, scriptText, timeline
       const file = await read(join(root, path));
       entries.push([path, file.kind === "file" ? sha256(file.bytes) : null]);
     }
+  }
+  if (script.preset === "report") {
+    let bytes = requestBytes;
+    if (bytes === undefined) {
+      const file = await read(join(root, REQUEST));
+      if (file.kind === "other") return { reasons: [`${REQUEST}: is not a regular file`] };
+      bytes = file.kind === "file" ? file.bytes : null;
+    }
+    entries.push([REQUEST, bytes === null ? null : sha256(bytes)]);
   }
   if (script.music !== "none") entries.push([`music:${script.music}`, await trackHash(script.music, musicDir)]);
   entries.sort((a, b) => byCodeUnit(a[0], b[0]));

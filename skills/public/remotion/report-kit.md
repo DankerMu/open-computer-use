@@ -10,7 +10,7 @@ Read this file before you make a work report (工作汇报) video. A report uses
 Do these steps in this order:
 
 0. Material checklist: see "Material checklist"; do this before writing `script.json`.
-1. Run `node /opt/remotion-template/bin/kit.mjs new <name> --preset report`, then start every later call with `cd /home/assistant/videos/<name> &&`, and run `node bin/kit.mjs data "<path>"` for each table attachment.
+1. Run `node /opt/remotion-template/bin/kit.mjs new <name> --preset report`, then start every later call with `cd /home/assistant/videos/<name> &&`, and run `node bin/kit.mjs data "<path>"` for each table attachment. Save the user's request text exactly as written to `request.txt` in the project, with `create_file`. If several messages carry material, save them all, in order. After them, add the text of any non-table attachment under a line `附件 <name>：`.
 2. Write `script.json` in the project, by "The script" and "Scene kinds" below.
 3. Images, for `image-callouts` and any other scene with an `image`: generate each one, run any command, then run `node bin/kit.mjs image "<path>"` with the reported path. Skip this step when no scene has an image.
 4. Voice: run `node bin/kit.mjs voice`, make one `generate_speech` call per printed line with that line's fields, then run `node bin/kit.mjs voice-import`.
@@ -19,7 +19,7 @@ Do these steps in this order:
 7. `view` the contact sheet. Answer the image questions and the report questions that `status` prints, and check each derived item it lists; on any "no", fix the script and check again.
 8. Run `node bin/kit.mjs render`; only if it prints `started`, run `node bin/kit.mjs status` until it reports `render succeeded`. Tell the user the MP4 path and the `<name>.figures.json` beside it.
 
-Steps 1–8 are numbered as in `SKILL.md`, so the step numbers in `explainer-kit.md` apply to them. When a failure sends you back to step 1, rerun only `kit data` for the table it names, not `new`.
+Steps 1–8 are numbered as in `SKILL.md`, so the step numbers in `explainer-kit.md` apply to them. When a failure sends you back to step 1, rerun only `kit data` for the table it names, or save `request.txt` again, not `new`.
 
 ## Material checklist
 
@@ -48,7 +48,7 @@ Rules:
   - A refusal names the cell, row, column or range at fault. When it is about the file's content, such as a merged range, a number format or a formula with no saved value, tell the user what it names and ask for a corrected file.
   - `a formula with no saved value; open the file in Excel and save it` has two fixes, since the sandbox has no Excel. Ask the user to save the file again in Excel or WPS, or recalculate a copy: `cp` it to a new name under `/mnt/user-data/files/`, run `python3 /mnt/skills/public/xlsx/recalc.py "<copy>"`, then run `kit data` on the copy; the table name then comes from the copy's name. Do not use `soffice --convert-to xlsx`: it does not recalculate, and the file then imports wrong values.
   - A re-import replaces the table and needs a new check: redo steps 4, 5 and 6, since a changed cell can change the figures the narration speaks.
-- Write only `script.json`. `kit image` and `kit data` write the files under `public/images/` and `data/`. Do not edit any other file in the project, and never run `npx remotion` for a report.
+- Write only `script.json` and `request.txt`. `kit image` and `kit data` write the files under `public/images/` and `data/`. Do not edit any other file in the project, and never run `npx remotion` for a report.
 
 ## The script
 
@@ -97,6 +97,13 @@ Rules:
 | `ratio` | Part ÷ whole × 100, two items of one unit, in `%`. |
 | `growth` | (Current − base) ÷ base × 100, two items of one unit, in `%`. |
 | `pp-diff` | The first of two `%` items minus the second, in `个百分点`. |
+
+Where a figure comes from:
+
+- A `quote` is copied from `request.txt` character for character. A quote that does not occur there fails with `quote does not occur in request.txt`, and a report with a quote but no `request.txt` fails with `request.txt is missing`: save it as step 1 says.
+- A figure the kit can compute from given items is a `derive`. A figure the user did not give is left out; never write a quote for a figure you computed.
+- A change the user states (同比增长18%, 提高5个百分点) is its own quoted `value` item. `compare` is only for a change the kit derives from two given figures.
+- Start a quote at the start of a number, not after a range dash: quote 「7-9月销售额300万元」 whole, not 「9月销售额300万元」.
 
 A figure displays its number text followed by its unit, as supplied: never rescaled to 万 or 亿, never with thousands separators, and without counting up. A derived `%` or `个百分点` figure rounds half away from zero to one decimal, with no trailing `.0`. Another derived figure rounds to the most decimals among its operands. A display longer than 12 characters fails `kit check`; then ask the user for a larger unit.
 
