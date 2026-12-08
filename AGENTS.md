@@ -16,7 +16,7 @@
   `DankerMu/open-webui#107` (OpenSpec change `ocu-office-editing`). The issue
   body is the contract; do not widen it.
 - Branch per issue: `<tool>/plan2-<slug>` off the current `main`; the header of
-  `../open-webui-ocu/openspec/changes/ocu-office-editing/tasks.md` names the
+  `../open-webui-ocu/openspec/changes/archive/2026-12-08-ocu-office-editing/tasks.md` names the
   commit the change was verified against. One issue, one branch, one PR to this
   fork's `main` (protected: PR required, no force-push).
 - The fork's own code is the server modules and static assets under
@@ -66,7 +66,7 @@ the same PR (TDD rule below).
   confirmation, deploying to the LAN instance, reading or printing `.env` files,
   pasting secret values anywhere (reference secrets by variable name only).
 - **Decisions**: a non-trivial design choice not already covered by design D1–D22
-  in `../open-webui-ocu/openspec/changes/ocu-office-editing/design.md`
+  in `../open-webui-ocu/openspec/changes/archive/2026-12-08-ocu-office-editing/design.md`
   gets a decision record in `../open-webui-ocu/docs/decisions/` in the same
   milestone, not a silent deviation.
 - **Iteration gate**: at most 3 fix-and-recheck cycles per failing check, then stop
