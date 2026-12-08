@@ -63,6 +63,8 @@ PUBLIC_GRANTS = [
 ALLOWED_GET = {
     "/api/version",
     "/api/models",
+    "/api/v1/tools/",
+    "/api/v1/functions/",
     "/api/v1/tools/id/ai_computer_use",
     "/api/v1/functions/id/computer_use_filter",
     f"/api/v1/functions/id/{VIDEO_FILTER}",
@@ -89,6 +91,33 @@ ALLOWED_POST = {
     f"/api/v1/functions/id/{ORG_FILTER}/toggle/global",
     "/api/v1/configs/models",
 }
+ALLOWED_DELETE = {
+    "/api/v1/tools/id/ai_computer_use/delete",
+    "/api/v1/functions/id/computer_use_filter/delete",
+    f"/api/v1/functions/id/{VIDEO_FILTER}/delete",
+    f"/api/v1/functions/id/{ORG_FILTER}/delete",
+}
+TOOLS_LIST = "GET /api/v1/tools/"
+FUNCTIONS_LIST = "GET /api/v1/functions/"
+REFRESHED_LOG = "[init] Refreshed tool and filter code; first-init settings kept."
+# The shipped source of every object init writes, by its Open WebUI id.
+SHIPPED = {
+    "ai_computer_use": SOURCE / "tools" / "computer_use_tools.py",
+    "computer_use_filter": SOURCE / "functions" / "computer_link_filter.py",
+    VIDEO_FILTER: SOURCE / "functions" / "video_production_filter.py",
+    ORG_FILTER: SOURCE / "functions" / "org_prompt_filter.py",
+}
+UPDATE_FORM_KEYS = {"id", "name", "content", "meta"}
+
+
+def first_init_setting_calls(calls: list[str]) -> list[str]:
+    """Calls that write Valves, grants, toggles or the models configuration, or check a model."""
+    return [
+        call
+        for call in calls
+        if call.endswith(("/valves/update", "/access/update", "/toggle", "/toggle/global"))
+        or call.split(" ", 1)[1] in {"/api/v1/configs/models", "/api/models"}
+    ]
 
 
 def wait_for(predicate, timeout=5):
@@ -202,6 +231,8 @@ class FakeWebUI:
         self.tool_valves = None
         self.filter_valves = None
         self.tool_access = None
+        # "METHOD /path" -> (status, JSON body); a None body answers with an error page.
+        self.override: dict[str, tuple[int, object]] = {}
         self._lifetime = None
         self.server = None
 
@@ -230,6 +261,18 @@ class FakeWebUI:
                     if payload is not None:
                         owner.bodies[key] = payload
 
+            def _overridden(self, method):
+                parsed = urlparse(self.path)
+                answer = owner.override.get(f"{method} {parsed.path}")
+                if answer is None:
+                    return False
+                status, payload = answer
+                if payload is None:
+                    self.send_error(status)
+                else:
+                    self._json(status, payload)
+                return True
+
             def _hold_if_needed(self, method):
                 if not owner.hold_path:
                     return
@@ -252,6 +295,8 @@ class FakeWebUI:
                         owner.unexpected.append(f"GET {self.path}")
                     self.send_error(404)
                     return
+                if self._overridden("GET"):
+                    return
                 if owner.mode == "unavailable":
                     self.send_error(503)
                     return
@@ -264,6 +309,10 @@ class FakeWebUI:
                     if owner.mode == "primary-model-unavailable":
                         return self._json(200, {"data": [{"id": "other-model"}]})
                     return self._json(200, {"data": [{"id": PRIMARY_MODEL}]})
+                if path == "/api/v1/tools/":
+                    return self._json(200, list(owner.tools.values()))
+                if path == "/api/v1/functions/":
+                    return self._json(200, list(owner.functions.values()))
                 if path == "/api/v1/tools/id/ai_computer_use":
                     tool = owner.tools.get("ai_computer_use")
                     if tool is None:
@@ -280,7 +329,8 @@ class FakeWebUI:
                         return
                     function = owner.functions.get(function_id)
                     if function is None:
-                        self.send_error(404)
+                        # Open WebUI answers a missing function with 401, not 404.
+                        self.send_error(401)
                         return
                     return self._json(200, function)
                 if path == "/api/v1/configs/models":
@@ -308,6 +358,8 @@ class FakeWebUI:
                     with owner.lock:
                         owner.unexpected.append(f"POST {self.path}")
                     self.send_error(404)
+                    return
+                if self._overridden("POST"):
                     return
                 if path in {"/api/v1/auths/signin", "/api/v1/auths/signup"}:
                     if owner.mode == "signup-success":
@@ -382,6 +434,22 @@ class FakeWebUI:
                     owner.existing_config = payload
                     return self._json(200, payload)
                 self.send_error(404)
+
+            def do_DELETE(self):
+                self._hold_if_needed("DELETE")
+                path = urlparse(self.path).path
+                self._record("DELETE")
+                if path not in ALLOWED_DELETE:
+                    with owner.lock:
+                        owner.unexpected.append(f"DELETE {self.path}")
+                    self.send_error(404)
+                    return
+                if self._overridden("DELETE"):
+                    return
+                # Like Open WebUI: 200 with true when a row was deleted, false otherwise.
+                object_id = path.split("/")[5]
+                store = owner.tools if path.startswith("/api/v1/tools/") else owner.functions
+                return self._json(200, store.pop(object_id, None) is not None)
 
             def _json(self, status, payload):
                 body = json.dumps(payload).encode("utf-8")
@@ -562,6 +630,50 @@ class InitWrapperTests(unittest.TestCase):
             self.assertNotIn("(Computer Use)", text)
             self.assertNotIn("toolIds", text)
 
+    def forget_requests(self):
+        """Drop what earlier runs sent, so assertions see only the next run."""
+        self.webui.calls.clear()
+        self.webui.call_authorization.clear()
+        self.webui.bodies.clear()
+        self.curl_log.unlink(missing_ok=True)
+
+    def first_init(self, extra_env=None):
+        self.webui.mode = "success"
+        result = self.run_wrapper(extra_env)
+        self.assertEqual(result.returncode, 0, self.combined(result))
+        self.assertTrue((self.data / MARKER_NAME).is_file())
+        self.assertEqual(self.webui.unexpected, [])
+        self.forget_requests()
+
+    def stored_content(self, object_id):
+        store = self.webui.tools if object_id == "ai_computer_use" else self.webui.functions
+        return store[object_id]["content"]
+
+    def make_stale(self, object_ids):
+        for object_id in object_ids:
+            store = self.webui.tools if object_id == "ai_computer_use" else self.webui.functions
+            store[object_id]["content"] = f"# stale {object_id} from an older release\n"
+
+    def assert_refreshed(self, result, object_ids=tuple(SHIPPED)):
+        """A refresh: exit 0, the code of each object is the shipped file, the marker stays."""
+        self.assertEqual(result.returncode, 0, self.combined(result))
+        self.assertIn(REFRESHED_LOG, result.stdout.splitlines())
+        self.assertTrue((self.data / MARKER_NAME).is_file())
+        self.assert_no_secret(result)
+        self.assertEqual(self.webui.unexpected, [])
+        self.assertNotIn("POST /api/v1/auths/signup", self.webui.calls)
+        for object_id in object_ids:
+            self.assertEqual(
+                self.stored_content(object_id),
+                SHIPPED[object_id].read_text(encoding="utf-8"),
+                object_id,
+            )
+        self.assertEqual(leftover_auth(self.root), [])
+
+    def assert_refresh_kept_settings(self, result, object_ids=tuple(SHIPPED)):
+        self.assert_refreshed(result, object_ids)
+        self.assertEqual(first_init_setting_calls(self.webui.calls), [])
+
     def test_unavailable_api_exits_nonzero_without_marker_or_secret(self):
         self.webui.mode = "unavailable"
         result = self.run_wrapper()
@@ -603,9 +715,9 @@ class InitWrapperTests(unittest.TestCase):
         self.assert_no_secret(succeeded)
         self.assert_required_setup()
         self.assertEqual(leftover_auth(self.root), [])
-        skipped = self.run_wrapper()
-        self.assertEqual(skipped.returncode, 0, self.combined(skipped))
-        self.assertIn("Already initialized", skipped.stdout)
+        self.forget_requests()
+        refreshed = self.run_wrapper()
+        self.assert_refresh_kept_settings(refreshed)
 
     def test_required_config_read_failure_does_not_post_or_write_marker(self):
         self.webui.mode = "config-read-failure"
@@ -868,16 +980,223 @@ class InitWrapperTests(unittest.TestCase):
         self.assertTrue((self.data / MARKER_NAME).is_file())
         self.assert_no_secret(succeeded)
         self.assert_required_setup()
-        skipped = self.run_wrapper()
-        self.assertEqual(skipped.returncode, 0, self.combined(skipped))
-        self.assertIn("Already initialized", skipped.stdout)
+        self.forget_requests()
+        refreshed = self.run_wrapper()
+        self.assert_refresh_kept_settings(refreshed)
 
-    def _signal_during_held_http(self, sig, hold_request=""):
+    def test_refresh_writes_changed_code_and_keeps_admin_state(self):
+        self.first_init()
+        self.make_stale(SHIPPED)
+        admin_tool_valves = {"ORCHESTRATOR_URL": "http://admin-set:1", "MCP_API_KEY": "admin-key", "DEBUG_LOGGING": True}
+        admin_filter_valves = {"ORCHESTRATOR_URL": "http://admin-set:1", "ARCHIVE_BUTTON": "off", "INJECT_SYSTEM_PROMPT": False}
+        admin_access = {"access_grants": [{"principal_type": "user", "principal_id": "u1", "permission": "read"}]}
+        self.webui.tool_valves = dict(admin_tool_valves)
+        self.webui.filter_valves = dict(admin_filter_valves)
+        self.webui.tool_access = dict(admin_access)
+        self.webui.functions[VIDEO_FILTER].update(is_active=False, is_global=False)
+        result = self.run_wrapper()
+        self.assert_refresh_kept_settings(result)
+        self.assertEqual(self.webui.tool_valves, admin_tool_valves)
+        self.assertEqual(self.webui.filter_valves, admin_filter_valves)
+        self.assertEqual(self.webui.tool_access, admin_access)
+        self.assertFalse(self.webui.functions[VIDEO_FILTER]["is_active"])
+        self.assertFalse(self.webui.functions[VIDEO_FILTER]["is_global"])
+        for function_id in ("computer_use_filter", ORG_FILTER):
+            self.assertTrue(self.webui.functions[function_id]["is_active"])
+            self.assertTrue(self.webui.functions[function_id]["is_global"])
+        updates = [
+            "POST /api/v1/tools/id/ai_computer_use/update",
+            "POST /api/v1/functions/id/computer_use_filter/update",
+            f"POST /api/v1/functions/id/{VIDEO_FILTER}/update",
+            f"POST /api/v1/functions/id/{ORG_FILTER}/update",
+        ]
+        self.assertEqual(
+            self.webui.calls,
+            ["GET /api/version", "POST /api/v1/auths/signin", TOOLS_LIST, FUNCTIONS_LIST, *updates],
+        )
+        for call in updates:
+            self.assertEqual(set(self.webui.bodies[call]), UPDATE_FORM_KEYS, call)
+        self.assertEqual(self.webui.bodies[updates[2]]["name"], VIDEO_FILTER_NAME)
+
+    def test_refresh_creates_a_missing_video_filter_active_and_global(self):
+        self.first_init()
+        del self.webui.functions[VIDEO_FILTER]
+        result = self.run_wrapper()
+        self.assert_refreshed(result)
+        self.assert_video_filter_installed()
+        self.assertEqual(self.webui.calls.count("POST /api/v1/functions/create"), 1)
+        self.assertEqual(self.webui.bodies["POST /api/v1/functions/create"]["id"], VIDEO_FILTER)
+        self.assertEqual(
+            first_init_setting_calls(self.webui.calls),
+            [f"POST /api/v1/functions/id/{VIDEO_FILTER}/toggle",
+             f"POST /api/v1/functions/id/{VIDEO_FILTER}/toggle/global"],
+        )
+
+    def test_refresh_recreates_a_missing_tool_and_computer_use_filter_with_first_init_settings(self):
+        self.first_init()
+        del self.webui.tools["ai_computer_use"]
+        del self.webui.functions["computer_use_filter"]
+        self.webui.tool_valves = self.webui.filter_valves = self.webui.tool_access = None
+        result = self.run_wrapper()
+        self.assert_refreshed(result)
+        self.assertEqual(
+            self.webui.tool_valves,
+            {"ORCHESTRATOR_URL": "http://computer-use-server:8081", "MCP_API_KEY": MCP_KEY, "DEBUG_LOGGING": False},
+        )
+        self.assertEqual(self.webui.tool_access["access_grants"], PUBLIC_GRANTS)
+        self.assertEqual(
+            self.webui.filter_valves,
+            {"ORCHESTRATOR_URL": "http://computer-use-server:8081", "ARCHIVE_BUTTON": "on", "INJECT_SYSTEM_PROMPT": True},
+        )
+        self.assertTrue(self.webui.functions["computer_use_filter"]["is_active"])
+        self.assertTrue(self.webui.functions["computer_use_filter"]["is_global"])
+        self.assertNotIn("GET /api/models", self.webui.calls)
+        self.assertNotIn("GET /api/v1/configs/models", self.webui.calls)
+        # The only refresh path that sends MCP_API_KEY: it must reach curl on stdin.
+        self.assert_curl_argv_secret_free()
+
+    def test_refresh_deletes_a_new_object_whose_setup_fails_then_recreates_it(self):
+        cases = (
+            (VIDEO_FILTER, "/api/v1/functions", {"mode": "video-toggle-failure"}),
+            ("ai_computer_use", "/api/v1/tools",
+             {"override": {"POST /api/v1/tools/id/ai_computer_use/access/update": (500, None)}}),
+            ("computer_use_filter", "/api/v1/functions",
+             {"override": {"POST /api/v1/functions/id/computer_use_filter/valves/update": (500, None)}}),
+        )
+        self.first_init()
+        for object_id, prefix, failure in cases:
+            with self.subTest(object_id=object_id):
+                store = self.webui.tools if object_id == "ai_computer_use" else self.webui.functions
+                del store[object_id]
+                self.forget_requests()
+                self.webui.mode = failure.get("mode", "success")
+                self.webui.override = dict(failure.get("override", {}))
+                failed = self.run_wrapper()
+                self.assertNotEqual(failed.returncode, 0, self.combined(failed))
+                self.assertTrue((self.data / MARKER_NAME).is_file())
+                self.assert_no_secret(failed)
+                self.assertIn(f"DELETE {prefix}/id/{object_id}/delete", self.webui.calls)
+                self.assertNotIn(object_id, store)
+                self.assertIn(f"Setup of new {object_id} failed; deleted it", failed.stderr)
+                self.assertNotIn(REFRESHED_LOG, failed.stdout)
+                self.assertEqual(leftover_auth(self.root), [])
+                self.webui.mode = "success"
+                self.webui.override = {}
+                retried = self.run_wrapper()
+                self.assert_refreshed(retried)
+                if object_id == "ai_computer_use":
+                    self.assertEqual(self.webui.tool_access["access_grants"], PUBLIC_GRANTS)
+                else:
+                    self.assertTrue(store[object_id]["is_active"])
+                    self.assertTrue(store[object_id]["is_global"])
+
+    def test_refresh_names_a_new_filter_it_could_not_delete(self):
+        self.first_init()
+        del self.webui.functions[VIDEO_FILTER]
+        self.webui.mode = "video-toggle-failure"
+        self.webui.override = {f"DELETE /api/v1/functions/id/{VIDEO_FILTER}/delete": (200, False)}
+        failed = self.run_wrapper()
+        self.assertNotEqual(failed.returncode, 0, self.combined(failed))
+        self.assertTrue((self.data / MARKER_NAME).is_file())
+        self.assert_no_secret(failed)
+        self.assertIn(f"DELETE /api/v1/functions/id/{VIDEO_FILTER}/delete", self.webui.calls)
+        self.assertIn(f"Delete {VIDEO_FILTER} by hand", failed.stderr)
+        self.assertNotIn(REFRESHED_LOG, failed.stdout)
+        self.assertEqual(leftover_auth(self.root), [])
+
+    def test_refresh_without_opt_in_updates_a_switched_off_org_prompt_filter_code_only(self):
+        self.first_init()
+        self.webui.functions[ORG_FILTER].update(is_active=False)
+        self.make_stale([ORG_FILTER])
+        result = self.run_wrapper({"OCU_ORG_PROMPT_FILTER": None})
+        self.assert_refresh_kept_settings(result)
+        self.assertFalse(self.webui.functions[ORG_FILTER]["is_active"])
+        self.assertTrue(self.webui.functions[ORG_FILTER]["is_global"])
+        self.assertEqual(
+            [call for call in self.webui.calls if ORG_FILTER in call],
+            [f"POST /api/v1/functions/id/{ORG_FILTER}/update"],
+        )
+
+    def test_refresh_without_opt_in_does_not_create_the_org_prompt_filter(self):
+        self.first_init({"OCU_ORG_PROMPT_FILTER": None})
+        self.make_stale(["ai_computer_use", "computer_use_filter", VIDEO_FILTER])
+        result = self.run_wrapper({"OCU_ORG_PROMPT_FILTER": None})
+        self.assert_refresh_kept_settings(result, ("ai_computer_use", "computer_use_filter", VIDEO_FILTER))
+        self.assertNotIn(ORG_FILTER, self.webui.functions)
+        self.assertEqual([call for call in self.webui.calls if ORG_FILTER in call], [])
+        self.assertNotIn("POST /api/v1/functions/create", self.webui.calls)
+
+    def test_refresh_with_opt_in_updates_the_org_prompt_filter_and_keeps_it_active(self):
+        self.first_init()
+        self.make_stale([ORG_FILTER])
+        result = self.run_wrapper()
+        self.assert_refresh_kept_settings(result)
+        self.assertTrue(self.webui.functions[ORG_FILTER]["is_active"])
+        self.assertTrue(self.webui.functions[ORG_FILTER]["is_global"])
+        self.assertEqual(
+            [call for call in self.webui.calls if ORG_FILTER in call],
+            [f"POST /api/v1/functions/id/{ORG_FILTER}/update"],
+        )
+
+    def test_refresh_failures_exit_nonzero_and_keep_the_marker(self):
+        cases = (
+            ("sign-in", {"mode": "auth-failure"}, "Could not sign in as admin"),
+            ("functions list", {"override": {FUNCTIONS_LIST: (503, None)}}, "Could not read the functions list"),
+            ("tools list", {"override": {TOOLS_LIST: (503, None)}}, "Could not read the tools list"),
+            ("unparsable tools list", {"override": {TOOLS_LIST: (200, {"detail": "not a list"})}},
+             "Could not read the tools list"),
+            ("tool update", {"override": {"POST /api/v1/tools/id/ai_computer_use/update": (500, None)}},
+             "Could not install tool ai_computer_use"),
+            ("function update",
+             {"override": {"POST /api/v1/functions/id/computer_use_filter/update": (500, None)}},
+             "Could not install function computer_use_filter"),
+        )
+        self.first_init()
+        for name, failure, message in cases:
+            with self.subTest(failure=name):
+                self.forget_requests()
+                self.make_stale(SHIPPED)
+                self.webui.mode = failure.get("mode", "success")
+                self.webui.override = dict(failure.get("override", {}))
+                result = self.run_wrapper()
+                self.webui.override = {}
+                self.assertNotEqual(result.returncode, 0, self.combined(result))
+                self.assertIn(message, result.stderr)
+                self.assertNotIn(REFRESHED_LOG, result.stdout)
+                self.assertTrue((self.data / MARKER_NAME).is_file())
+                self.assert_no_secret(result)
+                self.assertNotIn("POST /api/v1/auths/signup", self.webui.calls)
+                self.assertEqual(first_init_setting_calls(self.webui.calls), [])
+                self.assertEqual(leftover_auth(self.root), [])
+                self.assertEqual(self.webui.unexpected, [])
+
+    def test_first_init_tool_write_failure_exits_without_marker(self):
+        stored = {"id": "ai_computer_use", "name": "Computer Use Tools", "content": "# older tool\n"}
+        for call, existing in (("POST /api/v1/tools/create", None),
+                               ("POST /api/v1/tools/id/ai_computer_use/update", stored)):
+            with self.subTest(call=call):
+                self.webui.tools.clear()
+                if existing is not None:
+                    self.webui.tools["ai_computer_use"] = dict(existing)
+                self.forget_requests()
+                self.webui.mode = "success"
+                self.webui.override = {call: (500, None)}
+                result = self.run_wrapper()
+                self.assertNotEqual(result.returncode, 0, self.combined(result))
+                self.assertIn(call, self.webui.calls)
+                self.assertIn("[init] ERROR: Could not install tool ai_computer_use.", result.stderr.splitlines())
+                self.assertFalse((self.data / MARKER_NAME).exists())
+                self.assert_no_secret(result)
+                self.assertEqual(leftover_auth(self.root), [])
+
+    def _signal_during_held_http(self, sig, hold_request="", refresh=False):
         self.webui.mode = "success"
         hold = self.root / "http-hold"
         hold.write_text("1", encoding="utf-8")
         self.webui.hold_path = str(hold)
         self.webui.hold_request = hold_request
+        if refresh:
+            (self.data / MARKER_NAME).touch()
         env = os.environ.copy()
         env.update({
             "OCU_INIT_SOURCE_ROOT": str(self.source),
@@ -922,7 +1241,7 @@ class InitWrapperTests(unittest.TestCase):
                 wait_for(lambda: all(not _pid_alive(pid) for pid in children), timeout=8),
                 "owned initializer child survived parent exit",
             )
-            self.assertFalse((self.data / MARKER_NAME).exists())
+            self.assertEqual((self.data / MARKER_NAME).exists(), refresh)
             self.assertEqual(leftover_init(self.root), [])
             self.assertEqual(leftover_model_files(self.root), [])
             self.assertEqual(leftover_auth(self.root), [])
@@ -972,11 +1291,24 @@ class InitWrapperTests(unittest.TestCase):
     def test_int_during_held_tool_lookup_removes_the_auth_dir(self):
         self._signal_during_held_http(signal.SIGINT, hold_request=TOOL_LOOKUP)
 
+    def test_signals_during_held_refresh_list_read_remove_the_auth_dir_and_keep_the_marker(self):
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            with self.subTest(signal=sig.name):
+                self.webui.entered.clear()
+                self._signal_during_held_http(sig, hold_request=TOOLS_LIST, refresh=True)
+
     def test_direct_run_signals_exit_with_the_signal_status_and_remove_the_auth_dir(self):
+        self._direct_run_signals(TOOL_LOOKUP, refresh=False)
+
+    def test_direct_refresh_signals_exit_with_the_signal_status_and_keep_the_marker(self):
+        (self.data / MARKER_NAME).touch()
+        self._direct_run_signals(TOOLS_LIST, refresh=True)
+
+    def _direct_run_signals(self, hold_request, refresh):
         hold = self.root / "http-hold"
         self.webui.mode = "success"
         self.webui.hold_path = str(hold)
-        self.webui.hold_request = TOOL_LOOKUP
+        self.webui.hold_request = hold_request
         for sig, expected in ((signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)):
             with self.subTest(signal=sig.name):
                 self.webui.entered.clear()
@@ -991,7 +1323,7 @@ class InitWrapperTests(unittest.TestCase):
                     start_new_session=True,
                 )
                 try:
-                    self.assertTrue(self.webui.entered.wait(5), "init.sh never reached the held tool lookup")
+                    self.assertTrue(self.webui.entered.wait(5), f"init.sh never reached the held {hold_request}")
                     os.killpg(process.pid, sig)
                     self.assertTrue(
                         wait_for(lambda: process.poll() is not None, timeout=8),
@@ -1004,7 +1336,7 @@ class InitWrapperTests(unittest.TestCase):
                     stdout, stderr = process.communicate(timeout=10)
                 self.assertEqual(process.returncode, expected, stdout + stderr)
                 self.assertEqual(leftover_auth(self.root), [])
-                self.assertFalse((self.data / MARKER_NAME).exists())
+                self.assertEqual((self.data / MARKER_NAME).exists(), refresh)
         self.webui.hold_path = ""
         self.webui.hold_request = ""
 
@@ -1026,6 +1358,11 @@ class InitWrapperTests(unittest.TestCase):
             )
         else:
             self.assertNotIn("POST /api/v1/auths/signup", self.webui.calls)
+        self.assert_curl_argv_secret_free()
+        records = curl_argv_records(self.curl_log)
+        self.assertTrue(any(arg.endswith("/api/models") for record in records for arg in record))
+
+    def assert_curl_argv_secret_free(self):
         self.assertEqual(
             self.webui.call_authorization,
             [
@@ -1036,7 +1373,6 @@ class InitWrapperTests(unittest.TestCase):
         self.assertEqual(leftover_auth(self.root), [])
         records = curl_argv_records(self.curl_log)
         self.assertEqual(len(records), len(self.webui.calls))
-        self.assertTrue(any(arg.endswith("/api/models") for record in records for arg in record))
         leaked = [
             secret
             for secret in (SENTINEL, MCP_KEY, FAKE_TOKEN)
@@ -1053,6 +1389,17 @@ class InitWrapperTests(unittest.TestCase):
 
     def test_signin_path_keeps_secrets_out_of_curl_argv(self):
         self.assert_first_boot_keeps_secrets_out_of_argv("success")
+
+    def test_refresh_keeps_secrets_out_of_curl_argv(self):
+        self.first_init()
+        result = self.run_wrapper()
+        self.assert_refresh_kept_settings(result)
+        self.assertEqual(
+            self.webui.bodies["POST /api/v1/auths/signin"],
+            {"email": "admin@example.test", "password": SENTINEL},
+        )
+        self.assertIn("POST /api/v1/tools/id/ai_computer_use/update", self.webui.calls)
+        self.assert_curl_argv_secret_free()
 
     def test_signup_body_carries_json_metacharacters_exactly(self):
         password = 'pa"ss\\word-9f3c'

@@ -3,18 +3,23 @@
 # Copyright (c) 2025 Open Computer Use Contributors
 # Open WebUI initialization script
 #
-# Waits for Open WebUI to be ready, then installs tools, functions, and
-# configures Valves from env. Guarded by a marker file — runs once, skips on
-# subsequent container starts so user edits in the Open WebUI admin UI are
-# never clobbered on restart.
+# Waits for Open WebUI to be ready, signs in, and writes the shipped tool and
+# filter code on EVERY run (#945), so an upgrade delivers new code without a
+# manual re-run. A marker file gates only the first-init settings: Valves, the
+# tool's public grant, the filters' active and global toggles, and the model
+# defaults. While the marker exists a run is a refresh: an existing tool or
+# filter gets a content-only update, so admin UI edits to those settings are
+# never clobbered on restart. A tool or filter the refresh has to create gets
+# its first-init settings. A failed sign-in or code write fails the run, so an
+# admin password changed in the UI fails every run.
 #
-# Valves are env-seeded on FIRST boot only. ORCHESTRATOR_URL is persisted into
-# the Tool and Filter Valves; MCP_API_KEY is persisted only into the Tool Valve.
-# OCU_INTERNAL_TOKEN stays in the Open WebUI server environment and the Tool reads
-# it directly on every call; it is not a Valve and this script never writes it to
-# the persistent Valve payload. PUBLIC_BASE_URL lives on the computer-use-server
-# container. To force an ORCHESTRATOR_URL Valve re-seed (e.g. after changing it
-# in .env), delete the marker file and
+# Valves are env-seeded on the first init only. ORCHESTRATOR_URL is persisted
+# into the Tool and Filter Valves; MCP_API_KEY is persisted only into the Tool
+# Valve. OCU_INTERNAL_TOKEN stays in the Open WebUI server environment and the
+# Tool reads it directly on every call; it is not a Valve and this script never
+# writes it to the persistent Valve payload. PUBLIC_BASE_URL lives on the
+# computer-use-server container. To force an ORCHESTRATOR_URL Valve re-seed
+# (e.g. after changing it in .env), delete the marker file and
 # restart this container:
 #
 #   docker compose -f docker-compose.webui.yml exec open-webui \
@@ -44,12 +49,13 @@ VIDEO_FILTER_SOURCE="${SCRIPT_DIR}/functions/video_production_filter.py"
 # The company system prompt filter (#712). It reads /etc/ocu/prompts/system-prompt.md
 # and fails every chat when that file is missing, so it is installed only when
 # OCU_ORG_PROMPT_FILTER=install, which the production-like overlay sets next to
-# its mount. Unset leaves an installed copy as it is.
+# its mount. Unset, a first init makes no call for it, and a refresh updates
+# the code of an installed copy only: it never creates it or switches it on.
 ORG_FILTER_ID="org_prompt_filter"
 ORG_FILTER_SOURCE="${SCRIPT_DIR}/functions/org_prompt_filter.py"
 
-# Sanity checks — run EVERY start (before marker-gate), so stale-default
-# warnings resurface on each restart until the user fixes them.
+# Sanity checks — run EVERY start, so stale-default warnings resurface on each
+# restart until the user fixes them.
 if [[ -n "${OCU_ORG_PROMPT_FILTER+set}" && "$OCU_ORG_PROMPT_FILTER" != "install" ]]; then
     echo "[init] ERROR: OCU_ORG_PROMPT_FILTER must be unset or install." >&2
     exit 1
@@ -61,11 +67,12 @@ if [[ -z "$MCP_API_KEY" ]]; then
     echo "[init] WARNING: MCP_API_KEY is empty — /mcp still requires OCU_INTERNAL_TOKEN, but has no second Bearer credential. Set it for defense in depth."
 fi
 
-# Skip if already initialized
+# The marker means the first init completed. A run that finds it is a refresh:
+# it signs in, writes the shipped code and changes no first-init setting.
+REFRESH=0
 if [ -f "$MARKER_FILE" ]; then
-    echo "[init] Already initialized, skipping."
-    echo "[init] To re-seed ORCHESTRATOR_URL and MCP_API_KEY Valves from env, delete $MARKER_FILE and restart the container."
-    exit 0
+    REFRESH=1
+    echo "[init] Marker found: refreshing tool and filter code, keeping first-init settings."
 fi
 
 echo "[init] Waiting for Open WebUI to be ready..."
@@ -108,6 +115,11 @@ sys.stdout.write(json.dumps({"email": os.environ["ADMIN_EMAIL"], "password": os.
 if echo "$USERS" | python3 -c "import sys,json; json.load(sys.stdin)['token']" 2>/dev/null; then
     TOKEN=$(echo "$USERS" | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
     echo "[init] Logged in as existing admin."
+elif [ "$REFRESH" = "1" ]; then
+    # The admin exists once the first init completed; signup is disabled on
+    # every deployed stack, so a refresh never tries it.
+    echo "[init] ERROR: Could not sign in as admin $ADMIN_EMAIL with the runtime ADMIN_PASSWORD; tool and filter code not refreshed." >&2
+    exit 1
 else
     # Try to create first user (becomes admin automatically)
     SIGNUP=$(ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PASSWORD="$ADMIN_PASSWORD" ADMIN_NAME="$ADMIN_NAME" python3 -c '
@@ -133,33 +145,120 @@ fi
 (umask 077; printf 'Authorization: Bearer %s\n' "$TOKEN" > "$AUTH_DIR/auth")
 AUTH="@$AUTH_DIR/auth"
 
-# install_function ID NAME SOURCE DESCRIPTION: create the Open WebUI function,
-# or update it when it exists, from a shipped source file. A failed write stops
-# init before the marker is written.
+# install_tool ACTION: create (ACTION=created) or update (ACTION=updated) the
+# ai_computer_use tool from the shipped source. The update form carries no
+# access grants, so WebUI keeps the stored ones. A failed write stops init.
+install_tool() {
+    local action=$1 url="$WEBUI_URL/api/v1/tools/create"
+    if [ "$action" = "updated" ]; then
+        url="$WEBUI_URL/api/v1/tools/id/ai_computer_use/update"
+    fi
+    if ! python3 -c "
+import json, os, sys
+with open(os.environ['TOOL_SOURCE'], encoding='utf-8') as source:
+    code = source.read()
+sys.stdout.write(json.dumps({
+    'id': 'ai_computer_use',
+    'name': 'Computer Use Tools',
+    'content': code,
+    'meta': {'description': 'Execute commands, create files, and delegate tasks in isolated Docker containers.'}
+}))
+" | curl -sf -X POST "$url" -H "$AUTH" -H "Content-Type: application/json" \
+        --data-binary @- >/dev/null; then
+        echo "[init] ERROR: Could not install tool ai_computer_use." >&2
+        exit 1
+    fi
+    echo "[init] Tool $action: ai_computer_use"
+}
+
+# seed_tool_valves: write the tool Valves from the environment. MCP_API_KEY
+# reaches curl on stdin.
+seed_tool_valves() {
+    echo "[init] Configuring tool valves..."
+    if ! ORCHESTRATOR_URL="$ORCHESTRATOR_URL" MCP_API_KEY="$MCP_API_KEY" python3 -c '
+import json, os, sys
+sys.stdout.write(json.dumps({
+    "ORCHESTRATOR_URL": os.environ["ORCHESTRATOR_URL"],
+    "MCP_API_KEY": os.environ["MCP_API_KEY"],
+    "DEBUG_LOGGING": False,
+}))
+' | curl -sf -X POST "$WEBUI_URL/api/v1/tools/id/ai_computer_use/valves/update" \
+        -H "$AUTH" -H "Content-Type: application/json" \
+        --data-binary @- >/dev/null; then
+        echo "[init] ERROR: Could not seed tool valves of ai_computer_use." >&2
+        return 1
+    fi
+    echo "[init] Tool valves set: ORCHESTRATOR_URL=$ORCHESTRATOR_URL"
+}
+
+# grant_tool_public: make the tool public-read so non-admin users can see & call
+# it. Open WebUI's UI "Public" toggle writes BOTH group:* and user:* wildcards —
+# we mirror that exactly. Without these grants, only the admin who created the
+# tool sees it.
+grant_tool_public() {
+    if curl -sf -X POST "$WEBUI_URL/api/v1/tools/id/ai_computer_use/access/update" \
+        -H "$AUTH" -H "Content-Type: application/json" \
+        -d '{"access_grants":[
+               {"principal_type":"group","principal_id":"*","permission":"read"},
+               {"principal_type":"user","principal_id":"*","permission":"read"}
+             ]}' >/dev/null 2>&1; then
+        echo "[init] Tool marked public (all users + all groups, read)."
+    else
+        echo "[init] ERROR: Could not set tool public access — tool will remain admin-only. Init will retry on next restart." >&2
+        return 1
+    fi
+}
+
+# seed_filter_valves: configure the Computer Use filter Valves. ORCHESTRATOR_URL
+# is the internal URL used for server→server fetch of /system-prompt. The public
+# URL (for browser-facing iframe/archive links) lives only on the server as
+# PUBLIC_BASE_URL env and is returned to the filter via the X-Public-Base-URL
+# response header — no Valve for it here.
+seed_filter_valves() {
+    echo "[init] Configuring filter valves..."
+    if curl -sf -X POST "$WEBUI_URL/api/v1/functions/id/computer_use_filter/valves/update" \
+        -H "$AUTH" -H "Content-Type: application/json" \
+        -d "{\"ORCHESTRATOR_URL\": \"$ORCHESTRATOR_URL\", \"ARCHIVE_BUTTON\": \"on\", \"INJECT_SYSTEM_PROMPT\": true}" >/dev/null 2>&1; then
+        echo "[init] Filter valves set: ORCHESTRATOR_URL=$ORCHESTRATOR_URL"
+    else
+        echo "[init] ERROR: Could not seed filter valves — ORCHESTRATOR_URL will fall back to the code default until the next successful init. Init will retry on next restart." >&2
+        return 1
+    fi
+}
+
+# install_function ID NAME SOURCE DESCRIPTION [ACTION]: create the Open WebUI
+# function, or update it when it exists, from a shipped source file. Without
+# ACTION it looks the function up; a refresh passes created or updated from the
+# function list. The update form carries no Valves and no toggles, so WebUI
+# keeps the stored ones. A failed write stops init.
 install_function() {
-    local id=$1 name=$2 source=$3 description=$4 payload existing action url
-    payload=$(FUNCTION_ID="$id" FUNCTION_NAME="$name" FUNCTION_SOURCE="$source" \
+    local id=$1 name=$2 source=$3 description=$4 action=${5:-} existing url
+    if [ -z "$action" ]; then
+        existing=$(curl -sf "$WEBUI_URL/api/v1/functions/id/$id" -H "$AUTH" 2>/dev/null || echo "")
+        if [ -n "$existing" ] && echo "$existing" | python3 -c "import sys,json; json.load(sys.stdin)['id']" 2>/dev/null; then
+            action=updated
+        else
+            action=created
+        fi
+    fi
+    if [ "$action" = "updated" ]; then
+        url="$WEBUI_URL/api/v1/functions/id/$id/update"
+    else
+        url="$WEBUI_URL/api/v1/functions/create"
+    fi
+    if ! FUNCTION_ID="$id" FUNCTION_NAME="$name" FUNCTION_SOURCE="$source" \
         FUNCTION_DESCRIPTION="$description" python3 -c "
-import json, os
+import json, os, sys
 with open(os.environ['FUNCTION_SOURCE'], encoding='utf-8') as source:
     code = source.read()
-print(json.dumps({
+sys.stdout.write(json.dumps({
     'id': os.environ['FUNCTION_ID'],
     'name': os.environ['FUNCTION_NAME'],
     'content': code,
     'meta': {'description': os.environ['FUNCTION_DESCRIPTION']},
 }))
-")
-    existing=$(curl -sf "$WEBUI_URL/api/v1/functions/id/$id" -H "$AUTH" 2>/dev/null || echo "")
-    if [ -n "$existing" ] && echo "$existing" | python3 -c "import sys,json; json.load(sys.stdin)['id']" 2>/dev/null; then
-        action=updated
-        url="$WEBUI_URL/api/v1/functions/id/$id/update"
-    else
-        action=created
-        url="$WEBUI_URL/api/v1/functions/create"
-    fi
-    if ! curl -sf -X POST "$url" -H "$AUTH" -H "Content-Type: application/json" \
-        -d "$payload" >/dev/null; then
+" | curl -sf -X POST "$url" -H "$AUTH" -H "Content-Type: application/json" \
+        --data-binary @- >/dev/null; then
         echo "[init] ERROR: Could not install function $id. Init will retry on next restart." >&2
         exit 1
     fi
@@ -205,86 +304,120 @@ print(function.get('is_active') is True, function.get('is_global') is True)
     fi
 }
 
+# list_ids KIND: print the ids of every stored tool (KIND=tools) or function
+# (KIND=functions), one per line, from the admin list. A failed or unparsable
+# read stops init: a missing id would otherwise create a duplicate.
+list_ids() {
+    local kind=$1 ids
+    if ! ids=$(curl -sf "$WEBUI_URL/api/v1/$kind/" -H "$AUTH" 2>/dev/null | python3 -c "
+import json, sys
+items = json.load(sys.stdin)
+if not isinstance(items, list) or not all(isinstance(item, dict) and isinstance(item.get('id'), str) for item in items):
+    raise SystemExit('not a list of objects with an id')
+for item in items:
+    print(item['id'])
+" 2>/dev/null); then
+        echo "[init] ERROR: Could not read the $kind list from Open WebUI; tool and filter code not refreshed." >&2
+        exit 1
+    fi
+    printf '%s\n' "$ids"
+}
+
+# remove_created KIND ID: delete an object this refresh created but could not
+# set up, so the next run creates it again and retries. WebUI answers 200 with
+# false when it deleted nothing, so only a JSON true counts. Always exits 1.
+remove_created() {
+    local kind=$1 id=$2 deleted
+    if deleted=$(curl -sf -X DELETE "$WEBUI_URL/api/v1/$kind/id/$id/delete" -H "$AUTH" 2>/dev/null) &&
+        printf '%s' "$deleted" | python3 -c "import json, sys; sys.exit(0 if json.load(sys.stdin) is True else 1)" 2>/dev/null; then
+        echo "[init] ERROR: Setup of new $id failed; deleted it, so the next run creates it again." >&2
+    else
+        echo "[init] ERROR: Setup of new $id failed and it could not be deleted. Delete $id by hand in the Open WebUI admin UI, then run the initializer again." >&2
+    fi
+    exit 1
+}
+
+# refresh_function ID NAME SOURCE DESCRIPTION: content-only update of a listed
+# function; create a missing one with its first-init settings (Valves for the
+# Computer Use filter, then active and global).
+refresh_function() {
+    local id=$1
+    if grep -Fqx -- "$id" <<<"$FUNCTION_IDS"; then
+        install_function "$@" updated
+        return 0
+    fi
+    install_function "$@" created
+    INIT_FAILED=0
+    if [ "$id" = "computer_use_filter" ]; then
+        seed_filter_valves || INIT_FAILED=1
+    fi
+    if [ "$INIT_FAILED" = "0" ]; then
+        enable_global_function "$id"
+    fi
+    if [ "$INIT_FAILED" != "0" ]; then
+        remove_created functions "$id"
+    fi
+}
+
+# Refresh: the marker exists, so only the code is written. Valves, the tool's
+# grants, the filters' toggles and the model defaults stay as the admin left
+# them, and the marker stays.
+if [ "$REFRESH" = "1" ]; then
+    TOOL_IDS=$(list_ids tools) || exit 1
+    FUNCTION_IDS=$(list_ids functions) || exit 1
+    echo "[init] Refreshing Computer Use tool..."
+    if grep -Fqx -- ai_computer_use <<<"$TOOL_IDS"; then
+        install_tool updated
+    else
+        install_tool created
+        if ! seed_tool_valves || ! grant_tool_public; then
+            remove_created tools ai_computer_use
+        fi
+    fi
+    echo "[init] Refreshing Computer Use filter..."
+    refresh_function computer_use_filter "Computer Use Filter" "$FILTER_SOURCE" \
+        "Injects system prompt with file URLs and adds archive download button."
+    echo "[init] Refreshing video switch filter..."
+    refresh_function "$VIDEO_FILTER_ID" "视频制作" "$VIDEO_FILTER_SOURCE" \
+        "Offers the remotion video skill for the next message."
+    if [[ "${OCU_ORG_PROMPT_FILTER-}" == "install" ]]; then
+        echo "[init] Refreshing company system prompt filter..."
+        refresh_function "$ORG_FILTER_ID" "Company System Prompt" "$ORG_FILTER_SOURCE" \
+            "Puts the deployment's company system prompt in front of every chat's system message."
+    elif grep -Fqx -- "$ORG_FILTER_ID" <<<"$FUNCTION_IDS"; then
+        echo "[init] OCU_ORG_PROMPT_FILTER is not set; refreshing the code of the installed $ORG_FILTER_ID only."
+        install_function "$ORG_FILTER_ID" "Company System Prompt" "$ORG_FILTER_SOURCE" \
+            "Puts the deployment's company system prompt in front of every chat's system message." updated
+    else
+        echo "[init] OCU_ORG_PROMPT_FILTER is not set; not installing $ORG_FILTER_ID."
+    fi
+    echo "[init] Refreshed tool and filter code; first-init settings kept."
+    exit 0
+fi
+
 # Install tool: computer_use_tools.py
 echo "[init] Installing Computer Use tool..."
-TOOL_PAYLOAD=$(python3 -c "
-import json, os
-code = open(os.environ['TOOL_SOURCE']).read()
-print(json.dumps({
-    'id': 'ai_computer_use',
-    'name': 'Computer Use Tools',
-    'content': code,
-    'meta': {'description': 'Execute commands, create files, and delegate tasks in isolated Docker containers.'}
-}))
-")
-
 # Check if tool already exists
 EXISTING=$(curl -sf "$WEBUI_URL/api/v1/tools/id/ai_computer_use" -H "$AUTH" 2>/dev/null || echo "")
 if [ -n "$EXISTING" ] && echo "$EXISTING" | python3 -c "import sys,json; json.load(sys.stdin)['id']" 2>/dev/null; then
-    # Update existing tool
-    curl -sf -X POST "$WEBUI_URL/api/v1/tools/id/ai_computer_use/update" \
-        -H "$AUTH" -H "Content-Type: application/json" \
-        -d "$TOOL_PAYLOAD" >/dev/null
-    echo "[init] Tool updated: ai_computer_use"
+    install_tool updated
 else
-    # Create new tool
-    curl -sf -X POST "$WEBUI_URL/api/v1/tools/create" \
-        -H "$AUTH" -H "Content-Type: application/json" \
-        -d "$TOOL_PAYLOAD" >/dev/null
-    echo "[init] Tool created: ai_computer_use"
+    install_tool created
 fi
 
-# Set tool valves
-echo "[init] Configuring tool valves..."
-ORCHESTRATOR_URL="$ORCHESTRATOR_URL" MCP_API_KEY="$MCP_API_KEY" python3 -c '
-import json, os, sys
-sys.stdout.write(json.dumps({
-    "ORCHESTRATOR_URL": os.environ["ORCHESTRATOR_URL"],
-    "MCP_API_KEY": os.environ["MCP_API_KEY"],
-    "DEBUG_LOGGING": False,
-}))
-' | curl -sf -X POST "$WEBUI_URL/api/v1/tools/id/ai_computer_use/valves/update" \
-    -H "$AUTH" -H "Content-Type: application/json" \
-    --data-binary @- >/dev/null
-echo "[init] Tool valves set: ORCHESTRATOR_URL=$ORCHESTRATOR_URL"
+seed_tool_valves || exit 1
 
-# Make tool public-read so non-admin users can see & call it.
-# Open WebUI's UI "Public" toggle writes BOTH group:* and user:* wildcards — we mirror
-# that exactly. Without these grants, only the admin who created the tool sees it, so
-# a failure here must block the marker file — otherwise the next restart skips init
-# and the tool stays admin-only forever.
+# A failed public grant must block the marker file — otherwise the next
+# restart is a refresh, which keeps grants, and the tool stays admin-only.
 INIT_FAILED=0
-if curl -sf -X POST "$WEBUI_URL/api/v1/tools/id/ai_computer_use/access/update" \
-    -H "$AUTH" -H "Content-Type: application/json" \
-    -d '{"access_grants":[
-           {"principal_type":"group","principal_id":"*","permission":"read"},
-           {"principal_type":"user","principal_id":"*","permission":"read"}
-         ]}' >/dev/null 2>&1; then
-    echo "[init] Tool marked public (all users + all groups, read)."
-else
-    echo "[init] ERROR: Could not set tool public access — tool will remain admin-only. Init will retry on next restart."
-    INIT_FAILED=1
-fi
+grant_tool_public || INIT_FAILED=1
 
 # Install function: computer_link_filter.py
 echo "[init] Installing Computer Use filter..."
 install_function computer_use_filter "Computer Use Filter" "$FILTER_SOURCE" \
     "Injects system prompt with file URLs and adds archive download button."
 
-# Configure filter valves. ORCHESTRATOR_URL is the internal URL used for
-# server→server fetch of /system-prompt. The public URL (for browser-facing
-# iframe/archive links) lives only on the server as PUBLIC_BASE_URL env and is
-# returned to the filter via the X-Public-Base-URL response header — no Valve
-# for it here.
-echo "[init] Configuring filter valves..."
-if curl -sf -X POST "$WEBUI_URL/api/v1/functions/id/computer_use_filter/valves/update" \
-    -H "$AUTH" -H "Content-Type: application/json" \
-    -d "{\"ORCHESTRATOR_URL\": \"$ORCHESTRATOR_URL\", \"ARCHIVE_BUTTON\": \"on\", \"INJECT_SYSTEM_PROMPT\": true}" >/dev/null 2>&1; then
-    echo "[init] Filter valves set: ORCHESTRATOR_URL=$ORCHESTRATOR_URL"
-else
-    echo "[init] ERROR: Could not seed filter valves — ORCHESTRATOR_URL will fall back to the code default until the next successful init. Init will retry on next restart."
-    INIT_FAILED=1
-fi
+seed_filter_valves || INIT_FAILED=1
 
 enable_global_function computer_use_filter
 
