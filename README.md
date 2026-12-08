@@ -296,8 +296,7 @@ The `openwebui/` directory contains:
 - **tools/** — MCP client tool (thin proxy to Computer Use Server). **Required** — this is the bridge between Open WebUI and the sandbox.
 - **functions/** — System prompt injector + file link rewriter + archive button. **Required** — without it the model doesn't know about skills and file URLs.
 - **patches/** — Build-time fixes for artifacts, error handling, file preview. **Optional** but recommended — improves UX significantly.
-- **init.sh** — Auto-installs tool + filter on first startup. **Optional** — you can install manually via Workspace UI instead.
-- **init.sh** — Writes the tool and filter code on every start; sets their valves on first start.
+- **init.sh** — Writes the tool and filter code on every start; sets their valves on first start. **Optional** — you can install manually via Workspace UI instead.
 
 ### How auto-init works
 
