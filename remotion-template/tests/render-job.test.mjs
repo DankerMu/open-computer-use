@@ -42,7 +42,7 @@ import { projectHash } from "../bin/project-hash.mjs";
 import { validateScript } from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
 import { checkFiles, checkScript, checkTimeline } from "./fixtures/check/fixture.mjs";
-import { REPORT, TABLES, reportFiles, reportScript, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
+import { REPORT, REQUEST_TEXT, TABLES, reportFiles, reportScript, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
 import { makeLibrary } from "./fixtures/music/library.mjs";
 
 const TEMPLATE = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
@@ -819,13 +819,14 @@ const NOT_JSON = "data/monthly.json: is not valid JSON; run node bin/kit.mjs dat
 // The report fixture project at <temp>/demo, with a passed check whose hash
 // is projectHash's over the tables on disk, and the worker's inputs; the
 // stub render copies the 1964-frame video. go(options) runs the worker
-// with the candidate kind set unless options replace it.
-async function reportWorker(t, raw = reportScript()) {
+// with the candidate kind set unless options replace it. request is
+// request.txt's text; the pass is planted whatever it holds.
+async function reportWorker(t, raw = reportScript(), request = REQUEST_TEXT) {
   const { readTables } = await import("../bin/kit-io.mjs");
   const base = mkdtempSync(join(tmpdir(), "render-job-report-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const root = join(base, "demo");
-  writeFiles(root, reportFiles(raw));
+  writeFiles(root, reportFiles(raw, TABLES, request));
   const files = join(base, "files");
   mkdirSync(files);
   mkdirSync(join(root, ".kit", "render", "tmp"), { recursive: true });
@@ -907,6 +908,66 @@ test("a table that is not JSON is the render's refusal at the start and the work
   assert.deepEqual(await kit(["render"], w.p, w.p.root, CANDIDATE_IO), refused(NOT_JSON));
   assert.equal(await w.go(), 1);
   expectFailed(w, [NOT_JSON]);
+});
+
+// --- issue #1022: request.txt -----------------------------------------------------------
+
+const REQUEST = "request.txt";
+
+test("a request.txt edited after the pass refuses the render at the start and in the worker, every quote still in it", async (t) => {
+  const w = await reportWorker(t);
+  appendFileSync(join(w.p.root, REQUEST), "华东区表现最好。\n");
+  assert.deepEqual(await kit(["render"], w.p, w.p.root, CANDIDATE_IO), refused(CHANGED_SINCE));
+  assert.equal(await w.go(), 1);
+  expectFailed(w, [CHANGED_SINCE]);
+  assert.equal(w.calls.length, 0);
+});
+
+test("a report whose request.txt lacks a quote does not validate, so the render refuses even though the hash matches", async (t) => {
+  const w = await reportWorker(t, reportScript(), REQUEST_TEXT.replace("去年同期1068万元", "去年同期略低"));
+  const { readRequest } = await import("../bin/kit-io.mjs");
+  const { tables } = await w.readTables(w.p.root);
+  const { text: request } = await readRequest(w.p.root);
+  assert.deepEqual(
+    validateScript(w.scriptText, tables, { ...REPORT, request }).errors.map((error) => error.message),
+    ["script: data item sales_ly: quote does not occur in request.txt"],
+  );
+  assert.deepEqual(await kit(["render"], w.p, w.p.root, CANDIDATE_IO), refused(CHANGED_SINCE));
+  assert.equal(await w.go(), 1);
+  expectFailed(w, [CHANGED_SINCE]);
+  assert.equal(w.calls.length, 0);
+});
+
+test("a request.txt removed after the pass refuses the render; one turned into a symlink is the refusal", async (t) => {
+  const removed = await reportWorker(t);
+  rmSync(join(removed.p.root, REQUEST));
+  assert.deepEqual(await kit(["render"], removed.p, removed.p.root, CANDIDATE_IO), refused(CHANGED_SINCE));
+  assert.equal(await removed.go(), 1);
+  expectFailed(removed, [CHANGED_SINCE]);
+  const linked = await reportWorker(t);
+  renameSync(join(linked.p.root, REQUEST), join(linked.p.root, "saved.txt"));
+  symlinkSync(join(linked.p.root, "saved.txt"), join(linked.p.root, REQUEST));
+  assert.deepEqual(await kit(["render"], linked.p, linked.p.root, CANDIDATE_IO), refused("request.txt: is a symlink"));
+  assert.equal(await linked.go(), 1);
+  expectFailed(linked, ["request.txt: is a symlink"]);
+});
+
+test("a request.txt edited or replaced by a directory while the render runs fails the render as changed", async (t) => {
+  for (const change of [
+    (root) => appendFileSync(join(root, REQUEST), " "),
+    (root) => {
+      rmSync(join(root, REQUEST));
+      mkdirSync(join(root, REQUEST));
+    },
+  ]) {
+    const w = await reportWorker(t);
+    const render = async (args) => {
+      copyFileSync(video("report"), args.output);
+      change(w.p.root);
+    };
+    assert.equal(await w.go({ ...CANDIDATE_IO, render }), 1);
+    expectFailed(w, [CHANGED_DURING]);
+  }
 });
 
 // The fixture with a concept-card, checked under the candidate kind set.

@@ -20,7 +20,9 @@
 // expand, and then the series and table fits, where every series point and
 // every table string is measured as it is drawn. A valid report also gives
 // its playback copy, every report string expanded, which is all that voice,
-// timeline, scenes and the composition read (issue #964).
+// timeline, scenes and the composition read (issue #964). Given the user's
+// request text (request.txt), the data stage also requires every quote to
+// occur in it (issue #1022); without it, as in the renderer, it does not.
 
 import { z } from "zod";
 import { ECHO_LIMIT, echoLine, escapeLine } from "./escape-line.mjs";
@@ -1001,6 +1003,20 @@ function shapeStage(root, schema, extra, skip = () => false) {
   }
 }
 
+// request.txt's limit: the longest evaluation request is 871 code points.
+const REQUEST_LIMIT = 20000;
+const REQUEST_AT = { chapter: null, scene: null, where: "script", field: "request.txt" };
+
+// The request text's root errors before the data stage: undefined is not
+// judged; null is no file, missing only when a data item has a quote.
+function requestErrors(request, data) {
+  if (request === undefined) return [];
+  if (request === null) return data.some((item) => Object.hasOwn(item, "quote")) ? [error(REQUEST_AT, "is missing", null)] : [];
+  if (request.trim() === "") return [error(REQUEST_AT, "is empty", null)];
+  if (codePoints(request) > REQUEST_LIMIT) return [error(REQUEST_AT, `is longer than ${REQUEST_LIMIT} code points`, `${REQUEST_LIMIT} code points`)];
+  return [];
+}
+
 function normalized(script) {
   script.endCard.narration ??= [];
   script.voice = { id: script.voice?.id ?? "", instructions: script.voice?.instructions ?? "" };
@@ -1009,15 +1025,18 @@ function normalized(script) {
 
 // The three report stages, then the series and table fits over the
 // playback copy (tasks 4.4 and 4.5); each runs only when every earlier one
-// passed. A custom scene gives only its no-custom error.
-function reportResult(root, schema, tables) {
+// passed. A custom scene gives only its no-custom error. request is
+// validateScript's options.request.
+function reportResult(root, schema, tables, request) {
   const customs = customScenes(root);
   const inCustom = ([top, c, key, s]) => top === "chapters" && key === "scenes" && customs.some((at) => at[0] === c && at[1] === s);
   const noCustom = customs.map(([c, s]) => error(locate(root, ["chapters", c, "scenes", s, "kind"]), "is not allowed in a report", "no custom scene"));
   const shape = shapeStage(root, schema, () => [...sourceErrors(root), ...noCustom], inCustom);
   if (shape === null) return tooLarge();
   if (shape.errors.length) return { ok: false, errors: shape.errors };
-  const data = resolveData(shape.script.data, tables);
+  const requestProblems = requestErrors(request, shape.script.data);
+  if (requestProblems.length) return { ok: false, errors: requestProblems };
+  const data = resolveData(shape.script.data, tables, request ?? undefined);
   if (!data.ok) {
     const errors = data.errors.map(({ index, message }) => ({
       chapter: null,
@@ -1039,20 +1058,23 @@ function reportResult(root, schema, tables) {
 
 // Checks the text of a script.json against the explainer object, or, when
 // its root holds `preset`, the report object of the kind set
-// options.reportKinds with the table map tables. Returns {ok: true, script}
-// (a report also items, resolveData's with expanded labels, and playback)
-// with the end card's narration always an array and voice always {id,
-// instructions}, or {ok: false, errors}. A malformed table map, options or
-// kind set is a TypeError. TextEncoder, not Buffer, because the renderer
-// imports this module inside the Remotion bundle.
+// options.reportKinds with the table map tables. options.request is the
+// text of a report's request.txt, null when there is none, or undefined
+// (absent) to skip the check that every quote occurs in it. Returns {ok:
+// true, script} (a report also items, resolveData's with expanded labels,
+// and playback) with the end card's narration always an array and voice
+// always {id, instructions}, or {ok: false, errors}. A malformed table map,
+// options, kind set or request is a TypeError. TextEncoder, not Buffer,
+// because the renderer imports this module inside the Remotion bundle.
 export function validateScript(text, tables = {}, options = {}) {
   if (typeof text !== "string") throw new TypeError("validateScript expects the text of script.json");
   if (!isObject(tables)) throw new TypeError("validateScript expects a table map");
   const problem = tableMapProblem(tables);
   if (problem !== undefined) throw new TypeError(`validateScript expects a table map: ${problem}`);
   if (!isObject(options)) throw new TypeError("validateScript expects an options object");
-  const { reportKinds = REPORT_KINDS } = options;
+  const { reportKinds = REPORT_KINDS, request } = options;
   if (!Array.isArray(reportKinds)) throw new TypeError("validateScript expects reportKinds as an array");
+  if (!(request === undefined || request === null || typeof request === "string")) throw new TypeError("validateScript expects request as a string or null");
   const report = reportSchema(reportKinds);
   if (new TextEncoder().encode(text).length > LIMITS.bytes) return tooLarge();
   if (text.trim() === "") return { ok: false, errors: [fileError("is empty", NON_EMPTY)] };
@@ -1067,7 +1089,7 @@ export function validateScript(text, tables = {}, options = {}) {
     const at = locate(root, ["preset"]);
     if (root.preset !== "report") return { ok: false, errors: [error(at, "has an invalid value", "report")] };
     if (report === null) return { ok: false, errors: [error(at, "report is not approved yet", NOT_APPROVED)] };
-    return reportResult(root, report, tables);
+    return reportResult(root, report, tables, request);
   }
   const shape = shapeStage(root, scriptSchema, customErrors);
   if (shape === null) return tooLarge();

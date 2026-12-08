@@ -27,7 +27,7 @@ import * as data from "../bin/report-data.mjs";
 import { layout } from "../bin/scene-timing.mjs";
 import * as schema from "../bin/script-schema.mjs";
 import { blockStems } from "../bin/voice-stem.mjs";
-import { REPORT, REPORT_BLOCK_SAMPLES, TABLES, reportPlayback, reportScript, reportSources, reportTimeline, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
+import { REPORT, REPORT_BLOCK_SAMPLES, REQUEST_TEXT, TABLES, reportPlayback, reportScript, reportSources, reportTimeline, tableFileBytes, writeFiles } from "./fixtures/report/fixture.mjs";
 import { rawScript } from "./render/fixtures/explainer/fixture.mjs";
 import { project as dataProject, kit as harnessKit } from "./kit-data-harness.mjs";
 
@@ -323,6 +323,8 @@ test("kit timeline after a changed value asks for exactly the new stems of the c
   const root = reportProject(t);
   voiceFiles(root, blockStems(reportPlayback()).map((entry) => entry.stem));
   writeFileSync(join(root, "script.json"), textOf(salesAt("1300")));
+  // The user's request states the new value (issue #1022).
+  writeFileSync(join(root, "request.txt"), REQUEST_TEXT.replace("1,260", "1,300"));
   const after = blockStems(reportPlayback(salesAt("1300")));
   const stale = (where, i) => `kit timeline: ${where}: stale: its text, voice or instructions changed, needs ${after[i].stem}.wav`;
   const result = await kit(["timeline"], root, CANDIDATE_IO);

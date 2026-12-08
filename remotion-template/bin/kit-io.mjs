@@ -2,12 +2,12 @@
 // Copyright (c) 2025 Open Computer Use Contributors
 //
 // The file and message helpers every kit subcommand shares: the refusal
-// type, reading and validating script.json with a report's data/ tables, the
-// Explainer composition's input props, the project's subdirectories, the
-// atomic write, running a child process, the one-line escape and the
-// `kit <subcommand>:` stderr prefix. kit.mjs and timeline.mjs both import
-// this module, so there is one copy and no import cycle. Imports only node:
-// built-ins, the schema and the report data module.
+// type, reading and validating script.json with a report's data/ tables and
+// request.txt, the Explainer composition's input props, the project's
+// subdirectories, the atomic write, running a child process, the one-line
+// escape and the `kit <subcommand>:` stderr prefix. kit.mjs and timeline.mjs
+// both import this module, so there is one copy and no import cycle. Imports
+// only node: built-ins, the schema and the report data module.
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -110,6 +110,34 @@ export async function tablesFor(root, text) {
   return isReportText(text) ? readTables(root) : { tables: {}, bytes: {} };
 }
 
+// --- request.txt ----------------------------------------------------------------
+
+const REQUEST = "request.txt";
+
+// root/request.txt, the user's request the model saved (issue #1022), as
+// {text, bytes}: both null when it is absent. A symlink, a non-regular file
+// or bytes that are not UTF-8 are a refusal; validateScript judges the text.
+// A system error propagates.
+export async function readRequest(root) {
+  const stat = await lstatOrNull(join(root, REQUEST));
+  if (stat === null) return { text: null, bytes: null };
+  if (stat.isSymbolicLink()) throw new Refusal(`${REQUEST}: is a symlink`);
+  if (!stat.isFile()) throw new Refusal(`${REQUEST}: is not a regular file`);
+  const bytes = await readFile(join(root, REQUEST));
+  try {
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), bytes };
+  } catch {
+    // Only the fatal decoder throws here, a TypeError: the bytes are not UTF-8.
+    throw new Refusal(`${REQUEST}: is not valid UTF-8; save it again as UTF-8 text`);
+  }
+}
+
+// readRequest(root) for a report's script.json text; for any other, both
+// undefined: no request is read, and validateScript skips the check.
+export async function requestFor(root, text) {
+  return isReportText(text) ? readRequest(root) : { text: undefined, bytes: undefined };
+}
+
 // The Explainer composition's input props from the texts a check or a render
 // judged: the parsed files, and for a report the tables they were judged
 // with. calculateMetadata resolves the items itself.
@@ -120,8 +148,8 @@ export function explainerInputProps(scriptText, timelineText, tables) {
 
 // --- script.json ------------------------------------------------------------
 
-// The playback copy of script.json, validated with its tables and
-// ctx.reportKinds (a test seam; production passes none).
+// The playback copy of script.json, validated with its tables, a report's
+// request text and ctx.reportKinds (a test seam; production passes none).
 export async function readScript(ctx) {
   const path = join(ctx.root, "script.json");
   let text;
@@ -131,7 +159,9 @@ export async function readScript(ctx) {
     if (notFound(thrown)) throw new Refusal(`${path}: not found`);
     throw thrown;
   }
-  const result = validateScript(text, (await tablesFor(ctx.root, text)).tables, { reportKinds: ctx.reportKinds ?? REPORT_KINDS });
+  const { tables } = await tablesFor(ctx.root, text);
+  const request = await requestFor(ctx.root, text);
+  const result = validateScript(text, tables, { reportKinds: ctx.reportKinds ?? REPORT_KINDS, request: request.text });
   if (result.ok) return playbackOf(result);
   const detail = result.errors.slice(0, SHOWN_ERRORS).map((error) => `  ${error.message}`);
   if (result.errors.length > SHOWN_ERRORS) detail.push(`  … and ${result.errors.length - SHOWN_ERRORS} more`);

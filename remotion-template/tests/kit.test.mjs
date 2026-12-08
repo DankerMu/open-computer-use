@@ -209,7 +209,7 @@ const copiedNames = (template) =>
     .filter((name) => !["node_modules", "tests", "out", "gallery", "examples", ".kit"].includes(name))
     .sort();
 
-test("new --preset report copies the template as without it, then writes the example's script.json and data/; examples/ is not copied", async (t) => {
+test("new --preset report copies the template as without it, then writes the example's script.json and data/; examples/ and request.txt are not copied", async (t) => {
   const box = sandbox(t);
   const example = join(box.template, "examples", "report");
   assert.ok(lstatSync(join(example, "script.json")).isFile(), "the template has examples/report/script.json");
@@ -220,6 +220,9 @@ test("new --preset report copies the template as without it, then writes the exa
     assert.deepEqual(result, { code: 0, out: `${target}\n`, err: "" }, argv.join(" "));
     assert.deepEqual(readdirSync(target).sort(), [...copiedNames(box.template), "data", "node_modules"].sort(), name);
     assert.equal(existsSync(join(target, "examples")), false, name);
+    // Issue #1022: the example's request.txt is not copied; the model saves the user's.
+    assert.ok(lstatSync(join(example, "request.txt")).isFile(), "the template has examples/report/request.txt");
+    assert.equal(existsSync(join(target, "request.txt")), false, name);
     assert.deepEqual(readFileSync(join(target, "script.json")), readFileSync(join(example, "script.json")), name);
     assert.deepEqual(tree(join(target, "data")), tree(join(example, "data")), name);
     for (const file of copiedNames(box.template).filter((file) => file !== "script.json")) {

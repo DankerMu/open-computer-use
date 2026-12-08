@@ -110,6 +110,9 @@ REPORT_STEPS = (
         "node /opt/remotion-template/bin/kit.mjs new <name> --preset report",
         "cd /home/assistant/videos/<name>",
         'node bin/kit.mjs data "<path>"',
+        "`request.txt`",
+        "exactly as written",
+        "附件 <name>：",
     ),
     ("script.json",),
     ('node bin/kit.mjs image "<path>"',),
@@ -583,6 +586,25 @@ def test_report_kit_states_the_script_rules() -> None:
         assert needle in reference, needle
     script = _section(reference, "The script")
     assert '"The script"' in script and "explainer-kit.md" in script
+
+
+def test_report_kit_quotes_come_from_the_saved_request() -> None:
+    reference = _read(REPORT_REFERENCE)
+    assert "Write only `script.json` and `request.txt`." in _section(reference, "The project")
+    script = _section(reference, "The script")
+    for needle in (
+        "A `quote` is copied from `request.txt` character for character.",
+        "quote does not occur in request.txt",
+        "request.txt is missing",
+        "A figure the kit can compute from given items is a `derive`.",
+        "never write a quote for a figure you computed",
+        "(同比增长18%, 提高5个百分点) is its own quoted `value` item",
+        "`compare` is only for a change the kit derives from two given figures",
+        "not after a range dash",
+    ):
+        assert needle in script, needle
+    # The kit's own message, so the doc names what the model will see.
+    assert '"quote does not occur in request.txt"' in _read(REPORT_DATA)
 
 
 # --- notices ----------------------------------------------------------------

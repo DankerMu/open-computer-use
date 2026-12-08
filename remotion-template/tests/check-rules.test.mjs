@@ -1302,3 +1302,31 @@ test("runChecks: a report's pass carries its derived-item listing", async (t) =>
     report: { derived: ["sales_growth = growth(1260万元, 1068万元) = 18%", "sales_diff = diff(1260万元, 1068万元) = 192万元"] },
   });
 });
+
+// Issue #1022: the snapshot hashes the request.txt bytes stage 1 judged,
+// and stage 9 reads request.txt from disk again, so request text that
+// changes after stage 1 voids the pass.
+test("runChecks: a request.txt that differs from the one stage 1 judged, or changes before stage 9, fails the hash stage", async (t) => {
+  const files = reportFiles();
+  const bytes = Object.fromEntries([...files].filter(([path]) => path.startsWith("data/")));
+  const options = (edit) => ({ reportKinds: REPORT_CANDIDATES, probe: stubProbe().probe, sheet: stubSheet(edit).sheet, files: { ...stubFiles(files), tables: async () => ({ tables: TABLES, bytes }) } });
+  const fresh = () => {
+    const root = customRoot(t);
+    writeFiles(root, files);
+    return root;
+  };
+  assert.deepEqual((await runChecks(fresh(), options())).reasons, []);
+  const edited = await runChecks(fresh(), options((root) => appendFileSync(join(root, "request.txt"), "补充。")));
+  assert.deepEqual(edited, { reasons: [CHANGED], pass: null });
+  // Stage 1 judged the stub's bytes; the disk holds others from the start.
+  const root = fresh();
+  appendFileSync(join(root, "request.txt"), "补充。");
+  assert.deepEqual(await runChecks(root, options()), { reasons: [CHANGED], pass: null });
+});
+
+test("schemaRule: a report's request text is judged when given, and skipped when not", () => {
+  const invented = text(reportScript((raw) => (raw.data[1].quote = "上年同期1068万元")));
+  assert.deepEqual(schemaRule(invented, TABLES, REPORT_CANDIDATES, "三季度销售额1260万元").reasons, ["script: data item sales_ly: quote does not occur in request.txt"]);
+  assert.deepEqual(schemaRule(invented, TABLES, REPORT_CANDIDATES, null).reasons, ["script: request.txt is missing"]);
+  assert.deepEqual(schemaRule(invented, TABLES, REPORT_CANDIDATES).reasons, []);
+});

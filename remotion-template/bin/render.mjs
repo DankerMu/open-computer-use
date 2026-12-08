@@ -30,7 +30,7 @@ import { writeCustomIndex } from "./custom-index.mjs";
 import { explainerScenes } from "./explainer-scenes.mjs";
 import { figuresText } from "./figures.mjs";
 import { handleStopSignals, jobState, startJob, stopRequested as jobStopRequested, writeResult } from "./job.mjs";
-import { PROJECT_NAME, Refusal, explainerInputProps, lstatOrNull, notFound, tablesFor } from "./kit-io.mjs";
+import { PROJECT_NAME, Refusal, explainerInputProps, lstatOrNull, notFound, requestFor, tablesFor } from "./kit-io.mjs";
 import { MUSIC_DIR, buildStem, musicReasons, readLibrary } from "./music.mjs";
 import { projectHash } from "./project-hash.mjs";
 import { REPORT_KINDS, VIDEO, playbackOf, validateScript } from "./script-schema.mjs";
@@ -58,17 +58,19 @@ async function readText(root, path) {
   }
 }
 
-// script.json, timeline.json and a report's tables as the check judged
-// them, with validateScript's result: both texts parse and validate with
-// the tables and reportKinds, and src/custom/index.ts is written again for
-// the playback copy. Null when either does not, or when the custom index
-// is refused; a table refusal propagates.
+// script.json, timeline.json and a report's tables and request.txt as the
+// check judged them, with validateScript's result: both texts parse and
+// validate with the tables, the request text and reportKinds, and
+// src/custom/index.ts is written again for the playback copy. Null when
+// either does not, or when the custom index is refused; a table or request
+// refusal propagates.
 async function readProject(root, reportKinds) {
   const scriptText = await readText(root, "script.json");
   const timelineText = await readText(root, "timeline.json");
   if (scriptText === null || timelineText === null) return null;
   const { tables, bytes: tableBytes } = await tablesFor(root, scriptText);
-  const validated = validateScript(scriptText, tables, { reportKinds });
+  const { text: request, bytes: requestBytes } = await requestFor(root, scriptText);
+  const validated = validateScript(scriptText, tables, { reportKinds, request });
   if (!validated.ok) return null;
   const script = playbackOf(validated);
   let timeline;
@@ -85,13 +87,14 @@ async function readProject(root, reportKinds) {
     if (thrown instanceof Refusal) return null;
     throw thrown;
   }
-  return { script, timeline, scriptText, timelineText, tables, tableBytes, validated };
+  return { script, timeline, scriptText, timelineText, tables, tableBytes, requestBytes, validated };
 }
 
-// The project the last passing check vouched for, with its hash. Refuses
-// without a pass carrying a hash, and when the project no longer hashes
-// as it did against musicDir. A table refusal is the refusal. A system
-// error propagates.
+// The project the last passing check vouched for, with its hash, taken
+// over the table and request bytes it validated. Refuses without a pass
+// carrying a hash, and when the project no longer hashes as it did against
+// musicDir. A table or request refusal is the refusal. A system error
+// propagates.
 async function checkedProject(root, musicDir, reportKinds) {
   const check = await jobState(root, "check");
   if (check.state !== "passed" || typeof check.result.hash !== "string") throw new Refusal(NO_PASS);
@@ -103,7 +106,7 @@ async function checkedProject(root, musicDir, reportKinds) {
 }
 
 // True when the project still hashes as checked, with the texts as they
-// are now.
+// are now; projectHash reads the tables and request.txt again.
 async function stillChecked(root, project, musicDir) {
   const scriptText = await readText(root, "script.json");
   const timelineText = await readText(root, "timeline.json");

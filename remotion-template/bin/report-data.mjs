@@ -56,7 +56,8 @@ const isPercentLike = (unit) => unit === PERCENT || unit === POINTS;
 // or `’`.
 // Before the match: no digit, point or sign (a sign the user wrote is never
 // dropped), and no run of grouping characters after a digit (the tail of a
-// grouped number: `1 260`, `1, 260`, `1,26`, `1'260`).
+// grouped number: `1 260`, `1, 260`, `1,26`, `1'260`). The quote source
+// rule uses it too.
 const CLEAR_BEFORE = new RegExp(`(?<![\\p{Nd}.．\\p{Pd}−⁻₋±负])(?<!\\p{Nd}[${GROUPING},，]+)`, "uy");
 const SPACE_RUN = new RegExp(`[${SPACE}]*`, "uy");
 // After a non-empty unit, no magnitude, even after whitespace (`3万 亿元`).
@@ -90,6 +91,57 @@ function quoteHolds(quote, value, unit) {
     }
     const unitAt = spacesEnd(text, end);
     if (text.startsWith(unit, unitAt) && holdsAt(CLEAR_AFTER_UNIT, text, unitAt + unit.length)) return true;
+  }
+  return false;
+}
+
+// --- the quote source (issue #1022) ------------------------------------------
+
+// A quote is found in the request text with both in the quote rule's form
+// (invisible characters and thousands separators deleted) and then every
+// whitespace character and line break deleted; digits are not folded. Its
+// boundaries are judged on the request's intact form, the quote rule's form
+// with whitespace and line breaks kept, as quoteHolds judges them inside a
+// quote: a bullet, a list number or a line break never joins a number.
+const BLANK = new RegExp(`[${SPACE}\\r\\n]`, "u");
+const BLANKS = new RegExp(BLANK.source, "gu");
+const quoteForm = (text) => text.replace(INVISIBLE, "").replace(SEPARATOR, "");
+const searchForm = (text) => quoteForm(text).replace(BLANKS, "");
+// Number-led: a digit, or a sign and a digit, first.
+const NUMBER_LED = /^[-−±+]?\p{Nd}/u;
+const DIGIT_LAST = /\p{Nd}$/u;
+const MAGNITUDE_LAST = new RegExp(`[${MAGNITUDE}]$`, "u");
+
+// The request text as {intact, text, at}: its intact form, its search form,
+// and for each code unit of the search form its offset in the intact form.
+function requestForm(request) {
+  const intact = quoteForm(request);
+  let text = "";
+  const at = [];
+  for (let i = 0; i < intact.length; i++) {
+    if (BLANK.test(intact[i])) continue;
+    text += intact[i];
+    at.push(i);
+  }
+  return { intact, text, at };
+}
+
+// True when quote occurs in request, a requestForm, where the quote rule's
+// boundaries hold on the intact form: CLEAR_BEFORE at the start of a
+// number-led quote, CLEAR_AFTER_BARE after one that ends with a digit, and
+// CLEAR_AFTER_UNIT after one that ends with a magnitude.
+function occursIn(quote, request) {
+  const text = searchForm(quote);
+  const led = NUMBER_LED.test(text);
+  const digit = DIGIT_LAST.test(text);
+  const magnitude = MAGNITUDE_LAST.test(text);
+  for (let found = request.text.indexOf(text); found !== -1; found = request.text.indexOf(text, found + 1)) {
+    const start = request.at[found];
+    const end = request.at[found + text.length - 1] + 1;
+    if (led && !holdsAt(CLEAR_BEFORE, request.intact, start)) continue;
+    if (digit && !holdsAt(CLEAR_AFTER_BARE, request.intact, end)) continue;
+    if (magnitude && !holdsAt(CLEAR_AFTER_UNIT, request.intact, end)) continue;
+    return true;
   }
   return false;
 }
@@ -313,7 +365,9 @@ function operandsProblem({ op, of }, firstIndex) {
 
 // --- resolveData ------------------------------------------------------------
 
-export function resolveData(data, tables) {
+// request: undefined skips the quote source check; a string is the request
+// text every quote must occur in.
+export function resolveData(data, tables, request) {
   if (data.length > DATA_LIMIT) {
     return { ok: false, errors: [{ index: DATA_LIMIT, id: data[DATA_LIMIT].id, message: `data: has ${data.length} items; the limit is ${DATA_LIMIT}` }] };
   }
@@ -321,6 +375,7 @@ export function resolveData(data, tables) {
   data.forEach((item, index) => {
     if (!firstIndex.has(item.id)) firstIndex.set(item.id, index);
   });
+  const source = request === undefined ? undefined : requestForm(request);
   const messages = new Map();
   // undefined: not yet resolved; null: failed; else the resolved item.
   const results = new Array(data.length);
@@ -355,10 +410,12 @@ export function resolveData(data, tables) {
       const { problem, text } = cellText(item.from, item.unit, tables);
       if (problem) fail(index, problem);
       else finish(index, text, { table: item.from.table, row: item.from.row, column: item.from.column });
-    } else if (quoteHolds(item.quote, item.value, item.unit)) {
-      finish(index, item.value, { quote: item.quote });
-    } else {
+    } else if (!quoteHolds(item.quote, item.value, item.unit)) {
       fail(index, `${escapeLine(`${item.value}${item.unit}`)} does not occur in its quote`);
+    } else if (source !== undefined && !occursIn(item.quote, source)) {
+      fail(index, "quote does not occur in request.txt");
+    } else {
+      finish(index, item.value, { quote: item.quote });
     }
   });
 
