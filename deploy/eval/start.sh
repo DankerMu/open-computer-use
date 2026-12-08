@@ -68,9 +68,11 @@ eval_compose up -d --no-build --pull never
 # compose.eval.yml names every container <project>-<service>.
 EVAL_INIT_CONTAINER="$EVAL_PROJECT-open-webui-init"
 # docker wait returns the initializer's exit code whether it is still running or
-# has already exited. After the first start it exits within a second (the marker
-# is in the volume), and compose wait, which lists only running containers in
-# Compose 2.20-2.36, would then fail instead of reporting status 0.
+# has already exited. After the first start it only signs in and refreshes the
+# tool and filter code (the marker in the volume keeps the first-init settings),
+# so it may exit within seconds, and compose wait, which lists only running
+# containers in Compose 2.20-2.36, would then fail instead of reporting status 0.
+# A failed refresh, such as an admin password changed in the UI, exits non-zero.
 if ! status=$(docker wait "$EVAL_INIT_CONTAINER"); then
     eval_fail "cannot read the exit status of $EVAL_INIT_CONTAINER: docker wait failed"
 fi

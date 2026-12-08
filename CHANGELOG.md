@@ -158,6 +158,15 @@
   `delete_failed`.
 
 ### Changed
+- **`open-webui-init` refreshes the shipped code on every run (#945).** Once
+  its marker existed, the initializer used to exit before signing in, so an
+  upgraded deployment kept its first-init tool and filter code. Every run now
+  signs in and writes the shipped content of `ai_computer_use`,
+  `computer_use_filter`, `video_production_filter` and, when installed,
+  `org_prompt_filter`; the marker gates only Valves, the grant, the toggles and
+  the model defaults. A filter an admin deleted comes back: switch it off
+  instead. A password changed in the UI fails every run until it is set back.
+  The manual #590 re-run is no longer needed from this release on.
 - **The workspace base image is pinned by digest (#815).** The root
   `Dockerfile` names
   `ubuntu:24.04@sha256:78d4744ead1f5b19b04d0df558ab182a5300903900755e515b2ca4d10eb2044d`,

@@ -296,8 +296,7 @@ The `openwebui/` directory contains:
 - **tools/** — MCP client tool (thin proxy to Computer Use Server). **Required** — this is the bridge between Open WebUI and the sandbox.
 - **functions/** — System prompt injector + file link rewriter + archive button. **Required** — without it the model doesn't know about skills and file URLs.
 - **patches/** — Build-time fixes for artifacts, error handling, file preview. **Optional** but recommended — improves UX significantly.
-- **init.sh** — Auto-installs tool + filter on first startup. **Optional** — you can install manually via Workspace UI instead.
-- **init.sh** — Installs the tool and filter on first start and sets their valves.
+- **init.sh** — Writes the tool and filter code on every start; sets their valves on first start. **Optional** — you can install manually via Workspace UI instead.
 
 ### How auto-init works
 
@@ -311,7 +310,7 @@ On first `docker compose up`, the init script automatically:
 6. Marks the filter both **active and global** (two separate toggles: `/toggle` and `/toggle/global`) — active-but-not-global is silently inert and a common manual-setup mistake
 7. Merges `{function_calling: "native", stream_response: true}` into `DEFAULT_MODEL_PARAMS` via `POST /api/v1/configs/models` — every model gets the right defaults without per-model Advanced Params clicks
 
-A marker file (`.computer-use-initialized`) prevents re-running on subsequent starts.
+On every later start it signs in and writes only the shipped tool and filter code, so an upgrade delivers new code. A marker file (`.computer-use-initialized`) gates steps 4–7: Valves, the public grant, the filter toggles and `DEFAULT_MODEL_PARAMS` keep their admin-set values. A tool or filter deleted in the UI is created again with those first-init settings, so switch a filter off instead of deleting it. Since every start signs in, an admin password changed in the UI fails every later start.
 
 > **Note:** Open WebUI doesn't support pre-installed tools from the filesystem — they must be loaded via the REST API. The init script automates this so you don't have to do it manually.
 
