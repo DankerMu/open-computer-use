@@ -368,6 +368,41 @@ def _success(name, body):
             "md5": hashlib.md5(body).hexdigest()}
 
 
+BUSY = {"status": "failed", "reason": "busy"}
+
+
+def _assert_reimport_pair(results):
+    """Two re-import bodies match except for at most one documented busy note."""
+    bodies = [dict(result) for result in results]
+    notes = [body.pop("discovery") for body in bodies if "discovery" in body]
+    assert bodies == [_success("brief.docx", AGAIN)] * 2
+    assert all(note == BUSY for note in notes)
+    assert len(notes) <= 1
+
+
+_CLEAN = _success("brief.docx", AGAIN)
+_NOTED = {**_CLEAN, "discovery": BUSY}
+
+
+@pytest.mark.parametrize("results", [
+    [_CLEAN, _CLEAN],
+    [_NOTED, _CLEAN],
+    [_CLEAN, _NOTED],
+], ids=["no-note", "note-first", "note-second"])
+def test_reimport_pair_assertion_accepts_one_busy_note(results):
+    _assert_reimport_pair(results)
+
+
+@pytest.mark.parametrize("results", [
+    [{**_CLEAN, "discovery": {"status": "failed", "reason": "internal_error"}}, _CLEAN],
+    [_NOTED, _NOTED],
+    [_CLEAN, {**_NOTED, "size": len(AGAIN) + 1}],
+], ids=["other-reason", "note-on-both", "changed-size"])
+def test_reimport_pair_assertion_rejects_other_differences(results):
+    with pytest.raises(AssertionError):
+        _assert_reimport_pair(results)
+
+
 def _receipted_pair(client, uploads):
     """Receipt F1 as brief.docx beside bystander F2; return the receipt bytes."""
     assert _upload(client, "brief.docx", ORIGINAL, attachment_id="F1").status_code == 200
@@ -465,9 +500,35 @@ def test_concurrent_reimports_of_deleted_copy_store_one_file(upload_server):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(send, range(2)))
-    assert results == [_success("brief.docx", AGAIN)] * 2
+    _assert_reimport_pair(results)
     assert sorted(path.name for path in uploads.iterdir()) == ["brief.docx", "other.txt"]
     _assert_restored(client, uploads, prior, "brief.docx", AGAIN)
+
+
+def test_reimport_forced_busy_discovery_keeps_committed_restore(upload_server, monkeypatch):
+    import mcp_resources
+    import uploads as upload_store
+
+    client, uploads = upload_server
+    prior = _receipted_pair(client, uploads)
+    (uploads / "brief.docx").unlink()
+    calls = []
+
+    async def busy(chat_id):
+        calls.append(chat_id)
+        raise upload_store.DiscoveryError("busy")
+
+    monkeypatch.setattr(mcp_resources, "sync_chat_resources", busy)
+    response = _reimport(client, "brief.docx", AGAIN, attachment_id="F1")
+    assert calls == [CHAT]
+    assert response.status_code == 200
+    forced = response.json()
+    assert forced == {**_success("brief.docx", AGAIN), "discovery": BUSY}
+    assert sorted(path.name for path in uploads.iterdir()) == ["brief.docx", "other.txt"]
+    _assert_restored(client, uploads, prior, "brief.docx", AGAIN)
+    clean = _success("brief.docx", AGAIN)
+    _assert_reimport_pair([forced, clean])
+    _assert_reimport_pair([clean, forced])
 
 
 @pytest.mark.parametrize("deleted", [False, True], ids=["fresh", "deleted"])
