@@ -97,27 +97,50 @@ function quoteHolds(quote, value, unit) {
 
 // --- the quote source (issue #1022) ------------------------------------------
 
-// A quote and the request text are compared with the quote rule's invisible
-// characters and thousands separators deleted, then every whitespace
-// character and line break. Digits are not folded.
-const BLANK = new RegExp(`[${SPACE}\\r\\n]`, "gu");
-const sourceForm = (text) => text.replace(INVISIBLE, "").replace(SEPARATOR, "").replace(BLANK, "");
-// In that form, before a quote that starts with a digit: CLEAR_BEFORE, in
-// full; after one that ends with a digit: no digit, and no point before a
-// digit.
-const SOURCE_AFTER = /(?!\p{Nd}|[.．]\p{Nd})/uy;
-const STARTS_WITH_DIGIT = /^\p{Nd}/u;
-const ENDS_WITH_DIGIT = /\p{Nd}$/u;
+// A quote is found in the request text with both in the quote rule's form
+// (invisible characters and thousands separators deleted) and then every
+// whitespace character and line break deleted; digits are not folded. Its
+// boundaries are judged on the request's intact form, the quote rule's form
+// with whitespace and line breaks kept, as quoteHolds judges them inside a
+// quote: a bullet, a list number or a line break never joins a number.
+const BLANK = new RegExp(`[${SPACE}\\r\\n]`, "u");
+const BLANKS = new RegExp(BLANK.source, "gu");
+const quoteForm = (text) => text.replace(INVISIBLE, "").replace(SEPARATOR, "");
+const searchForm = (text) => quoteForm(text).replace(BLANKS, "");
+// Number-led: a digit, or a sign and a digit, first.
+const NUMBER_LED = /^[-−±+]?\p{Nd}/u;
+const DIGIT_LAST = /\p{Nd}$/u;
+const MAGNITUDE_LAST = new RegExp(`[${MAGNITUDE}]$`, "u");
 
-// True when quote occurs in source, a request text in sourceForm, on
-// number boundaries.
-function occursIn(quote, source) {
-  const text = sourceForm(quote);
-  const start = STARTS_WITH_DIGIT.test(text);
-  const end = ENDS_WITH_DIGIT.test(text);
-  for (let at = source.indexOf(text); at !== -1; at = source.indexOf(text, at + 1)) {
-    if (start && !holdsAt(CLEAR_BEFORE, source, at)) continue;
-    if (end && !holdsAt(SOURCE_AFTER, source, at + text.length)) continue;
+// The request text as {intact, text, at}: its intact form, its search form,
+// and for each code unit of the search form its offset in the intact form.
+function requestForm(request) {
+  const intact = quoteForm(request);
+  let text = "";
+  const at = [];
+  for (let i = 0; i < intact.length; i++) {
+    if (BLANK.test(intact[i])) continue;
+    text += intact[i];
+    at.push(i);
+  }
+  return { intact, text, at };
+}
+
+// True when quote occurs in request, a requestForm, where the quote rule's
+// boundaries hold on the intact form: CLEAR_BEFORE at the start of a
+// number-led quote, CLEAR_AFTER_BARE after one that ends with a digit, and
+// CLEAR_AFTER_UNIT after one that ends with a magnitude.
+function occursIn(quote, request) {
+  const text = searchForm(quote);
+  const led = NUMBER_LED.test(text);
+  const digit = DIGIT_LAST.test(text);
+  const magnitude = MAGNITUDE_LAST.test(text);
+  for (let found = request.text.indexOf(text); found !== -1; found = request.text.indexOf(text, found + 1)) {
+    const start = request.at[found];
+    const end = request.at[found + text.length - 1] + 1;
+    if (led && !holdsAt(CLEAR_BEFORE, request.intact, start)) continue;
+    if (digit && !holdsAt(CLEAR_AFTER_BARE, request.intact, end)) continue;
+    if (magnitude && !holdsAt(CLEAR_AFTER_UNIT, request.intact, end)) continue;
     return true;
   }
   return false;
@@ -352,7 +375,7 @@ export function resolveData(data, tables, request) {
   data.forEach((item, index) => {
     if (!firstIndex.has(item.id)) firstIndex.set(item.id, index);
   });
-  const source = request === undefined ? undefined : sourceForm(request);
+  const source = request === undefined ? undefined : requestForm(request);
   const messages = new Map();
   // undefined: not yet resolved; null: failed; else the resolved item.
   const results = new Array(data.length);

@@ -1543,7 +1543,8 @@ for number in 0 1 2 3 4 5 6 7; do
 done
 
 # 19. The report kit's offline path, as remotion-template/bin/kit.mjs
-# documents it: new --preset report, data on an .xlsx written in the
+# documents it: new --preset report, the example's request.txt saved as the
+# model saves the user's, data on an .xlsx written in the
 # container, voice-import of sine-tone fixture audio, timeline, check, status
 # and render of the report example, in one container with the empty-hosts
 # shape of section 17. The container prints one reportN=OK or reportN=FAIL
@@ -1605,7 +1606,16 @@ step1() {
         DETAIL="kit new --preset report exited $rc: $(flat)"; return 1
     fi
     cd "$PROJECT" || { DETAIL="cannot enter $PROJECT"; return 1; }
-    DETAIL="$PROJECT"
+    # kit new writes no request.txt (issue #1022): voice refuses until the
+    # model saves the user's request, here the example's.
+    rc=0
+    node bin/kit.mjs voice > "$OUT" 2>&1 || rc=$?
+    if [ "$rc" -eq 0 ] || ! grep -qF "request.txt is missing" "$OUT"; then
+        DETAIL="kit voice before request.txt exited $rc, expected request.txt is missing: $(flat)"; return 1
+    fi
+    cp /opt/remotion-template/examples/report/request.txt "$PROJECT/request.txt" > "$OUT" 2>&1 || {
+        DETAIL="cannot save request.txt: $(flat)"; return 1; }
+    DETAIL="$PROJECT; voice refused without request.txt, the example's request.txt saved"
 }
 
 # The example table as an .xlsx of literal cells, no formula: the percent
@@ -1822,7 +1832,7 @@ else
 fi
 REPORT_CHECKS=(
     "empty /etc/hosts and /etc/resolv.conf, getent hosts localhost fails"
-    "kit new --preset report creates /home/assistant/videos/report-smoke"
+    "kit new --preset report creates /home/assistant/videos/report-smoke without request.txt, and the example's request.txt is saved"
     "kit data on a fixture .xlsx writes the example's 三季度销售 table with its source"
     "sine-tone fixture audio written for every kit voice call"
     "kit voice-import imports every block"

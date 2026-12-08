@@ -129,6 +129,55 @@ test("a quote that starts with a digit does not match after a grouped-number tai
   for (const request of ["销售额：, 260万元", "合计，260万元"]) assert.equal(holds("260万元", "260", "万元", request), true, request);
 });
 
+// The boundaries are judged on the request's intact form: separators and
+// invisible characters gone, whitespace and line breaks kept, so a bullet,
+// a list number or a line break never joins a number.
+test("a bullet, a list number or a line break in the request is no number boundary", () => {
+  const refused = { ok: false, errors: [{ index: 0, id: "x", message: `data item x: ${NOT_IN_REQUEST}` }] };
+  for (const [quote, value, unit, request] of [
+    ["2024年销售额1260万元", "1260", "万元", "- 2024年销售额1260万元"],
+    ["1260万元", "1260", "万元", "1. 1260万元"],
+    ["销售额：1260", "1260", "", "销售额：1260\n2024年目标1500"],
+  ]) {
+    assert.equal(holds(quote, value, unit, request), true, `${quote} in ${JSON.stringify(request)}`);
+  }
+  // A number after another number and a space keeps its grouping tail.
+  assert.deepEqual(oneItem("1260万元", "1260", "万元", "Q3 1260万元"), refused);
+  assert.deepEqual(oneItem("260万元", "260", "万元", "1 260万元"), refused);
+});
+
+// After a quote that ends with a digit, CLEAR_AFTER_BARE; after one that
+// ends with a magnitude, CLEAR_AFTER_UNIT.
+test("the request may not continue a quote's last number with a percent sign or a further magnitude", () => {
+  const refused = { ok: false, errors: [{ index: 0, id: "x", message: `data item x: ${NOT_IN_REQUEST}` }] };
+  assert.deepEqual(oneItem("同比增长18", "18", "", "同比增长18%"), refused);
+  assert.deepEqual(oneItem("同比增长18", "18", "", "同比增长18 %"), refused);
+  assert.deepEqual(oneItem("同比增长18", "18", "", "同比增长18万"), refused);
+  assert.deepEqual(oneItem("市场规模5万", "5", "万", "市场规模5万亿元"), refused);
+  assert.deepEqual(oneItem("市场规模5万", "5", "万", "市场规模5万 亿元"), refused);
+  for (const [quote, value, unit, request] of [
+    ["同比增长18%", "18", "%", "同比增长18%"],
+    ["同比增长18", "18", "", "同比增长18，"],
+    ["市场规模5万", "5", "万", "市场规模5万元"],
+  ]) {
+    assert.equal(holds(quote, value, unit, request), true, `${quote} in ${request}`);
+  }
+});
+
+// A quote led by a sign and a digit is number-led: CLEAR_BEFORE holds at the sign.
+test("a quote that starts with a sign and a digit gets the before-boundary at its sign", () => {
+  const refused = { ok: false, errors: [{ index: 0, id: "x", message: `data item x: ${NOT_IN_REQUEST}` }] };
+  assert.deepEqual(oneItem("-5%", "-5", "%", "预计增长3-5%"), refused);
+  assert.deepEqual(oneItem("+5%", "5", "%", "预计增长3+5%"), refused);
+  for (const [quote, value, unit, request] of [
+    ["-5%", "-5", "%", "增长-5%"],
+    ["-5%", "-5", "%", "增长率 -5%"],
+    ["+5%", "5", "%", "增长+5%"],
+  ]) {
+    assert.equal(holds(quote, value, unit, request), true, `${quote} in ${request}`);
+  }
+});
+
 // An accepted limit (design Risks): a list written with `，` between
 // three-digit numbers normalizes as one grouped number, so one member does
 // not occur in the request on its own. Only this failing half is pinned:
