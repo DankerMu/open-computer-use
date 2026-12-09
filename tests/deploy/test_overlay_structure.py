@@ -94,6 +94,18 @@ HOST_ZONE = "Asia/Shanghai"
 OVERLAYS = {"core": CORE_OVERRIDE, "webui": WEBUI_OVERRIDE, "proxy": PROXY_COMPOSE}
 # The WebUI uploaded-skill registry on the control-plane bridge (#753).
 REGISTRY_URL = "http://open-webui:8080/api/v1/ocu/skills"
+# Employee workspace permissions (open-webui Plan 3, #1046): exactly these nine.
+WORKSPACE_PERMISSIONS = (
+    "USER_PERMISSIONS_WORKSPACE_MODELS_ACCESS",
+    "USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ACCESS",
+    "USER_PERMISSIONS_WORKSPACE_SKILLS_ACCESS",
+    "USER_PERMISSIONS_WORKSPACE_MODELS_ALLOW_SHARING",
+    "USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ALLOW_SHARING",
+    "USER_PERMISSIONS_WORKSPACE_SKILLS_ALLOW_SHARING",
+    "USER_PERMISSIONS_WORKSPACE_MODELS_ALLOW_PUBLIC_SHARING",
+    "USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ALLOW_PUBLIC_SHARING",
+    "USER_PERMISSIONS_WORKSPACE_SKILLS_ALLOW_PUBLIC_SHARING",
+)
 
 
 class ComposeLoader(yaml.SafeLoader):
@@ -643,6 +655,16 @@ class OverlayStructureTests(unittest.TestCase):
         self.assertTrue(interpolated(volumes[0]["source"], "OCU_PROMPTS_DIR"), volumes[0])
         with self.assertRaises(UnsupportedInterpolation):
             interpolate_value(volumes[0]["source"], {})
+
+    def test_open_webui_sets_exactly_the_nine_workspace_permissions(self):
+        webui_env = override_value(parsed(WEBUI_OVERRIDE)["services"]["open-webui"]["environment"])
+        permissions = {name: value for name, value in webui_env.items()
+                       if name.startswith("USER_PERMISSIONS_")}
+        # A dict, so an unquoted YAML true (a bool) fails as well as a missing or extra name.
+        self.assertEqual(permissions, dict.fromkeys(WORKSPACE_PERMISSIONS, "true"))
+        self.assertNotIn("USER_PERMISSIONS_WORKSPACE_TOOLS_ACCESS", webui_env)
+        self.assertEqual([name for name in webui_env
+                          if name.startswith("USER_PERMISSIONS_ACCESS_GRANTS_")], [])
 
     def test_native_compose_mounts_the_prompts_directory_read_only_and_never_config(self):
         with tempfile.TemporaryDirectory(prefix="ocu-native-prompts-") as raw:
