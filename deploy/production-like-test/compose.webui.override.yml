@@ -60,6 +60,21 @@ services:
       # Without this, non-admins see no provider model unless each model has a
       # Models row with a read grant; every provider model is meant for every user.
       BYPASS_MODEL_ACCESS_CONTROL: "true"
+      # Employee workspace permissions (open-webui Plan 3,
+      # docs/plans/2026-12-08-agent-platform.md): access, sharing and public
+      # sharing for models, knowledge and skills. They decide the default
+      # permissions only at an instance's first start; an instance that already
+      # started keeps its stored record (open-webui
+      # docs/agent-platform-permissions.md). No tools access, no access grants.
+      USER_PERMISSIONS_WORKSPACE_MODELS_ACCESS: "true"
+      USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ACCESS: "true"
+      USER_PERMISSIONS_WORKSPACE_SKILLS_ACCESS: "true"
+      USER_PERMISSIONS_WORKSPACE_MODELS_ALLOW_SHARING: "true"
+      USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ALLOW_SHARING: "true"
+      USER_PERMISSIONS_WORKSPACE_SKILLS_ALLOW_SHARING: "true"
+      USER_PERMISSIONS_WORKSPACE_MODELS_ALLOW_PUBLIC_SHARING: "true"
+      USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ALLOW_PUBLIC_SHARING: "true"
+      USER_PERMISSIONS_WORKSPACE_SKILLS_ALLOW_PUBLIC_SHARING: "true"
       ENABLE_OCU_OFFICE_EDIT: ${ENABLE_OCU_OFFICE_EDIT:?ENABLE_OCU_OFFICE_EDIT is required}
       OCU_INTERNAL_URL: http://computer-use-server:8081
       MCP_API_KEY: ${MCP_API_KEY}
