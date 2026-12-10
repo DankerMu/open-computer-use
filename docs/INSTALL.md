@@ -96,7 +96,7 @@ curl -s http://localhost:3000 | head -1
 
 ### "Model not found" or tool calls fail
 - Check **Function Calling** is `Native` for the model (see [Model Settings](#model-settings))
-- Non-admin users see only models they may read. The production-like deployment sets `BYPASS_MODEL_ACCESS_CONTROL=true`, so every provider model is visible to every user; other deployments need a read grant for each model
+- Non-admin users see only models they may read. Nothing grants a model automatically: an administrator makes each LLM public in the admin panel's model settings, see [`docs/agent-platform-permissions.md`](https://github.com/DankerMu/open-webui/blob/main/docs/agent-platform-permissions.md) of the Open WebUI repository
 - Verify `OPENAI_API_KEY` is correct: `curl -H "Authorization: Bearer $OPENAI_API_KEY" $OPENAI_API_BASE_URL/models`
 
 ### Container creation timeout
