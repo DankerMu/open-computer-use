@@ -325,8 +325,8 @@ class OverlayStructureTests(unittest.TestCase):
         self.assertEqual(interpolate_value(retention, {"SANDBOX_RETENTION_DAYS": "45"}), "45")
         self.assertTrue(interpolated(webui_env["OCU_INTERNAL_TOKEN"], "OCU_INTERNAL_TOKEN"))
         self.assertEqual(webui_env["ENABLE_OCU_WORKSPACE"], "true")
-        # Every provider model is visible to ordinary users without per-model rows (#590).
-        self.assertEqual(webui_env["BYPASS_MODEL_ACCESS_CONTROL"], "true")
+        # Model access control stays on: an administrator makes each LLM public (open-webui#1059).
+        self.assertNotIn("BYPASS_MODEL_ACCESS_CONTROL", webui_env)
         self.assertEqual(webui_env["OCU_INTERNAL_URL"], "http://computer-use-server:8081")
         self.assertEqual(webui_env["ORCHESTRATOR_URL"], "http://computer-use-server:8081")
         self.assertEqual(webui_env["OFFLINE_MODE"], "true")
