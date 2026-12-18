@@ -158,6 +158,12 @@
   `delete_failed`.
 
 ### Changed
+- **The overlay no longer bypasses model access control (#309,
+  DankerMu/open-webui#1059).** `BYPASS_MODEL_ACCESS_CONTROL` is gone from the
+  production-like overlay, so a model is listed and usable only by those its
+  grants name. An existing deployment must have an administrator make each LLM
+  public in the admin panel's model settings after the upgrade; until then
+  employees see no LLM.
 - **`open-webui-init` refreshes the shipped code on every run (#945).** Once
   its marker existed, the initializer used to exit before signing in, so an
   upgraded deployment kept its first-init tool and filter code. Every run now
