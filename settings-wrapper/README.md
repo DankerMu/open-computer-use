@@ -42,7 +42,8 @@ Returns enabled skills for a user.
       "name": "my-custom-skill",
       "description": "Does something useful",
       "category": "user",
-      "zip_sha256": "e3b0c44298fc1c149afbf4c8996fb..."
+      "generation": "1a7783cf8934434baf6ba03da2c125cb",
+      "zip_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   ]
 }
@@ -56,11 +57,15 @@ Returns enabled skills for a user.
 | `description` | No | Short description for system prompt |
 | `category` | No | `"public"` (built-in), `"example"`, or `"user"` (uploaded). Default: `"user"` |
 | `skill_path` | No | Path inside image for native skills (e.g. `"public/docx"`) |
-| `zip_sha256` | No | SHA256 of skill ZIP — triggers re-download when changed |
+| `generation` | User uploads | Random UUID in 32 lowercase hexadecimal characters. Retain it on replacement and rotate it on recreation. |
+| `zip_sha256` | User uploads | SHA-256 of the ZIP in 64 lowercase hexadecimal characters. |
 
-### GET /api/internal/skills/{name}/download
+### GET /api/internal/skills/{name}/download?generation={generation}&zip_sha256={zip_sha256}
 
-Downloads a user-uploaded skill as ZIP.
+Downloads a user-uploaded skill as ZIP. The local mock serves static ZIPs and
+does not enforce the query parameters. Supply a generation in the mock configuration
+when testing uploads. The client ignores unversioned entries. Use the paired WebUI
+registry to test rejection of stale identities.
 
 **Headers:** `X-Internal-Api-Key: <key>`
 

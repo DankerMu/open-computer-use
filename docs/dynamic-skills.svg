@@ -68,8 +68,8 @@
   <!-- ZIP cache note -->
   <rect x="530" y="100" width="195" height="55" class="box" fill="#f8fafc" stroke="#e2e8f0"/>
   <text x="627" y="120" text-anchor="middle" class="item-bold">ZIP Cache</text>
-  <text x="627" y="133" text-anchor="middle" class="item">/data/skills-cache/{name}/</text>
-  <text x="627" y="146" text-anchor="middle" font-size="8.5" fill="#6b7280">SHA-256 manifest · atomic extract</text>
+  <text x="627" y="133" text-anchor="middle" class="item">generations/{generation}/{name}/</text>
+  <text x="627" y="146" text-anchor="middle" font-size="8.5" fill="#6b7280">Verified ZIP · per-generation index</text>
   <path d="M530,127 L550,127" class="arrow" style="marker-end: none"/>
 
   <!-- Footer -->
