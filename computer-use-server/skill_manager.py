@@ -25,6 +25,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
+from xml.sax.saxutils import escape
 
 import aiohttp
 
@@ -736,21 +737,20 @@ def listed_skills(skills: list[SkillInfo]) -> list[SkillInfo]:
     return [s for s in skills if _valid_skill(s) and (vision or s.name != "describe-image")]
 
 
-def build_available_skills_xml(skills: list[SkillInfo]) -> str:
-    """
-    Generate <available_skills> XML block for system prompt.
+def _xml_text(value: str) -> str:
+    text = re.sub(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", "\ufffd", value)
+    # Keep CR through XML line normalization and braces through later prompt substitution.
+    return escape(text, {"\r": "&#13;", "{": "&#123;"})
 
-    Format matches the existing hardcoded block in system_prompt.py.
-    """
-    lines = ["<available_skills>"]
+
+def build_available_skills_xml(skills: list[SkillInfo]) -> str:
+    """Mark the dynamic manifest only after protecting all XML text fields."""
+    lines = ["<available_skills>", "<!-- ocu-skill-list: escaped -->"]
     for skill in listed_skills(skills):
-        desc = _get_skill_description(skill)
+        fields = (("name", skill.name), ("description", _get_skill_description(skill)), ("location", skill.location))
         lines.append("<skill>")
-        lines.append(f"<name>\n{skill.name}\n</name>")
-        lines.append(f"<description>\n{desc}\n</description>")
-        lines.append(f"<location>\n{skill.location}\n</location>")
-        lines.append("</skill>")
-        lines.append("")
+        lines.extend(f"<{tag}>\n{_xml_text(value)}\n</{tag}>" for tag, value in fields)
+        lines.append("</skill>\n")
     lines.append("</available_skills>")
     return "\n".join(lines)
 
