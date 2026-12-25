@@ -173,11 +173,11 @@ async def _during_refresh(peer, granted, monkeypatch, check, *, cancel=False):
             await asyncio.wait_for(refresh, 2)
 
 
-def test_pending_refresh_prevents_permanent_missing_container_mount(sm, peer, granted, warm, monkeypatch, tmp_path):
+def skill_docker(monkeypatch, tmp_path):
+    """Capture Docker creation without replacing skill lookup, mount selection or file discovery."""
     import docker_manager as dm
-    import system_prompt
     import uploads
-    from tests.orchestrator.test_lifecycle import CHAT, _docker
+    from tests.orchestrator.test_lifecycle import _docker
 
     client = _docker()
     monkeypatch.setattr(dm, "get_docker_client", lambda: client)
@@ -185,6 +185,15 @@ def test_pending_refresh_prevents_permanent_missing_container_mount(sm, peer, gr
     monkeypatch.setattr(uploads, "BASE_DATA_DIR", dm.BASE_DATA_DIR)
     monkeypatch.setattr(dm, "ENABLE_NETWORK", False)
     monkeypatch.delenv("OCU_SANDBOX_DNS", raising=False)
+    return client
+
+
+def test_pending_refresh_prevents_permanent_missing_container_mount(sm, peer, granted, warm, monkeypatch, tmp_path):
+    import docker_manager as dm
+    import system_prompt
+    from tests.orchestrator.test_lifecycle import CHAT
+
+    client = skill_docker(monkeypatch, tmp_path)
 
     def create():
         email = dm.current_user_email.set("reader")

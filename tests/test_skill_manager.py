@@ -40,9 +40,8 @@ OLD_SHA = "0" * 64
 OLD_MANIFEST = {KEY: {"sha256": OLD_SHA, "cached_at": "2026-01-01T00:00:00Z"}}
 
 
-@pytest.fixture
-def sm(tmp_path, monkeypatch):
-    """skill_manager with every path under tmp_path and no registry access."""
+def isolated_skill_cache(tmp_path, monkeypatch):
+    """Isolate the shared cache and process memory for registry contract tests."""
     import skill_manager
 
     cache = tmp_path / "cache"
@@ -52,6 +51,13 @@ def sm(tmp_path, monkeypatch):
     monkeypatch.setattr(skill_manager, "SKILLS_CACHE_HOST_PATH", tmp_path / "host")
     monkeypatch.setattr(skill_manager, "_memory_cache", {})
     monkeypatch.setattr(skill_manager, "_email_locks", {})
+    return skill_manager
+
+
+@pytest.fixture
+def sm(tmp_path, monkeypatch):
+    """skill_manager with every path under tmp_path and no registry access."""
+    skill_manager = isolated_skill_cache(tmp_path, monkeypatch)
 
     def unexpected_request(*args, **kwargs):
         pytest.fail("unexpected registry request")
