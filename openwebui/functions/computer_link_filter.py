@@ -34,6 +34,9 @@ FUNCTIONALITY:
   in a user message (string content or text parts) becomes {label}. For every
   distinct {name} in the last user message, one sentence telling the model to read
   that skill's SKILL.md in <available_skills> is appended to the system message.
+  An agent can also bind uploaded skills by name in info.meta.ocuSkills.
+  Only exact user packages in the injected dynamic manifest qualify. Manual
+  selections take precedence, and instructions never enter the prompt cache.
   A marker outside the grammar stays verbatim; when injection is skipped, every
   marker stays raw for Open WebUI's native mention stripping.
 - outlet(): Decorates assistant messages only when they contain a concrete file URL for
@@ -83,6 +86,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from collections import OrderedDict
 from typing import Literal, Optional
 
@@ -120,7 +124,10 @@ _SAVED_CHAT_ID_RE = re.compile(
 # message. The label excludes `<` as well as `>`: every match attempt stops at the
 # next `<`, which keeps the scan linear on unterminated markers. A label holding
 # `<` is left to native mention stripping, whose label class is `[^>]*`.
-_SKILL_MARKER_RE = re.compile(r"<\$ocu--([a-z0-9][a-z0-9-]{0,63})\|([^<>]*)>")
+_SKILL_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+_SKILL_MARKER_RE = re.compile(rf"<\$ocu--({_SKILL_NAME.pattern})\|([^<>]*)>")
+_MANIFEST_MARKER = "<!-- ocu-skill-list: escaped -->"
+_BINDING_SENTENCE = "The agent binds skill `{name}`. Read its `SKILL.md` in `<available_skills>` before starting."
 _SKILL_SENTENCE = "用户通过 / 指定使用 skill `{name}`，先阅读 `<available_skills>` 中它的 `SKILL.md` 再动手"
 
 
@@ -179,6 +186,66 @@ def _rewrite_skill_markers(messages: list) -> list[str]:
         for holder, key in slots:
             holder[key] = _SKILL_MARKER_RE.sub(to_label, holder[key])
     return list(dict.fromkeys(names))
+
+
+def _manifest_field(field: ET.Element) -> str:
+    """Only remove the paired line breaks that the producer wraps around the field."""
+    value = field.text or ""
+    return value[1:-1] if value.startswith("\n") and value.endswith("\n") else value
+
+
+def _manifest_uploads(prompt: str) -> set[str]:
+    """Read only the single marked block. The surrounding prompt also mentions its opening tag."""
+    opening, closing = "<available_skills>", "</available_skills>"
+    lines = prompt.replace("\r\n", "\n").split("\n")
+    edges = [i for i, line in enumerate(lines) if line.strip() in (opening, closing)]
+    if len(edges) != 2 or prompt.count(_MANIFEST_MARKER) != 1:
+        return set()
+    start, end = edges
+    if lines[start] != opening or lines[end] != closing or lines[start + 1] != _MANIFEST_MARKER:
+        return set()
+
+    # The producer escapes all text. No other comments, declarations or processing instructions belong here.
+    content = "\n".join(lines[start + 2:end])
+    if "<!" in content or "<?" in content:
+        return set()
+    try:
+        root = ET.fromstring(opening + content + closing)
+    except (ET.ParseError, UnicodeError):
+        return set()
+
+    if (root.text or "").strip():
+        return set()
+    seen, uploads = set(), set()
+    for entry in root:
+        if entry.tag != "skill" or entry.attrib or (entry.text or "").strip() or (entry.tail or "").strip():
+            return set()
+        if [field.tag for field in entry] != ["name", "description", "location"]:
+            return set()
+        if any(len(field) or field.attrib or (field.tail or "").strip() for field in entry):
+            return set()
+        name, location = _manifest_field(entry[0]), _manifest_field(entry[2])
+        if not name or name in seen or not location:
+            return set()
+        seen.add(name)
+        if location == f"/mnt/skills/user/{name}/SKILL.md":
+            uploads.add(name)
+    return uploads
+
+
+def _bound_skill_names(model: Optional[dict], prompt: str) -> list[str]:
+    info = model.get("info") if isinstance(model, dict) else None
+    if not isinstance(info, dict):
+        return []
+    base = info.get("base_model_id")
+    if not isinstance(base, str) or not base.strip():
+        return []
+    meta = info.get("meta")
+    bindings = meta.get("ocuSkills") if isinstance(meta, dict) else None
+    if not isinstance(bindings, list) or not bindings:
+        return []
+    uploads = _manifest_uploads(prompt)
+    return [name for name in bindings if isinstance(name, str) and _SKILL_NAME.fullmatch(name) and name in uploads]
 
 
 def _find_block_start(content: str, pos: int) -> int:
@@ -526,11 +593,11 @@ class Filter:
 
         # Every branch above left a string system message holding the prompt. The
         # sentences go on that message only, never into the cached prompt.
-        names = _rewrite_skill_markers(messages)
-        if names:
-            messages[system_msg_idx]["content"] += "\n\n" + "\n".join(
-                _SKILL_SENTENCE.format(name=name) for name in names
-            )
+        instructions = {name: _SKILL_SENTENCE.format(name=name) for name in _rewrite_skill_markers(messages)}
+        for name in _bound_skill_names(__model__, system_prompt):
+            instructions.setdefault(name, _BINDING_SENTENCE.format(name=name))
+        if instructions:
+            messages[system_msg_idx]["content"] += "\n\n" + "\n".join(instructions.values())
 
         body["messages"] = messages
         return body
