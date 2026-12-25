@@ -54,6 +54,12 @@ Deleting and recreating a package gives it a different directory even if the ZIP
 is identical. An offline reader can reuse only a verified cache for its own
 listed generation. A successful empty configuration removes old entries.
 Workers mark a refresh as pending on disk before contacting the registry.
+While a newer request is in flight, prompt and list readers wait up to the
+registry timeout. An unresolved refresh returns HTTP 503 with `Retry-After`
+instead of caching a temporary empty answer. Sandbox creation and the final
+mount check request a retry immediately if a refresh is still in flight.
+This prevents creating a persistent container with missing uploads.
+
 If a worker cannot save the new decision or exits during the request, older
 grants stay unavailable until a later successful refresh. A network outage
 clears only that request's pending marker so a verified prior decision can

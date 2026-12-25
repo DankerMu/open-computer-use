@@ -239,24 +239,9 @@ DEFAULT_PUBLIC_SKILLS = [
     "test-driven-development",
 ]
 
-# ---------------------------------------------------------------------------
-# In-memory cache
-# ---------------------------------------------------------------------------
-
 _memory_cache: dict[str, tuple[float, list[SkillInfo]]] = {}
 _email_locks: dict[str, asyncio.Lock] = {}
 
-
-def _get_lock(email: str) -> asyncio.Lock:
-    """Get or create an asyncio.Lock for the given email."""
-    if email not in _email_locks:
-        _email_locks[email] = asyncio.Lock()
-    return _email_locks[email]
-
-
-# ---------------------------------------------------------------------------
-# Disk cache helpers
-# ---------------------------------------------------------------------------
 
 def _valid_skill(skill: SkillInfo) -> bool:
     name = skill.name
@@ -365,6 +350,22 @@ def _save_user_config_cache(email: str, data: dict) -> None:
     _write_json(_config_path(email), data)
 
 
+class SkillRefreshPending(RuntimeError):
+    """A live peer has not finished deciding which uploads may be mounted."""
+
+
+@contextmanager
+def _refresh_lease(email: str, mode: int):
+    # Writers can overlap. A nonblocking exclusive probe distinguishes a live
+    # request from a durable fence left by a crash or a failed publication.
+    with _config_path(email).with_suffix(".refresh").open("a") as lease:
+        try:
+            fcntl.flock(lease, mode | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise SkillRefreshPending("Skill configuration refresh in progress. Retry.") from exc
+        yield
+
+
 def _load_user_config_cache(email: str, *, refreshing: bool = False) -> Optional[dict]:
     try:
         data = json.loads(_config_path(email).read_text())
@@ -385,14 +386,19 @@ def _load_user_config_cache(email: str, *, refreshing: bool = False) -> Optional
                 and pending == sorted(set(pending))):
             return None
         if pending and not refreshing:
-            return None
+            try:
+                with _refresh_lease(email, fcntl.LOCK_EX):
+                    # Publication may have completed since the first read.
+                    latest = _load_user_config_cache(email, refreshing=True)
+                    return latest if latest and not latest.get("_pending") else None
+            except OSError:
+                return None  # Storage failure cannot reinstate an earlier grant.
     return data
 
 
 def _begin_refresh(email: str) -> tuple[str, int]:
     # Fence the previous grants before HTTP. A failed publication or a process crash
     # must leave the fence visible to every worker until a newer decision arrives.
-    USER_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
     with _directory_lock(USER_CONFIGS_DIR):
         state = _load_user_config_cache(email, refreshing=True) or {"email": email, "enabled_skills": []}
         if "_epoch" not in state:
@@ -403,7 +409,7 @@ def _begin_refresh(email: str) -> tuple[str, int]:
         return state["_epoch"], state["_issued"]
 
 
-def _finish_refresh(email: str, ticket: tuple[str, int], data: Optional[dict]) -> dict:
+def _finish_refresh(email: str, ticket: tuple[str, int], data: Optional[dict]) -> Optional[dict]:
     epoch, sequence = ticket
     with _directory_lock(USER_CONFIGS_DIR):
         state = _load_user_config_cache(email, refreshing=True) or {}
@@ -415,21 +421,27 @@ def _finish_refresh(email: str, ticket: tuple[str, int], data: Optional[dict]) -
                 del pending[:pending.index(sequence) + 1]  # Supersede all earlier replies.
                 state["enabled_skills"] = data["enabled_skills"]
             _save_user_config_cache(email, state)
-        return {} if pending else state
+        return None if pending else state
 
 
 async def _fetch_user_config(email: str) -> Optional[dict]:
-    """Only registry unavailability permits fallback to the last user configuration."""
+    """Publish a complete decision, or defer to a newer peer after releasing our lease."""
     if not MCP_TOKENS_API_KEY:
         logger.warning("[SKILLS] MCP_TOKENS_API_KEY not configured")
         return None
 
     try:
-        ticket = await asyncio.to_thread(_begin_refresh, email)
+        USER_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
+        with _refresh_lease(email, fcntl.LOCK_SH):
+            ticket = await asyncio.to_thread(_begin_refresh, email)
+            data = await _request_config(email)
+            return await asyncio.to_thread(_finish_refresh, email, ticket, data)
     except OSError as exc:
-        logger.warning(f"[SKILLS] Cannot coordinate registry refresh: {exc}")
+        logger.warning(f"[SKILLS] Cannot publish registry refresh: {exc}")
         return {}
 
+
+async def _request_config(email: str) -> Optional[dict]:
     url = f"{MCP_TOKENS_URL}/api/internal/user-config/{email}"
     headers = {"X-Internal-Api-Key": MCP_TOKENS_API_KEY}
 
@@ -453,11 +465,7 @@ async def _fetch_user_config(email: str) -> Optional[dict]:
     except (aiohttp.ClientError, ValueError) as exc:
         logger.warning(f"[SKILLS] Invalid configuration response: {exc}")
         data = {"enabled_skills": []}
-    try:
-        return await asyncio.to_thread(_finish_refresh, email, ticket, data)
-    except OSError as exc:
-        logger.warning(f"[SKILLS] Cannot publish registry refresh: {exc}")
-        return {}
+    return data
 
 
 async def _download_skill_zip(skill: SkillInfo) -> Optional[bytes]:
@@ -607,19 +615,11 @@ async def ensure_skill_cached(skill: SkillInfo) -> Optional[str]:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-# ---------------------------------------------------------------------------
-# Main entry points
-# ---------------------------------------------------------------------------
-
 def _build_default_skills() -> list[SkillInfo]:
     """Build default public skills list (fallback)."""
     return [
-        SkillInfo(
-            name=name,
-            description=NATIVE_PROMPT_DESCRIPTIONS.get(name, ""),
-            category="public",
-            skill_path=f"public/{name}",
-        )
+        SkillInfo(name=name, description=NATIVE_PROMPT_DESCRIPTIONS.get(name, ""),
+                  category="public", skill_path=f"public/{name}")
         for name in DEFAULT_PUBLIC_SKILLS
     ]
 
@@ -644,20 +644,33 @@ def _parse_api_skills(enabled_skills: list[dict], email: Optional[str] = None) -
     return result
 
 
+async def _settled_skills(email: str) -> list[SkillInfo]:
+    """Keep the event loop and publication locks free while a peer finishes its request."""
+    deadline = time.monotonic() + API_TIMEOUT
+    while True:
+        try:
+            return await asyncio.to_thread(get_user_skills_sync, email)
+        except SkillRefreshPending:
+            if time.monotonic() >= deadline:
+                raise
+            await asyncio.sleep(0.025)  # Avoid spinning on disk while the other worker receives its response.
+
+
 async def get_user_skills(email: Optional[str]) -> list[SkillInfo]:
-    """Prefer a current registry result, including an empty list, over offline data."""
+    """Wait for a concurrent registry decision before caching any resulting prompt."""
     if not email:
         return _build_default_skills()
 
-    async with _get_lock(email):
+    async with _email_locks.setdefault(email, asyncio.Lock()):
         cached = _memory_cache.get(email)
         if cached and time.time() - cached[0] < MEMORY_CACHE_TTL:
-            return get_user_skills_sync(email)
+            return await _settled_skills(email)
 
         data = await _fetch_user_config(email)
         if data is None:
-            data = _load_user_config_cache(email)
-        skills = _parse_api_skills(data.get("enabled_skills"), data.get("email")) if data else _build_default_skills()
+            skills = await _settled_skills(email)
+        else:
+            skills = _parse_api_skills(data.get("enabled_skills"), data.get("email"))
         # Throttle HTTP requests in memory, but never share mutable upload state
         # or outlive a newer grant decision published by the other worker.
         _memory_cache[email] = (time.time(), [replace(s) for s in skills if s.category != "user"])
@@ -680,7 +693,7 @@ def video_skills(skills: list[SkillInfo]) -> list[SkillInfo]:
 
 
 def get_user_skills_sync(email: Optional[str]) -> list[SkillInfo]:
-    """Read the last shared decision and give each request its own offline fallback state."""
+    """Read the last shared decision or raise SkillRefreshPending for a live refresh."""
     if email:
         data = _load_user_config_cache(email)
         if data and "enabled_skills" in data:
@@ -758,20 +771,8 @@ def build_sub_agent_skills_text(skills: list[SkillInfo]) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# Docker mounts for user skills
-# ---------------------------------------------------------------------------
-
 def get_skill_mounts(skills: list[SkillInfo]) -> dict:
-    """
-    Build Docker volume mounts for user-uploaded skills.
-
-    Uses SKILLS_CACHE_HOST_PATH (not SKILLS_CACHE_DIR) because Docker daemon
-    runs on the host and needs host paths, while computer-use-orchestrator sees /data/skills-cache.
-
-    Returns dict compatible with docker-py volumes parameter:
-    {host_path: {"bind": container_path, "mode": "ro"}}
-    """
+    """Return verified read-only mounts using the daemon's host root. Retry on live refresh."""
     uploads = [s for s in skills if s.category == "user" and _valid_skill(s)]
     if not uploads:
         return {}
