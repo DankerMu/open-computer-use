@@ -7,7 +7,7 @@ System that fetches user-enabled skills and injects them into sandbox containers
 ## How it works
 
 1. **On chat start**, the server calls `skill_manager.get_user_skills(email)`
-2. **Skill list** is fetched with 3-level fallback: memory cache (60s TTL) → Settings Wrapper API → disk cache → hardcoded defaults
+2. **Skill list** is fetched with 3-level fallback: memory cache (60s TTL) → WebUI registry → per-user disk cache → hardcoded defaults
 3. **System prompt** gets `<available_skills>` XML block with skill names, descriptions, and paths
 4. **User-uploaded skills** are downloaded as ZIP, cached locally, and bind-mounted into the container
 
@@ -19,7 +19,7 @@ Without Settings Wrapper, all 13 public skills are always enabled for everyone.
 |----------|---------|-------------|--------|
 | `public` | Baked in Docker image | `/mnt/skills/public/{name}/` | `skills/public/` |
 | `example` | Baked in Docker image | `/mnt/skills/examples/{name}/` | `skills/examples/` |
-| `user` | Host cache `/data/skills-cache/` | `/mnt/skills/user/{name}/` | ZIP from Settings Wrapper |
+| `user` | Host cache `generations/{generation}/{name}/` | `/mnt/skills/user/{name}/` | ZIP from the registry |
 
 ## Core Functions (skill_manager.py)
 
@@ -42,11 +42,32 @@ Without Settings Wrapper, all 13 public skills are always enabled for everyone.
 
 ## ZIP Cache
 
-- **Location**: `/data/skills-cache/{skill-name}/`
-- **Manifest**: `.manifest.json` (name → SHA-256 + timestamp)
-- **Atomic extraction**: unzip to temp dir → rename to final path
-- **Stale cache reuse**: if API/download fails but old cache exists, use it
-- **Host path**: Docker daemon needs host paths for bind mounts — configured via `SKILLS_CACHE_HOST_PATH`
+The registry advertises each upload with a generation (32 lowercase hexadecimal
+characters) and ZIP SHA-256 (64 lowercase hexadecimal characters). OCU sends both
+as `generation` and `zip_sha256` query parameters. It checks the bytes against
+the digest before opening the archive. A rejected download is never retried by name.
+
+The cache and Docker host roots share the relative path
+`generations/{generation}/{name}`. The same key in `.manifest.json` records the
+verified digest. Replacements refresh that directory in place for existing mounts.
+Deleting and recreating a package gives it a different directory even if the ZIP
+is identical. An offline reader can reuse only a verified cache for its own
+listed generation. A successful empty configuration removes old entries.
+Workers mark a refresh as pending on disk before contacting the registry.
+While a newer request is in flight, prompt and list readers wait up to the
+registry timeout. An unresolved refresh returns HTTP 503 with `Retry-After`
+instead of caching a temporary empty answer. Sandbox creation and the final
+mount check request a retry immediately if a refresh is still in flight.
+This prevents creating a persistent container with missing uploads.
+
+If a worker cannot save the new decision or exits during the request, older
+grants stay unavailable until a later successful refresh. A network outage
+clears only that request's pending marker so a verified prior decision can
+still serve offline requests.
+
+Upgrade the registry and orchestrator together. Stop old clients, clear unversioned
+caches and recreate old sandboxes before resuming writes. Old name-only cache
+records and user entries without a generation are ignored.
 
 ## Configuration
 

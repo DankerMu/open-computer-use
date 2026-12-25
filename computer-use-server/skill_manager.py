@@ -7,6 +7,7 @@ Fetches user-enabled skills from mcp-settings-wrapper, caches ZIP files,
 generates <available_skills> XML for system prompt, and builds Docker mounts.
 """
 import asyncio
+import fcntl
 import hashlib
 import io
 import json
@@ -18,8 +19,10 @@ import shutil
 import stat
 import tempfile
 import time
+import uuid
 import zipfile
-from dataclasses import dataclass, field
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional
 
@@ -64,7 +67,10 @@ class SkillInfo:
     category: str           # "public", "example", "user"
     skill_path: Optional[str] = None   # e.g. "public/pdf" for native
     zip_sha256: Optional[str] = None   # for user-uploaded skills
-    host_path: Optional[str] = None    # resolved host path for Docker mount
+    host_path: Optional[str] = None    # resolved cache path in the orchestrator
+    generation: Optional[str] = None
+    registry_email: Optional[str] = None
+    offline_sha256: Optional[str] = None  # verified fallback only after a transport failure
 
     @property
     def location(self) -> str:
@@ -233,112 +239,240 @@ DEFAULT_PUBLIC_SKILLS = [
     "test-driven-development",
 ]
 
-# ---------------------------------------------------------------------------
-# In-memory cache
-# ---------------------------------------------------------------------------
-
 _memory_cache: dict[str, tuple[float, list[SkillInfo]]] = {}
 _email_locks: dict[str, asyncio.Lock] = {}
 
 
-def _get_lock(email: str) -> asyncio.Lock:
-    """Get or create an asyncio.Lock for the given email."""
-    if email not in _email_locks:
-        _email_locks[email] = asyncio.Lock()
-    return _email_locks[email]
+def _valid_skill(skill: SkillInfo) -> bool:
+    name = skill.name
+    if not (isinstance(name, str) and SKILL_NAME_RE.fullmatch(name) and ".." not in name):
+        return False
+    if skill.category != "user":
+        return skill.category in ("public", "example")
+    return (isinstance(skill.generation, str) and re.fullmatch(r"[a-f0-9]{32}", skill.generation) is not None
+            and isinstance(skill.zip_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", skill.zip_sha256) is not None)
 
 
-# ---------------------------------------------------------------------------
-# Disk cache helpers
-# ---------------------------------------------------------------------------
+def _cache_key(skill: SkillInfo) -> str:
+    return f"generations/{skill.generation}/{skill.name}"
 
-def _read_manifest() -> dict:
-    """Read skills cache manifest from disk."""
+
+def _write_json(path: Path, data: dict) -> None:
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w") as temp:
+        try:
+            json.dump(data, temp)
+            temp.close()
+            os.replace(temp.name, path)
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
+
+
+@contextmanager
+def _directory_lock(directory: Path):
+    # Stable across atomic file replacement. Never hold this lock over network I/O.
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        if MANIFEST_PATH.exists():
-            return json.loads(MANIFEST_PATH.read_text())
-    except Exception as e:
-        logger.warning(f"[SKILLS] Failed to read manifest: {e}")
-    return {}
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
-def _write_manifest(manifest: dict) -> None:
-    """Write skills cache manifest to disk."""
-    try:
-        SKILLS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        MANIFEST_PATH.write_text(json.dumps(manifest, indent=2))
-    except Exception as e:
-        logger.warning(f"[SKILLS] Failed to write manifest: {e}")
+@contextmanager
+def _cache_index():
+    with _directory_lock(SKILLS_CACHE_DIR):
+        try:
+            index = json.loads(MANIFEST_PATH.read_text())
+        except FileNotFoundError:
+            index = {}
+        if not isinstance(index, dict):
+            raise ValueError("Invalid skill cache index")
+        yield index
 
 
-def _save_user_config_cache(email: str, data: dict) -> None:
-    """Save user config response to disk for fallback."""
-    try:
-        USER_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
-        email_hash = hashlib.md5(email.encode()).hexdigest()
-        path = USER_CONFIGS_DIR / f"{email_hash}.json"
-        path.write_text(json.dumps(data))
-    except Exception as e:
-        logger.warning(f"[SKILLS] Failed to save user config cache: {e}")
+def _safe_directory(path: Path) -> bool:
+    # A pre-upgrade package named "generations" might still be mounted by an old reader.
+    return not (path.parent.parent / "SKILL.md").exists() and not any(
+        part.is_symlink() for part in (path.parent.parent, path.parent, path, path / "SKILL.md")
+    )
 
 
-def _load_user_config_cache(email: str) -> Optional[dict]:
-    """Load user config from disk cache."""
-    try:
-        email_hash = hashlib.md5(email.encode()).hexdigest()
-        path = USER_CONFIGS_DIR / f"{email_hash}.json"
-        if path.exists():
-            return json.loads(path.read_text())
-    except Exception as e:
-        logger.warning(f"[SKILLS] Failed to load user config cache: {e}")
+def _verified_digest(index: dict, key: str) -> Optional[str]:
+    path = SKILLS_CACHE_DIR / key
+    record = index.get(key)
+    digest = record.get("sha256") if isinstance(record, dict) else None
+    if (isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+            and _safe_directory(path) and (path / "SKILL.md").is_file()):
+        return digest
     return None
 
 
-# ---------------------------------------------------------------------------
-# API client
-# ---------------------------------------------------------------------------
+def _publish_cache(stage: Path, key: str, digest: str, previous: Optional[str]) -> None:
+    path = SKILLS_CACHE_DIR / key
+    if not (stage / "SKILL.md").is_file() or not _safe_directory(path):
+        raise ValueError("Missing SKILL.md or unsafe generation directory")
+    with _cache_index() as index:
+        current = _verified_digest(index, key)
+        if current == digest:
+            return
+        if current != previous:
+            raise ValueError("A newer refresh already updated this generation")
+        path.mkdir(parents=True, exist_ok=True)
+        # Keep the bind-mounted directory inode. Remove the old record before moving
+        # files so even an interrupted replacement cannot certify a partial directory.
+        previous_record = index.pop(key, None)
+        with tempfile.TemporaryDirectory(dir=SKILLS_CACHE_DIR) as saved:
+            if previous_record:
+                _write_json(MANIFEST_PATH, index)
+            moved = []
+            try:
+                for source in (path, stage):
+                    target = Path(saved) if source == path else path
+                    for item in list(source.iterdir()):
+                        moved.append((item.rename(target / item.name), item))
+                index[key] = {"sha256": digest, "cached_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                _write_json(MANIFEST_PATH, index)
+            except Exception:
+                for source, target in reversed(moved):
+                    source.rename(target)
+                if previous_record:
+                    index[key] = previous_record
+                    _write_json(MANIFEST_PATH, index)
+                raise
+
+
+def _config_path(email: str) -> Path:
+    return USER_CONFIGS_DIR / f"{hashlib.md5(email.encode()).hexdigest()}.json"
+
+
+def _save_user_config_cache(email: str, data: dict) -> None:
+    USER_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
+    _write_json(_config_path(email), data)
+
+
+class SkillRefreshPending(RuntimeError):
+    """A live peer has not finished deciding which uploads may be mounted."""
+
+
+@contextmanager
+def _refresh_lease(email: str, mode: int):
+    # Writers can overlap. A nonblocking exclusive probe distinguishes a live
+    # request from a durable fence left by a crash or a failed publication.
+    with _config_path(email).with_suffix(".refresh").open("a") as lease:
+        try:
+            fcntl.flock(lease, mode | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise SkillRefreshPending("Skill configuration refresh in progress. Retry.") from exc
+        yield
+
+
+def _load_user_config_cache(email: str, *, refreshing: bool = False) -> Optional[dict]:
+    try:
+        data = json.loads(_config_path(email).read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        if refreshing and isinstance(exc, OSError):
+            raise  # Never overwrite an unreadable peer decision as if it were absent.
+        logger.warning(f"[SKILLS] Failed to load user config cache: {exc}")
+        return None
+    if not isinstance(data, dict) or data.get("email") != email:
+        return None
+    if any(k in data for k in ("_epoch", "_issued", "_pending")):
+        pending = data.get("_pending")
+        if not (isinstance(data.get("_epoch"), str) and re.fullmatch("[a-f0-9]{32}", data["_epoch"])
+                and type(data.get("_issued")) is int and data["_issued"] > 0 and isinstance(pending, list)
+                and all(type(n) is int and 0 < n <= data["_issued"] for n in pending)
+                and pending == sorted(set(pending))):
+            return None
+        if pending and not refreshing:
+            try:
+                with _refresh_lease(email, fcntl.LOCK_EX):
+                    # Publication may have completed since the first read.
+                    latest = _load_user_config_cache(email, refreshing=True)
+                    return latest if latest and not latest.get("_pending") else None
+            except OSError:
+                return None  # Storage failure cannot reinstate an earlier grant.
+    return data
+
+
+def _begin_refresh(email: str) -> tuple[str, int]:
+    # Fence the previous grants before HTTP. A failed publication or a process crash
+    # must leave the fence visible to every worker until a newer decision arrives.
+    with _directory_lock(USER_CONFIGS_DIR):
+        state = _load_user_config_cache(email, refreshing=True) or {"email": email, "enabled_skills": []}
+        if "_epoch" not in state:
+            state.update(_epoch=uuid.uuid4().hex, _issued=0, _pending=[])
+        state["_issued"] += 1
+        state["_pending"].append(state["_issued"])
+        _save_user_config_cache(email, state)
+        return state["_epoch"], state["_issued"]
+
+
+def _finish_refresh(email: str, ticket: tuple[str, int], data: Optional[dict]) -> Optional[dict]:
+    epoch, sequence = ticket
+    with _directory_lock(USER_CONFIGS_DIR):
+        state = _load_user_config_cache(email, refreshing=True) or {}
+        pending = state.get("_pending", [])
+        if state.get("_epoch") == epoch and sequence in pending:
+            if data is None:
+                pending.remove(sequence)  # Offline: release only this request's fence.
+            else:
+                del pending[:pending.index(sequence) + 1]  # Supersede all earlier replies.
+                state["enabled_skills"] = data["enabled_skills"]
+            _save_user_config_cache(email, state)
+        return None if pending else state
+
 
 async def _fetch_user_config(email: str) -> Optional[dict]:
-    """
-    Fetch user's enabled skills from mcp-settings-wrapper.
-
-    GET /api/internal/user-config/{email}
-    Returns: {"email": "...", "enabled_skills": [...]}
-    """
+    """Publish a complete decision, or defer to a newer peer after releasing our lease."""
     if not MCP_TOKENS_API_KEY:
         logger.warning("[SKILLS] MCP_TOKENS_API_KEY not configured")
         return None
 
+    try:
+        USER_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
+        with _refresh_lease(email, fcntl.LOCK_SH):
+            ticket = await asyncio.to_thread(_begin_refresh, email)
+            data = await _request_config(email)
+            return await asyncio.to_thread(_finish_refresh, email, ticket, data)
+    except OSError as exc:
+        logger.warning(f"[SKILLS] Cannot publish registry refresh: {exc}")
+        return {}
+
+
+async def _request_config(email: str) -> Optional[dict]:
     url = f"{MCP_TOKENS_URL}/api/internal/user-config/{email}"
     headers = {"X-Internal-Api-Key": MCP_TOKENS_API_KEY}
 
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(
-                url, headers=headers,
+                url, headers=headers, allow_redirects=False,
                 timeout=aiohttp.ClientTimeout(total=API_TIMEOUT)
             ) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    _save_user_config_cache(email, data)
-                    return data
-                else:
+                if resp.status >= 500:
                     logger.warning(f"[SKILLS] API returned {resp.status} for {email}")
-    except asyncio.TimeoutError:
-        logger.warning(f"[SKILLS] Timeout fetching config for {email}")
-    except Exception as e:
-        logger.warning(f"[SKILLS] Error fetching config: {e}")
+                    data = None
+                else:
+                    data = await resp.json() if resp.status == 200 else None
+                    if (not isinstance(data, dict) or data.get("email") != email
+                            or not isinstance(data.get("enabled_skills"), list)):
+                        data = {"enabled_skills": []}
+    except (asyncio.TimeoutError, aiohttp.ClientConnectionError):
+        logger.warning(f"[SKILLS] Offline fetching config for {email}")
+        data = None
+    except (aiohttp.ClientError, ValueError) as exc:
+        logger.warning(f"[SKILLS] Invalid configuration response: {exc}")
+        data = {"enabled_skills": []}
+    return data
 
-    return None
 
-
-async def _download_skill_zip(name: str) -> Optional[bytes]:
-    """
-    Download skill ZIP from mcp-settings-wrapper.
-
-    GET /api/internal/skills/{name}/download
-    Returns ZIP bytes or None.
-    """
+async def _download_skill_zip(skill: SkillInfo) -> Optional[bytes]:
+    """None means offline. A refused or unusable response cannot trigger stale fallback."""
+    if skill.category != "user" or not _valid_skill(skill):
+        return b""
+    name = skill.name
     if not MCP_TOKENS_API_KEY:
         return None
 
@@ -348,17 +482,18 @@ async def _download_skill_zip(name: str) -> Optional[bytes]:
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(
-                url, headers=headers,
+                url, headers=headers, allow_redirects=False,
+                params={"generation": skill.generation, "zip_sha256": skill.zip_sha256},
                 timeout=aiohttp.ClientTimeout(total=ZIP_DOWNLOAD_TIMEOUT)
             ) as resp:
                 if resp.status != 200:
                     logger.warning(f"[SKILLS] Download {name}: HTTP {resp.status}")
-                    return None
+                    return b""
 
                 content_type = resp.headers.get("Content-Type", "")
                 if "application/json" in content_type:
                     # Native skill — already on filesystem
-                    return None
+                    return b""
 
                 # Read ZIP with size limit
                 data = bytearray()
@@ -366,14 +501,14 @@ async def _download_skill_zip(name: str) -> Optional[bytes]:
                     data.extend(chunk)
                     if len(data) > MAX_ZIP_SIZE:
                         logger.warning(f"[SKILLS] ZIP too large for {name}, aborting")
-                        return None
+                        return b""
 
                 return bytes(data)
-    except asyncio.TimeoutError:
-        logger.warning(f"[SKILLS] Timeout downloading ZIP for {name}")
+    except (asyncio.TimeoutError, aiohttp.ClientConnectionError):
+        logger.warning(f"[SKILLS] Offline downloading ZIP for {name}")
     except Exception as e:
         logger.warning(f"[SKILLS] Error downloading ZIP {name}: {e}")
-
+        return b""
     return None
 
 
@@ -401,44 +536,30 @@ def _check_zip_entries(infos: list[zipfile.ZipInfo]) -> None:
 
 
 async def ensure_skill_cached(skill: SkillInfo) -> Optional[str]:
-    """
-    Ensure a user-uploaded skill is cached on disk.
-
-    For native skills (public/example), returns None — they're in the Docker image.
-    For user skills, downloads and extracts ZIP if needed.
-
-    Returns the host cache path or None.
-    """
-    if skill.category != "user":
+    """Verify the ZIP before extraction and preserve the generation directory for bind mounts."""
+    skill.host_path = skill.offline_sha256 = None
+    tmp_dir = None
+    if skill.category != "user" or not _valid_skill(skill):
         return None
-
-    cache_dir = SKILLS_CACHE_DIR / skill.name
-    manifest = _read_manifest()
-
-    # Check if already cached with matching SHA256
-    cached = manifest.get(skill.name, {})
-    if (
-        cached.get("sha256") == skill.zip_sha256
-        and cache_dir.exists()
-        and (cache_dir / "SKILL.md").exists()
-    ):
-        skill.host_path = str(cache_dir)
-        return str(cache_dir)
-
-    # Download ZIP
-    logger.info(f"[SKILLS] Downloading ZIP for {skill.name} (sha256={skill.zip_sha256})")
-    zip_data = await _download_skill_zip(skill.name)
-    if not zip_data:
-        # If we have old cache, use it
-        if cache_dir.exists() and (cache_dir / "SKILL.md").exists():
-            logger.info(f"[SKILLS] Using stale cache for {skill.name}")
-            skill.host_path = str(cache_dir)
-            return str(cache_dir)
-        return None
-
-    # Extract atomically: unzip to temp dir, then rename
+    key = _cache_key(skill)
+    cache_dir = SKILLS_CACHE_DIR / key
     try:
         SKILLS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        with _cache_index() as index:
+            previous = _verified_digest(index, key)
+        if previous == skill.zip_sha256:
+            skill.host_path = str(cache_dir)
+            return skill.host_path
+        zip_data = await _download_skill_zip(skill)
+        if zip_data is None and previous:
+            with _cache_index() as index:
+                skill.offline_sha256 = _verified_digest(index, key)
+            if skill.offline_sha256:
+                skill.host_path = str(cache_dir)
+                return skill.host_path
+        if not zip_data or hashlib.sha256(zip_data).hexdigest() != skill.zip_sha256:
+            return None
+
         tmp_dir = tempfile.mkdtemp(dir=SKILLS_CACHE_DIR, prefix=f".{skill.name}-")
 
         with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
@@ -481,140 +602,83 @@ async def ensure_skill_cached(skill: SkillInfo) -> Optional[str]:
             for f in files:
                 os.chmod(os.path.join(root, f), 0o644)
 
-        # Replace contents in-place (preserve directory inode for bind mounts)
-        if cache_dir.exists():
-            for item in os.listdir(str(cache_dir)):
-                item_path = os.path.join(str(cache_dir), item)
-                if os.path.isdir(item_path):
-                    shutil.rmtree(item_path)
-                else:
-                    os.remove(item_path)
-            for item in os.listdir(tmp_dir):
-                shutil.move(os.path.join(tmp_dir, item), os.path.join(str(cache_dir), item))
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-        else:
-            os.rename(tmp_dir, str(cache_dir))
-
-        # Update manifest
-        manifest[skill.name] = {
-            "sha256": skill.zip_sha256,
-            "cached_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        }
-        _write_manifest(manifest)
-
+        _publish_cache(Path(tmp_dir), key, skill.zip_sha256, previous)
         skill.host_path = str(cache_dir)
         logger.info(f"[SKILLS] Cached {skill.name} at {cache_dir}")
         return str(cache_dir)
 
     except Exception as e:
         logger.error(f"[SKILLS] Error extracting ZIP for {skill.name}: {e}")
-        # Cleanup temp dir
-        if 'tmp_dir' in locals() and os.path.exists(tmp_dir):
-            shutil.rmtree(tmp_dir, ignore_errors=True)
         return None
+    finally:
+        if tmp_dir is not None:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
-
-# ---------------------------------------------------------------------------
-# Main entry points
-# ---------------------------------------------------------------------------
 
 def _build_default_skills() -> list[SkillInfo]:
     """Build default public skills list (fallback)."""
     return [
-        SkillInfo(
-            name=name,
-            description=NATIVE_PROMPT_DESCRIPTIONS.get(name, ""),
-            category="public",
-            skill_path=f"public/{name}",
-        )
+        SkillInfo(name=name, description=NATIVE_PROMPT_DESCRIPTIONS.get(name, ""),
+                  category="public", skill_path=f"public/{name}")
         for name in DEFAULT_PUBLIC_SKILLS
     ]
 
 
-def _parse_api_skills(enabled_skills: list[dict]) -> list[SkillInfo]:
+def _parse_api_skills(enabled_skills: list[dict], email: Optional[str] = None) -> list[SkillInfo]:
     """Parse API response into SkillInfo list, ensuring default public skills are always present."""
     result = []
     seen_names = set()
-    for s in enabled_skills:
-        name = s.get("name")
-        # The name becomes a cache path and a host bind-mount source.
-        if not (isinstance(name, str) and SKILL_NAME_RE.fullmatch(name) and ".." not in name):
-            logger.warning(f"[SKILLS] Dropping skill with invalid name {name!r}")
+    for s in enabled_skills if isinstance(enabled_skills, list) else []:
+        if not isinstance(s, dict) or not isinstance(s.get("description", ""), str):
             continue
-        result.append(SkillInfo(
-            name=name,
-            description=s.get("description", ""),
-            category=s.get("category", "user"),
-            skill_path=s.get("skill_path"),
-            zip_sha256=s.get("zip_sha256"),
-        ))
-        seen_names.add(name)
+        skill = SkillInfo(
+            name=s.get("name"), description=s.get("description", ""),
+            category=s.get("category", "user"), skill_path=s.get("skill_path"),
+            zip_sha256=s.get("zip_sha256"), generation=s.get("generation"), registry_email=email,
+        )
+        if _valid_skill(skill) and skill.name not in seen_names:
+            result.append(skill)
+            seen_names.add(skill.name)
 
-    # Ensure default public skills are always included
-    for name in DEFAULT_PUBLIC_SKILLS:
-        if name not in seen_names:
-            result.append(SkillInfo(
-                name=name,
-                description=NATIVE_PROMPT_DESCRIPTIONS.get(name, ""),
-                category="public",
-                skill_path=f"public/{name}",
-            ))
-
+    result.extend(skill for skill in _build_default_skills() if skill.name not in seen_names)
     return result
 
 
-async def get_user_skills(email: Optional[str]) -> list[SkillInfo]:
-    """
-    Get enabled skills for a user.
+async def _settled_skills(email: str) -> list[SkillInfo]:
+    """Keep the event loop and publication locks free while a peer finishes its request."""
+    deadline = time.monotonic() + API_TIMEOUT
+    while True:
+        try:
+            return await asyncio.to_thread(get_user_skills_sync, email)
+        except SkillRefreshPending:
+            if time.monotonic() >= deadline:
+                raise
+            await asyncio.sleep(0.025)  # Avoid spinning on disk while the other worker receives its response.
 
-    3-level fallback: in-memory cache → disk cache → hardcoded defaults.
-    """
+
+async def get_user_skills(email: Optional[str]) -> list[SkillInfo]:
+    """Wait for a concurrent registry decision before caching any resulting prompt."""
     if not email:
         return _build_default_skills()
 
-    # 1. In-memory cache
-    now = time.time()
-    cached = _memory_cache.get(email)
-    if cached and (now - cached[0]) < MEMORY_CACHE_TTL:
-        return cached[1]
-
-    # Serialize per-email to avoid duplicate API calls
-    lock = _get_lock(email)
-    async with lock:
-        # Double-check after acquiring lock
+    async with _email_locks.setdefault(email, asyncio.Lock()):
         cached = _memory_cache.get(email)
-        if cached and (now - cached[0]) < MEMORY_CACHE_TTL:
-            return cached[1]
+        if cached and time.time() - cached[0] < MEMORY_CACHE_TTL:
+            return await _settled_skills(email)
 
-        # 2. API call
         data = await _fetch_user_config(email)
-        if data and "enabled_skills" in data:
-            skills = _parse_api_skills(data["enabled_skills"])
-            _memory_cache[email] = (time.time(), skills)
-            return skills
-
-        # 3. Disk cache fallback
-        disk_data = _load_user_config_cache(email)
-        if disk_data and "enabled_skills" in disk_data:
-            logger.info(f"[SKILLS] Using disk cache for {email}")
-            skills = _parse_api_skills(disk_data["enabled_skills"])
-            _memory_cache[email] = (time.time(), skills)
-            return skills
-
-        # 4. Hardcoded defaults
-        logger.warning(f"[SKILLS] Using default skills for {email}")
-        skills = _build_default_skills()
-        _memory_cache[email] = (time.time(), skills)
+        if data is None:
+            skills = await _settled_skills(email)
+        else:
+            skills = _parse_api_skills(data.get("enabled_skills"), data.get("email"))
+        # Throttle HTTP requests in memory, but never share mutable upload state
+        # or outlive a newer grant decision published by the other worker.
+        _memory_cache[email] = (time.time(), [replace(s) for s in skills if s.category != "user"])
         return skills
 
 
 def video_skills(skills: list[SkillInfo]) -> list[SkillInfo]:
-    """
-    Skills for a request with the video feature: `skills` plus `remotion`.
-
-    Always a new list. `skills` may be the in-memory cache entry that every
-    other request for the user reads, so it is never appended to.
-    """
+    """Add remotion for a video request without modifying the caller's list."""
     if any(skill.name == "remotion" for skill in skills):
         return list(skills)
     return [
@@ -629,30 +693,16 @@ def video_skills(skills: list[SkillInfo]) -> list[SkillInfo]:
 
 
 def get_user_skills_sync(email: Optional[str]) -> list[SkillInfo]:
-    """
-    Synchronous version — reads only from cache, no API calls.
-
-    Used by _create_container() which runs in asyncio.to_thread.
-    """
-    if not email:
-        return _build_default_skills()
-
-    # In-memory cache
-    cached = _memory_cache.get(email)
-    if cached:
-        return cached[1]
-
-    # Disk cache
-    disk_data = _load_user_config_cache(email)
-    if disk_data and "enabled_skills" in disk_data:
-        return _parse_api_skills(disk_data["enabled_skills"])
-
+    """Read the last shared decision or raise SkillRefreshPending for a live refresh."""
+    if email:
+        data = _load_user_config_cache(email)
+        if data and "enabled_skills" in data:
+            return _parse_api_skills(data["enabled_skills"], data.get("email"))
+        cached = _memory_cache.get(email)
+        if cached:
+            return [replace(s) for s in cached[1] if s.category != "user" and _valid_skill(s)]
     return _build_default_skills()
 
-
-# ---------------------------------------------------------------------------
-# XML generation for system prompt
-# ---------------------------------------------------------------------------
 
 MAX_DESCRIPTION_LEN = 300
 
@@ -681,14 +731,9 @@ def vision_configured() -> bool:
 
 
 def listed_skills(skills: list[SkillInfo]) -> list[SkillInfo]:
-    """
-    Skills to list to the model: `describe-image` only when Vision is configured.
-
-    Always a new list; `skills` may be the in-memory cache entry, see video_skills.
-    """
-    if vision_configured():
-        return list(skills)
-    return [skill for skill in skills if skill.name != "describe-image"]
+    """List valid skills, including describe-image only when Vision is configured."""
+    vision = vision_configured()
+    return [s for s in skills if _valid_skill(s) and (vision or s.name != "describe-image")]
 
 
 def build_available_skills_xml(skills: list[SkillInfo]) -> str:
@@ -726,33 +771,30 @@ def build_sub_agent_skills_text(skills: list[SkillInfo]) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# Docker mounts for user skills
-# ---------------------------------------------------------------------------
-
 def get_skill_mounts(skills: list[SkillInfo]) -> dict:
-    """
-    Build Docker volume mounts for user-uploaded skills.
-
-    Uses SKILLS_CACHE_HOST_PATH (not SKILLS_CACHE_DIR) because Docker daemon
-    runs on the host and needs host paths, while computer-use-orchestrator sees /data/skills-cache.
-
-    Returns dict compatible with docker-py volumes parameter:
-    {host_path: {"bind": container_path, "mode": "ro"}}
-    """
+    """Return verified read-only mounts using the daemon's host root. Retry on live refresh."""
+    uploads = [s for s in skills if s.category == "user" and _valid_skill(s)]
+    if not uploads:
+        return {}
     mounts = {}
-    for skill in skills:
-        if skill.category != "user":
-            continue
-
-        # Verify the skill is actually cached (check via container path)
-        cache_dir = SKILLS_CACHE_DIR / skill.name
-        if not (cache_dir.exists() and (cache_dir / "SKILL.md").exists()):
-            continue
-
-        # Use HOST path for Docker volume source
-        host_path = str(SKILLS_CACHE_HOST_PATH / skill.name)
-        container_path = f"/mnt/skills/user/{skill.name}"
-        mounts[host_path] = {"bind": container_path, "mode": "ro"}
-
+    try:
+        if not SKILLS_CACHE_DIR.is_dir():
+            return {}
+        with _cache_index() as index:
+            # A peer may have removed the grant while we were downloading the ZIP.
+            current = {
+                (email, _cache_key(s), s.zip_sha256)
+                for email in {s.registry_email for s in uploads if s.registry_email}
+                for s in get_user_skills_sync(email) if s.category == "user"
+            }
+            for skill in uploads:
+                key = _cache_key(skill)
+                if skill.registry_email and (skill.registry_email, key, skill.zip_sha256) not in current:
+                    continue
+                digest = _verified_digest(index, key)
+                if digest and digest in (skill.zip_sha256, skill.offline_sha256):
+                    mounts[str(SKILLS_CACHE_HOST_PATH / key)] = {"bind": f"/mnt/skills/user/{skill.name}", "mode": "ro"}
+    except (OSError, ValueError) as exc:
+        logger.warning(f"[SKILLS] Cannot verify uploaded mounts: {exc}")
+        return {}
     return mounts

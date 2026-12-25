@@ -1280,12 +1280,14 @@ def _create_container(chat_id: str, container_name: str) -> docker.models.contai
 
     try:
         n = sync_chat_resources_sync(chat_id)
+        skill_mounts = skill_manager.get_skill_mounts(skill_manager.get_user_skills_sync(user_email))
+    except skill_manager.SkillRefreshPending as exc:
+        raise LaunchFailed(503, str(exc)) from exc
     except DiscoveryError as exc:
         raise LaunchFailed(503, f"Workspace file discovery failed: {exc.reason}") from exc
     if n:
         print(f"[MCP] Registered {n} upload resource(s) for chat {chat_id}")
 
-    # Check if using custom image (has entrypoint) or standard image
     use_entrypoint = "computer-use" in DOCKER_IMAGE or "open-computer-use" in DOCKER_IMAGE
 
     if use_entrypoint:
@@ -1314,9 +1316,7 @@ def _create_container(chat_id: str, container_name: str) -> docker.models.contai
         "volumes": {
             workspace_volume: {"bind": working_dir, "mode": "rw"},
             outputs_path: {"bind": "/mnt/user-data/files", "mode": "rw"},
-            **skill_manager.get_skill_mounts(
-                skill_manager.get_user_skills_sync(user_email)
-            ),
+            **skill_mounts,
         },
         "labels": {
             "managed-by": "mcp-computer-use-orchestrator",

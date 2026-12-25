@@ -1588,14 +1588,14 @@ async def system_prompt(
     )
 
 
+@app.exception_handler(skill_manager.SkillRefreshPending)
+async def retry_skill_refresh(request: Request, exc: skill_manager.SkillRefreshPending):
+    return PlainTextResponse(str(exc), status_code=503, headers={"Retry-After": "1"})
+
+
 @app.get("/skill-mounts", tags=["System"])
 async def skill_mounts_endpoint(user_email: Optional[str] = None):
-    """
-    Get Docker volume mounts for user-uploaded skills.
-
-    Returns dict of {host_path: {"bind": container_path, "mode": "ro"}}
-    for use by computer_use_tools.py when creating containers.
-    """
+    """Get verified Docker mounts for uploaded skills, keyed by host path."""
     if not user_email:
         return {}
     skills = await skill_manager.get_user_skills(user_email)
