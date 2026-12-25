@@ -50,6 +50,21 @@ name, description and location as XML text. Tags and entities in a description
 remain literal data. The stored package and plain-text sub-agent list are
 unchanged. The static template used without a user email has no marker.
 
+## Agent package bindings
+
+After injecting the prompt for a saved chat, the Computer Use filter checks
+`__model__.info.meta.ocuSkills` only for agents with a nonblank string
+`__model__.info.base_model_id`. A binding qualifies when the single marked
+manifest in that prompt pairs its exact English name with
+`/mnt/skills/user/{name}/SKILL.md`. A missing, unmarked, ambiguous or
+malformed manifest supplies no bindings.
+
+The last user message's explicit selections come first. Each remaining
+eligible binding adds one reading instruction in binding order. Ordinary
+models retain explicit selections even when they carry default metadata.
+The instructions stay in the outgoing request. They do not modify the
+cached prompt, personal choices or sandbox mounts.
+
 ## ZIP Cache
 
 The registry advertises each upload with a generation (32 lowercase hexadecimal
