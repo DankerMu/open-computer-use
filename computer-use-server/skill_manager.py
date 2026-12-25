@@ -362,54 +362,60 @@ def _config_path(email: str) -> Path:
 
 def _save_user_config_cache(email: str, data: dict) -> None:
     USER_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
-    path = _config_path(email)
-    try:
-        _write_json(path, data)
-    except OSError:
-        # Do not restore an old grant on the next offline read after a failed save.
-        path.unlink(missing_ok=True)
-        raise
+    _write_json(_config_path(email), data)
 
 
-def _load_user_config_cache(email: str) -> Optional[dict]:
+def _load_user_config_cache(email: str, *, refreshing: bool = False) -> Optional[dict]:
     try:
         data = json.loads(_config_path(email).read_text())
-        if not isinstance(data, dict) or data.get("email") != email:
-            return None
-        if any(k in data for k in ("_epoch", "_issued", "_published")):
-            if not (isinstance(data.get("_epoch"), str) and re.fullmatch("[a-f0-9]{32}", data["_epoch"])
-                    and type(data.get("_issued")) is int and type(data.get("_published")) is int
-                    and 0 <= data["_published"] <= data["_issued"]):
-                return None
-        return data
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as exc:
+        if refreshing and isinstance(exc, OSError):
+            raise  # Never overwrite an unreadable peer decision as if it were absent.
         logger.warning(f"[SKILLS] Failed to load user config cache: {exc}")
-    return None
+        return None
+    if not isinstance(data, dict) or data.get("email") != email:
+        return None
+    if any(k in data for k in ("_epoch", "_issued", "_pending")):
+        pending = data.get("_pending")
+        if not (isinstance(data.get("_epoch"), str) and re.fullmatch("[a-f0-9]{32}", data["_epoch"])
+                and type(data.get("_issued")) is int and data["_issued"] > 0 and isinstance(pending, list)
+                and all(type(n) is int and 0 < n <= data["_issued"] for n in pending)
+                and pending == sorted(set(pending))):
+            return None
+        if pending and not refreshing:
+            return None
+    return data
 
 
 def _begin_refresh(email: str) -> tuple[str, int]:
-    # A shared per-user sequence orders overlapping requests from different workers.
-    # A missing or replaced file starts a new epoch so old replies cannot revive it.
+    # Fence the previous grants before HTTP. A failed publication or a process crash
+    # must leave the fence visible to every worker until a newer decision arrives.
     USER_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
     with _directory_lock(USER_CONFIGS_DIR):
-        state = _load_user_config_cache(email) or {"email": email, "enabled_skills": []}
+        state = _load_user_config_cache(email, refreshing=True) or {"email": email, "enabled_skills": []}
         if "_epoch" not in state:
-            state.update(_epoch=uuid.uuid4().hex, _issued=0, _published=0)
+            state.update(_epoch=uuid.uuid4().hex, _issued=0, _pending=[])
         state["_issued"] += 1
-        _write_json(_config_path(email), state)
+        state["_pending"].append(state["_issued"])
+        _save_user_config_cache(email, state)
         return state["_epoch"], state["_issued"]
 
 
-def _finish_refresh(email: str, ticket: tuple[str, int], data: dict) -> dict:
+def _finish_refresh(email: str, ticket: tuple[str, int], data: Optional[dict]) -> dict:
     epoch, sequence = ticket
     with _directory_lock(USER_CONFIGS_DIR):
-        state = _load_user_config_cache(email) or {}
-        if state.get("_epoch") == epoch and sequence > state["_published"]:
-            state.update(_published=sequence, enabled_skills=data["enabled_skills"])
+        state = _load_user_config_cache(email, refreshing=True) or {}
+        pending = state.get("_pending", [])
+        if state.get("_epoch") == epoch and sequence in pending:
+            if data is None:
+                pending.remove(sequence)  # Offline: release only this request's fence.
+            else:
+                del pending[:pending.index(sequence) + 1]  # Supersede all earlier replies.
+                state["enabled_skills"] = data["enabled_skills"]
             _save_user_config_cache(email, state)
-        return state
+        return {} if pending else state
 
 
 async def _fetch_user_config(email: str) -> Optional[dict]:
@@ -435,16 +441,18 @@ async def _fetch_user_config(email: str) -> Optional[dict]:
             ) as resp:
                 if resp.status >= 500:
                     logger.warning(f"[SKILLS] API returned {resp.status} for {email}")
-                    return None
-                data = await resp.json() if resp.status == 200 else None
+                    data = None
+                else:
+                    data = await resp.json() if resp.status == 200 else None
+                    if (not isinstance(data, dict) or data.get("email") != email
+                            or not isinstance(data.get("enabled_skills"), list)):
+                        data = {"enabled_skills": []}
     except (asyncio.TimeoutError, aiohttp.ClientConnectionError):
         logger.warning(f"[SKILLS] Offline fetching config for {email}")
-        return None
+        data = None
     except (aiohttp.ClientError, ValueError) as exc:
         logger.warning(f"[SKILLS] Invalid configuration response: {exc}")
-        data = None
-    if not isinstance(data, dict) or data.get("email") != email or not isinstance(data.get("enabled_skills"), list):
-        data = {"email": email, "enabled_skills": []}
+        data = {"enabled_skills": []}
     try:
         return await asyncio.to_thread(_finish_refresh, email, ticket, data)
     except OSError as exc:

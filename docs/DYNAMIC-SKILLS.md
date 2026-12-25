@@ -53,6 +53,11 @@ verified digest. Replacements refresh that directory in place for existing mount
 Deleting and recreating a package gives it a different directory even if the ZIP
 is identical. An offline reader can reuse only a verified cache for its own
 listed generation. A successful empty configuration removes old entries.
+Workers mark a refresh as pending on disk before contacting the registry.
+If a worker cannot save the new decision or exits during the request, older
+grants stay unavailable until a later successful refresh. A network outage
+clears only that request's pending marker so a verified prior decision can
+still serve offline requests.
 
 Upgrade the registry and orchestrator together. Stop old clients, clear unversioned
 caches and recreate old sandboxes before resuming writes. Old name-only cache
