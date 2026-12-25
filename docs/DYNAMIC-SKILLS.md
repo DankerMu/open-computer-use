@@ -40,6 +40,16 @@ Without Settings Wrapper, all 13 public skills are always enabled for everyone.
 | `GET /skill-mounts?user_email=X` | Docker volume mounts for user skills |
 | `GET /skill-list?user_email=X` | Skills list for sub-agent prompt |
 
+## Dynamic prompt manifest
+
+The plain-text system prompt places `<!-- ocu-skill-list: escaped -->` on the
+line immediately after the dynamic `<available_skills>` opening tag. The
+server applies the existing 300-character limit to uploaded descriptions,
+replaces each character forbidden by XML 1.0 with U+FFFD, then escapes each
+name, description and location as XML text. Tags and entities in a description
+remain literal data. The stored package and plain-text sub-agent list are
+unchanged. The static template used without a user email has no marker.
+
 ## ZIP Cache
 
 The registry advertises each upload with a generation (32 lowercase hexadecimal
