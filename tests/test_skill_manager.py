@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -66,13 +67,15 @@ def upload(data, generation=GEN, name="invoice"):
                 zip_sha256=hashlib.sha256(data).hexdigest())
 
 
-def serve_zip(sm, monkeypatch, data, status=200, hold=None):
+def serve_zip(sm, monkeypatch, data, status=200, hold=None, enter=None):
     calls = []
 
     class Response:
         headers = {"Content-Type": "application/zip"}
 
         async def __aenter__(self):
+            if enter:
+                await enter()
             if data is None:
                 raise asyncio.TimeoutError()
             self.content = self
@@ -612,3 +615,169 @@ def test_disk_cache_from_another_user_cannot_supply_mounts(sm):
     raw = {**upload(b"data"), "zip_sha256": OLD_SHA}
     sm._save_user_config_cache("reader", {"email": "owner", "enabled_skills": [raw]})
     assert not [s for s in sm.get_user_skills_sync("reader") if s.category == "user"]
+
+
+@pytest.fixture
+def peer(sm):
+    """A second worker shares the filesystem but no Python objects with the first."""
+    spec = importlib.util.spec_from_file_location("skill_manager_peer", sm.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for key in ("SKILLS_CACHE_DIR", "MANIFEST_PATH", "USER_CONFIGS_DIR", "SKILLS_CACHE_HOST_PATH",
+                "MCP_TOKENS_URL", "MCP_TOKENS_API_KEY"):
+        setattr(module, key, getattr(sm, key))
+    return module
+
+
+def config_reply(entries, wait=None):
+    async def json_body():
+        if wait:
+            await wait()
+        return {"email": "reader", "enabled_skills": entries}
+
+    request = MagicMock()
+    request.__aenter__.return_value = MagicMock(status=200, json=json_body)
+    return request
+
+
+@pytest.mark.parametrize("lookup", ["sync", "async", "expired"])
+def test_peer_removal_supersedes_warm_offline_config(sm, peer, monkeypatch, lookup):
+    prior_cache(sm)
+    raw = {**upload(b"zip"), "zip_sha256": OLD_SHA}
+    sm._save_user_config_cache("reader", {"email": "reader", "enabled_skills": [raw]})
+    serve_zip(sm, monkeypatch, None)
+    assert sm.get_skill_mounts(asyncio.run(sm.get_user_skills("reader")))
+    monkeypatch.setattr(sm.aiohttp.ClientSession, "get", MagicMock(return_value=config_reply([])))
+    assert peer.get_skill_mounts(asyncio.run(peer.get_user_skills("reader"))) == {}
+    serve_zip(sm, monkeypatch, None)
+    if lookup == "expired":
+        monkeypatch.setattr(sm, "MEMORY_CACHE_TTL", 0)
+    result = asyncio.run(sm.get_user_skills("reader")) if lookup == "async" else sm.get_user_skills_sync("reader")
+    assert sm.get_skill_mounts(result) == {}
+    assert "invoice" not in sm.build_available_skills_xml(result)
+    assert "invoice" not in sm.build_sub_agent_skills_text(result)
+
+
+@pytest.mark.parametrize("change", ["missing", "broken"])
+def test_lost_disk_config_cannot_resurrect_warm_grants(sm, monkeypatch, change):
+    prior_cache(sm)
+    raw = {**upload(b"zip"), "zip_sha256": OLD_SHA}
+    monkeypatch.setattr(sm.aiohttp.ClientSession, "get", MagicMock(return_value=config_reply([raw])))
+    assert sm.get_skill_mounts(asyncio.run(sm.get_user_skills("reader")))
+    path, = sm.USER_CONFIGS_DIR.glob("*.json")
+    if change == "missing":
+        path.unlink()
+    else:
+        path.write_text("{")
+    serve_zip(sm, monkeypatch, None)
+    assert sm.get_skill_mounts(sm.get_user_skills_sync("reader")) == {}
+    assert sm.get_skill_mounts(asyncio.run(sm.get_user_skills("reader"))) == {}
+
+
+def test_late_worker_response_cannot_restore_removed_config(sm, peer, monkeypatch):
+    prior_cache(sm)
+    raw = {**upload(b"zip"), "zip_sha256": OLD_SHA}
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def pause():
+        started.set()
+        await release.wait()
+
+    replies = [config_reply([raw], pause), config_reply([])]
+    monkeypatch.setattr(sm.aiohttp.ClientSession, "get", MagicMock(side_effect=replies))
+
+    async def race():
+        delayed = asyncio.create_task(sm.get_user_skills("reader"))
+        await asyncio.wait_for(started.wait(), 2)
+        try:
+            assert peer.get_skill_mounts(await asyncio.wait_for(peer.get_user_skills("reader"), 2)) == {}
+        finally:
+            release.set()
+        return await delayed
+
+    late = asyncio.run(race())
+    sm._memory_cache.clear()
+    serve_zip(sm, monkeypatch, None)
+    assert sm.get_skill_mounts(sm.get_user_skills_sync("reader")) == {}
+    assert sm.get_skill_mounts(asyncio.run(sm.get_user_skills("reader"))) == {}
+    assert sm.get_skill_mounts(late) == {}
+
+
+@pytest.mark.parametrize("status", [409, 200])
+def test_timeout_fallback_is_not_shared_with_rejected_or_later_requests(sm, monkeypatch, status):
+    prior_cache(sm)
+    raw = upload(b"changed")
+    monkeypatch.setattr(sm.aiohttp.ClientSession, "get", MagicMock(return_value=config_reply([raw])))
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def timeout():
+        started.set()
+        await release.wait()
+        raise asyncio.TimeoutError
+
+    async def overlap():
+        offline = await sm.get_user_skills("reader")
+        rejected = await sm.get_user_skills("reader")
+        serve_zip(sm, monkeypatch, flat_zip(), hold=timeout)
+        delayed = asyncio.create_task(sm.ensure_skill_cached(offline[0]))
+        await asyncio.wait_for(started.wait(), 2)
+
+        async def reject():
+            release.set()
+            assert await delayed
+
+        serve_zip(sm, monkeypatch, b"wrong", status, enter=reject)
+        assert await sm.ensure_skill_cached(rejected[0]) is None
+        assert sm.get_skill_mounts(offline)
+        assert sm.get_skill_mounts(rejected) == {}
+        assert sm.get_skill_mounts(await sm.get_user_skills("reader")) == {}
+        assert sm.get_skill_mounts(sm.get_user_skills_sync("reader")) == {}
+
+    asyncio.run(overlap())
+
+
+@pytest.mark.parametrize("failure", ["stat", "read", "lock", "malformed", "wrong-shape"])
+def test_unusable_manifest_preserves_builtins_and_previous_cache(sm, tmp_path, monkeypatch, failure):
+    prior_cache(sm)
+    builtins = sm.get_user_skills_sync(None)
+    data = flat_zip()
+    mixed = sm._parse_api_skills([upload(data)])
+    if failure in ("malformed", "wrong-shape"):
+        sm.MANIFEST_PATH.write_text("{" if failure == "malformed" else "[]")
+    before = snapshot(tmp_path)
+    broken = MagicMock(side_effect=OSError("unavailable"))
+    if failure == "stat":
+        monkeypatch.setattr(Path, "is_dir", broken)
+    if failure == "lock":
+        monkeypatch.setattr(sm.fcntl, "flock", broken)
+    if failure == "read":
+        monkeypatch.setattr(Path, "read_text", broken)
+    assert sm.get_skill_mounts(builtins) == {}
+    broken.assert_not_called()
+    assert sm.get_skill_mounts(mixed) == {}
+    serve_zip(sm, monkeypatch, data)
+    assert asyncio.run(sm.ensure_skill_cached(mixed[0])) is None
+    assert snapshot(tmp_path) == before
+
+
+def test_peer_removal_while_downloading_prevents_a_new_mount(sm, peer, monkeypatch):
+    data = flat_zip()
+    monkeypatch.setattr(sm.aiohttp.ClientSession, "get", MagicMock(return_value=config_reply([upload(data)])))
+    pending = asyncio.run(sm.get_user_skills("reader"))
+
+    async def remove_before_download_finishes():
+        monkeypatch.setattr(sm.aiohttp.ClientSession, "get", MagicMock(return_value=config_reply([])))
+        assert peer.get_skill_mounts(await peer.get_user_skills("reader")) == {}
+
+    serve_zip(sm, monkeypatch, data, hold=remove_before_download_finishes)
+    assert asyncio.run(sm.ensure_skill_cached(pending[0]))
+    assert sm.get_skill_mounts(pending) == {}
+
+
+def test_malformed_refresh_state_cannot_supply_an_offline_grant_or_block_recovery(sm, monkeypatch):
+    prior_cache(sm)
+    raw = {**upload(b"zip"), "zip_sha256": OLD_SHA}
+    sm._save_user_config_cache("reader", {"email": "reader", "enabled_skills": [raw], "_epoch": "broken"})
+    assert sm.get_skill_mounts(sm.get_user_skills_sync("reader")) == {}
+    monkeypatch.setattr(sm.aiohttp.ClientSession, "get", MagicMock(return_value=config_reply([raw])))
+    assert sm.get_skill_mounts(asyncio.run(sm.get_user_skills("reader")))
